@@ -2221,8 +2221,8 @@ function shortStandingsClub(name: string): string {
     .trim();
 }
 
-async function fetchStandingsMap(): Promise> {
-  const map = new Map<string, any>();
+async function fetchStandingsMap() {
+  const map = new Map();
   const { data, error } = await supabase.rpc("get_league_standings_and_form");
   if (error || !Array.isArray(data)) return map;
   for (const row of data) {
@@ -2231,7 +2231,7 @@ async function fetchStandingsMap(): Promise> {
   return map;
 }
 
-function standingLine(standingsMap: Map<string, any>, m: any): string[] {
+function standingLine(standingsMap: any, m: any): string[] {
   const comp = String(m.competicion?.nombre ?? "").toLowerCase();
   const hName = String(m.equipo_local?.nombre ?? "");
   const aName = String(m.equipo_visitante?.nombre ?? "");
@@ -2243,7 +2243,7 @@ function standingLine(standingsMap: Map<string, any>, m: any): string[] {
   return [`📊 Tabla y racha: ${hTxt} vs ${aTxt}`];
 }
 
-async function sendStandings(chatId: number | string, selectedLeague?: string): Promise<void> {
+async function sendStandings(chatId: number | string, selectedLeague?: string) {
   const { data, error } = await supabase.rpc("get_league_standings_and_form");
   if (error) throw new Error("Clasificación: " + error.message);
   const rows = Array.isArray(data) ? data : [];
@@ -2252,17 +2252,17 @@ async function sendStandings(chatId: number | string, selectedLeague?: string): 
     return;
   }
 
-  const grouped = new Map<string, any[]>();
+  const grouped = new Map();
   for (const r of rows) {
     const comp = String(r.league_name ?? "Otras");
     if (!grouped.has(comp)) grouped.set(comp, []);
-    grouped.get(comp)!.push(r);
+    grouped.get(comp).push(r);
   }
 
-  const leagues = [...grouped.keys()].sort((a, b) => a.localeCompare(b, "es"));
+  const leagues = [...grouped.keys()].sort((a: string, b: string) => a.localeCompare(b, "es"));
   const leagueKeyboard: string[][] = [];
   for (let i = 0; i < leagues.length; i += 2) {
-    leagueKeyboard.push(leagues.slice(i, i + 2).map((l) => `📊 ${l}`));
+    leagueKeyboard.push(leagues.slice(i, i + 2).map((l: string) => `📊 ${l}`));
   }
   leagueKeyboard.push(["↩️ Menú"]);
 
