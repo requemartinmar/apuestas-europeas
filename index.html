@@ -1831,7 +1831,17 @@
         grouped.get(comp).push(r);
       }
       standingsCache = grouped;
-      const leagues = [...grouped.keys()].sort((a, b) => a.localeCompare(b, "es"));
+      const priorityOrder = ["laliga", "premier league", "bundesliga", "serie a"];
+const rankLeague = (name) => {
+  const norm = String(name || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  const idx = priorityOrder.findIndex((p) => norm === p || norm.includes(p));
+  return idx === -1 ? priorityOrder.length : idx;
+};
+const leagues = [...grouped.keys()].sort((a, b) => {
+  const ra = rankLeague(a), rb = rankLeague(b);
+  if (ra !== rb) return ra - rb;
+  return a.localeCompare(b, "es");
+});
       if (status) status.textContent = `${leagues.length} ligas`;
       if (!leagues.length) {
         if (tbody) tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#8a97ab;padding:20px">No hay partidos finalizados suficientes.</td></tr>';
