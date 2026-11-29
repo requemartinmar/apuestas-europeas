@@ -753,6 +753,34 @@
     border-radius: 12px;
   }
 </style>
+<style id="oddster-tg-css">
+  .tg-top-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: var(--od-surface, #12161f);
+    border: 1px solid var(--od-border, #222a38);
+    color: var(--od-muted, #8b98ac);
+    font-size: 11px;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+  }
+  .tg-top-btn:hover {
+    color: #38bdf8;
+    border-color: rgba(56, 189, 248, 0.45);
+    background: rgba(56, 189, 248, 0.1);
+  }
+  .tg-top-btn svg {
+    width: 13px;
+    height: 13px;
+    fill: currentColor;
+    flex-shrink: 0;
+  }
+</style>
 </head>
 <body>
   <div class="shell">
@@ -2161,6 +2189,23 @@
 
   window.addEventListener("cancha:models-updated", renderTopAverages);
   setTimeout(renderTopAverages, 600);
+})();
+</script>
+<script id="oddster-tg-js">
+(function () {
+  const actions = document.querySelector(".topbar .top-actions");
+  if (!actions || document.getElementById("oddster-tg-btn")) return;
+
+  const link = document.createElement("a");
+  link.id = "oddster-tg-btn";
+  link.className = "tg-top-btn";
+  link.href = "https://t.me/TU_BOT_SIN_ARROBA";
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.title = "Abrir bot de Telegram";
+  link.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.9 4.6c.3-1.2-.9-2.2-2-1.7L2.6 9.8c-1.2.5-1.1 2.2.1 2.6l4.4 1.4 1.7 5.3c.3 1 1.6 1.3 2.3.5l2.5-2.7 4.7 3.5c.9.7 2.2.2 2.4-.9l1.2-14.9zM9.6 14.3l8.5-6.6-6.6 7.9-.3 2.7-1.6-4z"/></svg><span>Bot</span>';
+
+  actions.prepend(link);
 })();
 </script>
 </body>
