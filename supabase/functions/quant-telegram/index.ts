@@ -19,7 +19,7 @@ const KEYBOARD = {
     ["⚽ CANCHA", "🏆 TOP 3 CANCHA"],
     ["📅 RESUMEN DIARIO CANCHA", "🎯 APUESTAS TOP CANCHA"],
     ["📅 PRÓXIMOS PARTIDOS", "🔎 BUSCAR PARTIDO"],
-    ["📊 HISTORIAL"],
+    ["🏟️ RESULTADOS HOY", "📊 HISTORIAL"],
   ].map((row) => row.map((text) => ({ text }))),
   resize_keyboard: true,
 };
@@ -1064,7 +1064,7 @@ async function handleUpdate(update: any) {
       chat_id: chatId,
       text: "Borrado cancelado. La apuesta sigue intacta.",
       reply_markup: {
-        keyboard: [["📊 HISTORIAL"], ["↩️ Menú"]],
+        keyboard: [["🏟️ RESULTADOS HOY", "📊 HISTORIAL"], ["↩️ Menú"]],
         resize_keyboard: true,
       },
     });
@@ -1090,7 +1090,7 @@ async function handleUpdate(update: any) {
         `Se han devuelto ${(Number(data.reversed_stake_cents) / 100).toFixed(2)} € al bankroll.`,
       parse_mode: "HTML",
       reply_markup: {
-        keyboard: [["📊 HISTORIAL"], ["↩️ Menú"]],
+        keyboard: [["🏟️ RESULTADOS HOY", "📊 HISTORIAL"], ["↩️ Menú"]],
         resize_keyboard: true,
       },
     });
@@ -1938,6 +1938,9 @@ async function handleUpdate(update: any) {
   if (text === "📅 RESUMEN DIARIO CANCHA") { await cancha(chatId, "daily"); return; }
   if (text === "🎯 APUESTAS TOP CANCHA") { await cancha(chatId, "bettingtop"); return; }
   if (text === "📅 PRÓXIMOS PARTIDOS") { await sendUpcomingFixtures(chatId); return; }
+  if (text === "🏟️ RESULTADOS HOY" || text === "/resultados" || text === "/jornada") { await sendTodayResults(chatId); return; }
+  if (text === "🏟️ Todas las ligas") { await sendTodayResults(chatId, "ALL"); return; }
+  if (text.startsWith("🏟️ ")) { await sendTodayResults(chatId, text.replace(/^🏟️\s*/, "").trim()); return; }
   if (text === "🔎 BUSCAR PARTIDO" || text === "🔎 Buscar partido") {
     await telegram("sendMessage", { chat_id: chatId, text: "Escribe /buscar seguido del nombre de un equipo. Ejemplo: /buscar Real Madrid" });
     return;
@@ -1947,6 +1950,107 @@ async function handleUpdate(update: any) {
     if (!term) { await telegram("sendMessage", { chat_id: chatId, text: "Indica el equipo. Ejemplo: /buscar Real Madrid" }); return; }
     await cancha(chatId, "search", term);
     return;
+  }
+}
+
+async function sendTodayResults(chatId: number | string, selectedLeague?: string): Promise<void> {
+  const now = new Date();
+  const window = getCanchaWindow(now);
+  const { data, error } = await supabase
+    .from("partidos")
+    .select("id,fecha_utc,estado,goles_local,goles_visitante,equipo_local:equipos!partidos_equipo_local_id_fkey(nombre),equipo_visitante:equipos!partidos_equipo_visitante_id_fkey(nombre),competicion:competiciones!partidos_competid_id_fkey(nombre)")
+    .gte("fecha_utc", window.start)
+    .lte("fecha_utc", window.end)
+    .order("fecha_utc", { ascending: true })
+    .limit(500);
+
+  if (error) throw new Error("Resultados hoy: " + error.message);
+  const rows = data ?? [];
+  if (!rows.length) {
+    await telegram("sendMessage", { chat_id: chatId, text: "No hay partidos registrados para hoy.", reply_markup: KEYBOARD });
+    return;
+  }
+
+  const grouped = new Map<string, any[]>();
+  for (const m of rows) {
+    const comp = (m.competicion as any)?.[0]?.nombre ?? (m.competicion as any)?.nombre ?? "Otras competiciones";
+    if (!grouped.has(comp)) grouped.set(comp, []);
+    grouped.get(comp)!.push(m);
+  }
+
+  const leagues = [...grouped.keys()].sort((a, b) => a.localeCompare(b, "es"));
+  const leagueKeyboard: string[][] = [["🏟️ Todas las ligas"]];
+  for (let i = 0; i < leagues.length; i += 2) {
+    leagueKeyboard.push(leagues.slice(i, i + 2).map((l) => `🏟️ ${l}`));
+  }
+  leagueKeyboard.push(["↩️ Menú"]);
+
+  if (!selectedLeague) {
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      parse_mode: "HTML",
+      text: `🏟️ <b>JORNADA DE HOY (${madridDate(now).split("-").reverse().join("/")})</b>\nSelecciona una liga para ver sus partidos y resultados:`,
+      reply_markup: { keyboard: leagueKeyboard, resize_keyboard: true },
+    });
+    return;
+  }
+
+  const targetLeagues = selectedLeague === "ALL" ? leagues : leagues.filter((l) => l === selectedLeague);
+  if (!targetLeagues.length) {
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      text: "No hay partidos de esa liga para hoy. Elige otra del teclado:",
+      reply_markup: { keyboard: leagueKeyboard, resize_keyboard: true },
+    });
+    return;
+  }
+
+  const liveStates = new Set(["IN_PLAY", "PAUSED", "LIVE", "HALFTIME", "1H", "2H", "HT"]);
+  const finishedStates = new Set(["FINISHED", "FT", "AET", "PEN"]);
+
+  const sections: string[] = [];
+  for (const league of targetLeagues) {
+    const lines = [`🏆 <b>${esc(league)}</b>`];
+    for (const m of grouped.get(league) ?? []) {
+      const home = esc((m.equipo_local as any)?.[0]?.nombre ?? (m.equipo_local as any)?.nombre ?? "Local");
+      const away = esc((m.equipo_visitante as any)?.[0]?.nombre ?? (m.equipo_visitante as any)?.nombre ?? "Visitante");
+      const st = String(m.estado ?? "").toUpperCase();
+      const hasScore = m.goles_local != null && m.goles_visitante != null;
+      const time = fmtTime(new Date(m.fecha_utc)).split(" ")[1] ?? "";
+
+      if (finishedStates.has(st) && hasScore) {
+        lines.push(`✅ <b>${home} ${m.goles_local} - ${m.goles_visitante} ${away}</b> <i>(Final)</i>`);
+      } else if (liveStates.has(st) && hasScore) {
+        lines.push(`🔴 <b>${home} ${m.goles_local} - ${m.goles_visitante} ${away}</b> <i>(En juego)</i>`);
+      } else if (hasScore) {
+        lines.push(`⚽ <b>${home} ${m.goles_local} - ${m.goles_visitante} ${away}</b>`);
+      } else {
+        lines.push(`🕒 ${time} · ${home} — ${away}`);
+      }
+    }
+    sections.push(lines.join("\n"));
+  }
+
+  const header = `🏟️ <b>JORNADA DE HOY (${madridDate(now).split("-").reverse().join("/")})</b>\n\n`;
+  let chunk = header;
+  const messages: string[] = [];
+  for (const sec of sections) {
+    if ((chunk + sec + "\n\n").length > 3800) {
+      messages.push(chunk.trimEnd());
+      chunk = sec + "\n\n";
+    } else {
+      chunk += sec + "\n\n";
+    }
+  }
+  if (chunk.trim()) messages.push(chunk.trimEnd());
+
+  for (let i = 0; i < messages.length; i++) {
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      parse_mode: "HTML",
+      text: messages[i],
+      reply_markup: i === messages.length - 1 ? { keyboard: leagueKeyboard, resize_keyboard: true } : undefined,
+    });
   }
 }
 
