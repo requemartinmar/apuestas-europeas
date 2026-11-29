@@ -781,6 +781,62 @@
     flex-shrink: 0;
   }
 </style>
+<style id="oddster-comp-css">
+  .comp-summary-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+    gap: 8px;
+    margin: 0 0 14px;
+  }
+  .comp-kpi {
+    background: var(--od-surface-2, #181e29);
+    border: 1px solid var(--od-border, #222a38);
+    border-radius: 12px;
+    padding: 10px 12px;
+  }
+  .comp-kpi span {
+    display: block;
+    font-size: 11px;
+    color: var(--od-muted, #8b98ac);
+  }
+  .comp-kpi strong {
+    display: block;
+    font-size: 17px;
+    font-weight: 800;
+    color: var(--od-text, #f1f5f9);
+    margin-top: 2px;
+    font-variant-numeric: tabular-nums;
+  }
+  .comp-kpi small {
+    font-size: 11px;
+    color: #34d399;
+    font-variant-numeric: tabular-nums;
+  }
+  .comp-list {
+    display: grid;
+    gap: 8px;
+  }
+  .comp-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+    gap: 10px;
+    align-items: center;
+    padding: 11px 14px;
+    background: var(--od-surface-2, #181e29);
+    border: 1px solid var(--od-border, #222a38);
+    border-radius: 12px;
+    font-size: 12px;
+  }
+  @media (max-width: 720px) {
+    .comp-item {
+      grid-template-columns: 1fr;
+    }
+  }
+  .comp-pred { color: #93c5fd; font-weight: 600; }
+  .comp-real { color: var(--od-text, #f1f5f9); font-weight: 700; }
+  .comp-badge-ok { color: #34d399; font-weight: 800; }
+  .comp-badge-ko { color: #f87171; font-weight: 800; }
+</style>
 </head>
 <body>
   <div class="shell">
@@ -1874,7 +1930,7 @@ const leagues = [...grouped.keys()].sort((a, b) => {
       let show = false;
       if (tabId === "matches") show = (id === "calendar");
       else if (tabId === "predictions") show = (id === "predictions-card" || id === "comparison-card" || card.tagName === "DETAILS");
-      else if (tabId === "stats") show = (id === "top-averages-card" || id === "stats-card" || id === "personal-card" || id === "saved-card");
+      else if (tabId === "stats") show = (id === "comp-aciertos-card" || id === "top-averages-card" || id === "stats-card" || id === "personal-card" || id === "saved-card");
       else if (tabId === "leagues") show = (id === "leagues-card");
       card.classList.toggle("oddster-hidden", !show);
     });
@@ -2216,6 +2272,143 @@ const leagues = [...grouped.keys()].sort((a, b) => {
   link.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.9 4.6c.3-1.2-.9-2.2-2-1.7L2.6 9.8c-1.2.5-1.1 2.2.1 2.6l4.4 1.4 1.7 5.3c.3 1 1.6 1.3 2.3.5l2.5-2.7 4.7 3.5c.9.7 2.2.2 2.4-.9l1.2-14.9zM9.6 14.3l8.5-6.6-6.6 7.9-.3 2.7-1.6-4z"/></svg><span>Bot</span>';
 
   actions.prepend(link);
+})();
+</script>
+<script id="oddster-comp-js">
+(function () {
+  const statsCard = document.getElementById("stats-card");
+  if (!statsCard || !statsCard.parentNode || typeof sb === "undefined") return;
+
+  let card = document.getElementById("comp-aciertos-card");
+  if (!card) {
+    card = document.createElement("section");
+    card.id = "comp-aciertos-card";
+    card.className = "card wide oddster-hidden";
+    card.innerHTML = `
+      <div class="card-title">
+        <div>
+          <h2>🎯 Comparativa y aciertos</h2>
+          <span class="subtle">Lo que se predijo antes del partido frente a lo que realmente ha salido (SETTLED)</span>
+        </div>
+        <button type="button" class="pill" id="comp-refresh-btn">Actualizar</button>
+      </div>
+      <div class="comp-summary-grid" id="comp-summary">
+        <div class="comp-kpi"><span>Cargando</span><strong>…</strong><small>cancha_prediction_snapshots</small></div>
+      </div>
+      <div class="comp-list" id="comp-list">
+        <div class="topavg-empty">Cargando comparativa de partidos resueltos…</div>
+      </div>
+    `;
+    statsCard.parentNode.insertBefore(card, statsCard);
+  }
+
+  function evalRow(row) {
+    const m = row.prediction_payload?.metrics || {};
+    const a = row.actual_payload || {};
+    const hg = Number(a.home_goals);
+    const ag = Number(a.away_goals);
+    if (!Number.isFinite(hg) || !Number.isFinite(ag)) return null;
+
+    const tot = Number.isFinite(Number(a.total_goals)) ? Number(a.total_goals) : (hg + ag);
+    const bttsReal = hg > 0 && ag > 0;
+    const checks = [];
+
+    if (Number(m.over_1_5_pct) >= 50) {
+      checks.push({ p: Number(m.over_1_5_pct), ok: tot >= 2, lbl: `+1.5 (${Math.round(m.over_1_5_pct)}%)` });
+    }
+    if (Number(m.over_2_5_pct) >= 50) {
+      checks.push({ p: Number(m.over_2_5_pct), ok: tot >= 3, lbl: `+2.5 (${Math.round(m.over_2_5_pct)}%)` });
+    }
+    if (Number(m.btts_pct) >= 50) {
+      checks.push({ p: Number(m.btts_pct), ok: bttsReal, lbl: `BTTS Sí (${Math.round(m.btts_pct)}%)` });
+    }
+    if (Number(m.home_win_pct) >= 50 && Number(m.home_win_pct) >= Number(m.draw_pct || 0) && Number(m.home_win_pct) >= Number(m.away_win_pct || 0)) {
+      checks.push({ p: Number(m.home_win_pct), ok: hg > ag, lbl: `1X2 Local (${Math.round(m.home_win_pct)}%)` });
+    }
+    if (Number(m.away_win_pct) >= 50 && Number(m.away_win_pct) > Number(m.home_win_pct || 0) && Number(m.away_win_pct) >= Number(m.draw_pct || 0)) {
+      checks.push({ p: Number(m.away_win_pct), ok: ag > hg, lbl: `1X2 Visit (${Math.round(m.away_win_pct)}%)` });
+    }
+
+    const okCount = checks.filter((c) => c.ok).length;
+    const totalCount = checks.length;
+    const highChecks = checks.filter((c) => c.p >= 65);
+    const highOk = highChecks.filter((c) => c.ok).length;
+
+    return {
+      row,
+      hg,
+      ag,
+      tot,
+      xg: m.expected_goals != null ? Number(m.expected_goals).toFixed(2) : "—",
+      scorePred: row.prediction_payload?.scoreline || "—",
+      checks,
+      okCount,
+      totalCount,
+      highChecks,
+      highOk
+    };
+  }
+
+  async function loadComparativa() {
+    const sumEl = document.getElementById("comp-summary");
+    const listEl = document.getElementById("comp-list");
+    if (!sumEl || !listEl) return;
+
+    const { data, error } = await sb
+      .from("cancha_prediction_snapshots")
+      .select("match_id, kickoff_at, home_team, away_team, prediction_payload, actual_payload, status")
+      .eq("status", "SETTLED")
+      .order("kickoff_at", { ascending: false })
+      .limit(40);
+
+    if (error) {
+      sumEl.innerHTML = `<div class="comp-kpi"><span>Error</span><strong>—</strong><small>${esc(error.message)}</small></div>`;
+      listEl.innerHTML = "";
+      return;
+    }
+
+    const parsed = (data || []).map(evalRow).filter(Boolean);
+    const allChecks = parsed.flatMap((x) => x.checks);
+    const allHigh = parsed.flatMap((x) => x.highChecks);
+    const pctAll = allChecks.length ? ((allChecks.filter((c) => c.ok).length / allChecks.length) * 100).toFixed(1) + "%" : "—";
+    const pctHigh = allHigh.length ? ((allHigh.filter((c) => c.ok).length / allHigh.length) * 100).toFixed(1) + "%" : "—";
+
+    sumEl.innerHTML = `
+      <div class="comp-kpi"><span>Partidos SETTLED</span><strong>${parsed.length}</strong><small>con resultado real</small></div>
+      <div class="comp-kpi"><span>Acierto (>=50%)</span><strong>${pctAll}</strong><small>${allChecks.filter((c) => c.ok).length}/${allChecks.length} señales</small></div>
+      <div class="comp-kpi"><span>Acierto (>=65%)</span><strong>${pctHigh}</strong><small>${allHigh.filter((c) => c.ok).length}/${allHigh.length} señales</small></div>
+    `;
+
+    if (!parsed.length) {
+      listEl.innerHTML = '<div class="topavg-empty">Aún no hay partidos liquidados (SETTLED) con resultado real.</div>';
+      return;
+    }
+
+    listEl.innerHTML = parsed.map((item) => {
+      const r = item.row;
+      const fecha = r.kickoff_at ? String(r.kickoff_at).slice(0, 10) : "";
+      const senalesTxt = item.checks.length
+        ? item.checks.map((c) => `${c.ok ? "✅" : "❌"} ${c.lbl}`).join(" · ")
+        : "Sin señal >=50%";
+      const allPass = item.totalCount > 0 && item.okCount === item.totalCount;
+      const anyFail = item.totalCount > 0 && item.okCount < item.totalCount;
+
+      return `
+        <div class="comp-item">
+          <div>
+            <strong>${esc(r.home_team || "Local")} – ${esc(r.away_team || "Visitante")}</strong>
+            <div class="topavg-meta">${esc(fecha)} · ${esc(senalesTxt)}</div>
+          </div>
+          <div class="comp-pred">Predicho: ${esc(item.scorePred)} · xG ${item.xg}</div>
+          <div class="comp-real">Real: ${item.hg} – ${item.ag} (${item.tot} goles)</div>
+          <div class="${anyFail ? "comp-badge-ko" : "comp-badge-ok"}">${item.totalCount ? `${item.okCount}/${item.totalCount}` : "—"} ${allPass ? "OK" : anyFail ? "REV" : ""}</div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  document.getElementById("comp-refresh-btn")?.addEventListener("click", loadComparativa);
+  loadComparativa();
 })();
 </script>
 </body>
