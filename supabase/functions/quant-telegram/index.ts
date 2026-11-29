@@ -2132,48 +2132,35 @@ async function sendPlayedResults(chatId: number | string, selectedLeague?: strin
     return "🏆";
   };
 
-  const clubBadge = (name: string): string => {
-    const n = name.toLowerCase();
-    if (n.includes("real madrid")) return "👑";
-    if (n.includes("barcelona") || n.includes("levante")) return "🔵🔴";
-    if (n.includes("atlético") || n.includes("atletico") || n.includes("athletic") || n.includes("sevilla") || n.includes("girona") || n.includes("rayo")) return "🔴⚪";
-    if (n.includes("betis") || n.includes("racing") || n.includes("elche")) return "🟢⚪";
-    if (n.includes("málaga") || n.includes("malaga") || n.includes("alavés") || n.includes("alaves") || n.includes("celta") || n.includes("espanyol") || n.includes("real sociedad") || n.includes("getafe")) return "🔵⚪";
-    if (n.includes("villarreal") || n.includes("las palmas") || n.includes("cádiz") || n.includes("cadiz") || n.includes("dortmund")) return "🟡";
-    if (n.includes("valencia") || n.includes("juventus") || n.includes("newcastle")) return "⚪⚫";
-    if (n.includes("liverpool") || n.includes("arsenal") || n.includes("manchester united") || n.includes("bayern") || n.includes("benfica")) return "🔴";
-    if (n.includes("manchester city") || n.includes("chelsea") || n.includes("everton") || n.includes("napoli") || n.includes("lazio")) return "🔵";
-    if (n.includes("inter") || n.includes("atalanta")) return "🔵⚫";
-    if (n.includes("milan")) return "🔴⚫";
-    return "🛡️";
+  const shortClub = (name: string): string => {
+    return name
+      .replace(/\b(FC|CF|UD|CD|SD|SS|SV|AFC|CFC|BC|AC|AS|US|SC|1909|1913|1899|1904)\b/g, "")
+      .replace(/^Club\s+/i, "")
+      .replace(/\s+de Madrid$/i, "")
+      .replace(/\s+de Santander$/i, "")
+      .replace(/\s+Balompié$/i, "")
+      .replace(/^Deportivo\s+/i, "")
+      .replace(/^Real Racing Club$/i, "Racing")
+      .replace(/Internazionale Milano/i, "Inter")
+      .replace(/Calcio/gi, "")
+      .replace(/\s{2,}/g, " ")
+      .trim();
   };
 
   const sections: string[] = [];
   for (const league of targetLeagues) {
-    const byDay = new Map<string, any[]>();
+    const lines = [`${leagueIcon(league)} <b>${esc(league.toUpperCase())}</b>`];
     for (const m of grouped.get(league) ?? []) {
+      const homeRaw = shortClub((m.equipo_local as any)?.[0]?.nombre ?? (m.equipo_local as any)?.nombre ?? "Local");
+      const awayRaw = shortClub((m.equipo_visitante as any)?.[0]?.nombre ?? (m.equipo_visitante as any)?.nombre ?? "Visitante");
       const dateStr = fmtTime(new Date(m.fecha_utc)).split(" ")[0] ?? "";
-      if (!byDay.has(dateStr)) byDay.set(dateStr, []);
-      byDay.get(dateStr)!.push(m);
+      const hg = Number(m.goles_local);
+      const ag = Number(m.goles_visitante);
+      const homeTxt = hg > ag ? `<b>${esc(homeRaw)}</b>` : esc(homeRaw);
+      const awayTxt = ag > hg ? `<b>${esc(awayRaw)}</b>` : esc(awayRaw);
+      lines.push(`<code>${dateStr}</code>  ${homeTxt} <code>${hg}-${ag}</code> ${awayTxt}`);
     }
-
-    const bodyLines: string[] = [];
-    for (const [day, list] of byDay.entries()) {
-      bodyLines.push(`📅 <b>${day}</b>`);
-      for (const m of list) {
-        const homeRaw = (m.equipo_local as any)?.[0]?.nombre ?? (m.equipo_local as any)?.nombre ?? "Local";
-        const awayRaw = (m.equipo_visitante as any)?.[0]?.nombre ?? (m.equipo_visitante as any)?.nombre ?? "Visitante";
-        const hg = Number(m.goles_local);
-        const ag = Number(m.goles_visitante);
-        const homeTxt = hg > ag ? `<b>${esc(homeRaw)}</b>` : esc(homeRaw);
-        const awayTxt = ag > hg ? `<b>${esc(awayRaw)}</b>` : esc(awayRaw);
-        const score = `<code> ${hg} - ${ag} </code>`;
-        bodyLines.push(`${clubBadge(homeRaw)} ${homeTxt} ${score} ${awayTxt} ${clubBadge(awayRaw)}`);
-      }
-      bodyLines.push("");
-    }
-
-    sections.push(`${leagueIcon(league)} <b>${esc(league.toUpperCase())}</b>\n<blockquote>${bodyLines.join("\n").trim()}</blockquote>`);
+    sections.push(lines.join("\n"));
   }
 
   const header = "✅ <b>RESULTADOS YA JUGADOS (ÚLTIMOS 3 DÍAS)</b>\n\n";
