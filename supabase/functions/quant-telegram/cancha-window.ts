@@ -23,12 +23,12 @@ function madridMidnightUtc(dateText: string): Date {
 }
 export function getCanchaWindow(now: Date): { start: string; end: string } {
   if (!(now instanceof Date) || !Number.isFinite(now.getTime())) throw new RangeError("La fecha de referencia de Cancha no es válida");
-  const tomorrow = addCalendarDays(calendarDate(now), 1);
-  const followingDay = addCalendarDays(tomorrow, 1);
-  return { start: madridMidnightUtc(tomorrow).toISOString(), end: madridMidnightUtc(followingDay).toISOString() };
+  const today = calendarDate(now);
+  const tomorrow = addCalendarDays(today, 1);
+  return { start: madridMidnightUtc(today).toISOString(), end: new Date(madridMidnightUtc(tomorrow).getTime() - 1).toISOString() };
 }
 export function buildNoUpcomingCanchaMessage(): string {
-  return ["No hay partidos pendientes registrados para mañana.",
+  return ["No hay partidos pendientes registrados para hoy.",
     "Puede deberse a un parón o a que el calendario todavía no se ha actualizado.",
     "No se generarán predicciones sin encuentros verificados."].join("\n");
 }
