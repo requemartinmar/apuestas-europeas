@@ -653,6 +653,106 @@
     margin-top: 4px;
   }
 </style>
+<style id="oddster-topavg-css">
+  .topavg-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 0 0 14px;
+  }
+  .topavg-group {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .topavg-pill {
+    background: var(--od-surface-2, #181e29);
+    border: 1px solid var(--od-border, #222a38);
+    color: var(--od-muted, #8b98ac);
+    border-radius: 999px;
+    padding: 6px 13px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .topavg-pill:hover {
+    color: var(--od-text, #f1f5f9);
+    border-color: #35455e;
+  }
+  .topavg-pill.is-active {
+    background: var(--od-accent-soft, rgba(16, 185, 129, 0.14));
+    border-color: var(--od-accent, #10b981);
+    color: #34d399;
+  }
+  .topavg-list {
+    display: grid;
+    gap: 8px;
+  }
+  .topavg-row {
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    padding: 11px 14px;
+    background: var(--od-surface-2, #181e29);
+    border: 1px solid var(--od-border, #222a38);
+    border-radius: 12px;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+  .topavg-row:hover {
+    background: var(--od-hover, #1d2432);
+    border-color: #334155;
+  }
+  .topavg-rank {
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--od-muted, #8b98ac);
+    text-align: center;
+  }
+  .topavg-match {
+    min-width: 0;
+  }
+  .topavg-teams {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--od-text, #f1f5f9);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .topavg-meta {
+    font-size: 11px;
+    color: var(--od-muted, #8b98ac);
+    margin-top: 2px;
+  }
+  .topavg-val {
+    text-align: right;
+  }
+  .topavg-val strong {
+    display: block;
+    font-size: 16px;
+    font-weight: 800;
+    color: #34d399;
+    font-variant-numeric: tabular-nums;
+  }
+  .topavg-val small {
+    font-size: 10px;
+    color: var(--od-muted, #8b98ac);
+    font-variant-numeric: tabular-nums;
+  }
+  .topavg-empty {
+    text-align: center;
+    color: var(--od-muted, #8b98ac);
+    font-size: 12px;
+    padding: 20px 12px;
+    border: 1px dashed var(--od-border, #222a38);
+    border-radius: 12px;
+  }
+</style>
 </head>
 <body>
   <div class="shell">
@@ -1393,6 +1493,7 @@
         const analysedAll=providerMatches.map(m=>({m,model:matchModel(m,historyByLeague,aliasMap,leagueBaseline)}));
         const analysedById=new Map(analysedAll.map(x=>[String(x.m.id),x]));
         window.__canchaModels=analysedById;
+        window.dispatchEvent(new CustomEvent('cancha:models-updated'));
         const analysed=(matches??[]).map(m=>analysedById.get(String(m.id))??({m,model:null}));
         saveCanchaSnapshots(analysedAll).catch(error=>console.warn('No se pudieron guardar los snapshots de CANCHA:',error));
         const future=analysed.filter(x=>!x.m.local_record&&x.model&&x.m.fecha_utc&&new Date(x.m.fecha_utc).getTime()>Date.now()).sort((a,b)=>b.model.score-a.model.score);
@@ -1735,7 +1836,7 @@
       let show = false;
       if (tabId === "matches") show = (id === "calendar");
       else if (tabId === "predictions") show = (id === "predictions-card" || id === "comparison-card" || card.tagName === "DETAILS");
-      else if (tabId === "stats") show = (id === "stats-card" || id === "personal-card" || id === "saved-card");
+      else if (tabId === "stats") show = (id === "top-averages-card" || id === "stats-card" || id === "personal-card" || id === "saved-card");
       else if (tabId === "leagues") show = (id === "leagues-card");
       card.classList.toggle("oddster-hidden", !show);
     });
@@ -1933,6 +2034,133 @@
   const observer = new MutationObserver(() => applyStatusFilter());
   observer.observe(fixturesEl, { childList: true });
   applyStatusFilter();
+})();
+</script>
+<script id="oddster-topavg-js">
+(function () {
+  const statsCard = document.getElementById("stats-card");
+  if (!statsCard || !statsCard.parentNode) return;
+
+  let card = document.getElementById("top-averages-card");
+  if (!card) {
+    card = document.createElement("section");
+    card.id = "top-averages-card";
+    card.className = "card wide oddster-hidden";
+    card.innerHTML = `
+      <div class="card-title">
+        <div>
+          <h2>🔥 Top partidos por medias</h2>
+          <span class="subtle">Encuentros de la fecha con medias más altas o más bajas según el histórico real</span>
+        </div>
+        <span class="not-ready" id="topavg-status">Calculando</span>
+      </div>
+      <div class="topavg-controls">
+        <div class="topavg-group" id="topavg-metrics">
+          <button type="button" class="topavg-pill is-active" data-metric="expected_goals">Goles</button>
+          <button type="button" class="topavg-pill" data-metric="expected_shots_on_target">A puerta</button>
+          <button type="button" class="topavg-pill" data-metric="expected_corners">Córners</button>
+          <button type="button" class="topavg-pill" data-metric="expected_cards">Tarjetas</button>
+        </div>
+        <div class="topavg-group" id="topavg-dir">
+          <button type="button" class="topavg-pill is-active" data-dir="desc">Más altos</button>
+          <button type="button" class="topavg-pill" data-dir="asc">Más bajos</button>
+        </div>
+      </div>
+      <div id="topavg-list" class="topavg-list">
+        <div class="topavg-empty">Cargando medias de los partidos del día…</div>
+      </div>
+    `;
+    statsCard.parentNode.insertBefore(card, statsCard);
+  }
+
+  let activeMetric = "expected_goals";
+  let activeDir = "desc";
+
+  const fmt = (v) => (v == null || !Number.isFinite(Number(v)) ? "—" : Number(v).toFixed(2));
+
+  function splitValues(model, metric) {
+    if (metric === "expected_goals") return `${fmt(model.lambdaHome)} – ${fmt(model.lambdaAway)}`;
+    if (metric === "expected_shots_on_target") return `${fmt(model.home?.sot)} – ${fmt(model.away?.sot)}`;
+    if (metric === "expected_corners") return `${fmt(model.home?.corners)} – ${fmt(model.away?.corners)}`;
+    if (metric === "expected_cards") return `${fmt(model.home?.cards)} – ${fmt(model.away?.cards)}`;
+    return "";
+  }
+
+  function renderTopAverages() {
+    const listEl = document.getElementById("topavg-list");
+    const statusEl = document.getElementById("topavg-status");
+    if (!listEl || !statusEl) return;
+
+    const modelsMap = window.__canchaModels;
+    const rows = (typeof matchesForView === "function" ? matchesForView() : (state?.rows || []));
+    if (!modelsMap || !rows.length) {
+      statusEl.textContent = "Sin datos";
+      listEl.innerHTML = '<div class="topavg-empty">No hay partidos con histórico suficiente en la fecha seleccionada.</div>';
+      return;
+    }
+
+    const items = rows
+      .map((m) => {
+        const entry = modelsMap.get(String(m.id));
+        const val = entry?.model?.metrics?.[activeMetric];
+        return entry?.model && val != null && Number.isFinite(Number(val))
+          ? { m, model: entry.model, val: Number(val) }
+          : null;
+      })
+      .filter(Boolean)
+      .sort((a, b) => (activeDir === "desc" ? b.val - a.val : a.val - b.val));
+
+    statusEl.textContent = `${items.length} partidos`;
+    if (!items.length) {
+      listEl.innerHTML = '<div class="topavg-empty">No hay medias disponibles para esta métrica en la fecha seleccionada.</div>';
+      return;
+    }
+
+    listEl.innerHTML = items.map((item, idx) => {
+      const m = item.m;
+      const home = m.equipo_local?.nombre || m.home_name || "Local";
+      const away = m.equipo_visitante?.nombre || m.away_name || "Visitante";
+      const comp = m.competition_name || (typeof competitionsById === "function" ? competitionsById(m.competid_id) : "");
+      const time = typeof dateLabel === "function" ? dateLabel(m.fecha_utc) : "";
+      return `
+        <div class="topavg-row" data-match="${esc(m.id)}" role="button" tabindex="0">
+          <div class="topavg-rank">#${idx + 1}</div>
+          <div class="topavg-match">
+            <div class="topavg-teams">${esc(home)} vs ${esc(away)}</div>
+            <div class="topavg-meta">${esc(comp)} · ${esc(time)}</div>
+          </div>
+          <div class="topavg-val">
+            <strong>${fmt(item.val)}</strong>
+            <small>${splitValues(item.model, activeMetric)}</small>
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  card.addEventListener("click", (e) => {
+    const mBtn = e.target.closest("[data-metric]");
+    if (mBtn) {
+      activeMetric = mBtn.dataset.metric;
+      card.querySelectorAll("[data-metric]").forEach((b) => b.classList.toggle("is-active", b === mBtn));
+      renderTopAverages();
+      return;
+    }
+    const dBtn = e.target.closest("[data-dir]");
+    if (dBtn) {
+      activeDir = dBtn.dataset.dir;
+      card.querySelectorAll("[data-dir]").forEach((b) => b.classList.toggle("is-active", b === dBtn));
+      renderTopAverages();
+      return;
+    }
+    const row = e.target.closest(".topavg-row[data-match]");
+    if (row && typeof window.openMatchDetail === "function") {
+      window.openMatchDetail(row.dataset.match);
+    }
+  });
+
+  window.addEventListener("cancha:models-updated", renderTopAverages);
+  setTimeout(renderTopAverages, 600);
 })();
 </script>
 </body>
