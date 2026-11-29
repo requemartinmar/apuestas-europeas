@@ -404,7 +404,8 @@
     const dateLabel=v=>v?new Intl.DateTimeFormat('es-ES',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Madrid'}).format(new Date(v)):'Hora pendiente';
     const dayOf=v=>v?new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-digit',day:'2-digit',timeZone:'Europe/Madrid'}).format(new Date(v)):'';
     const dateTimeInput=v=>{const d=new Date(v),p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`};
-    const dayBounds=day=>({from:new Date(`${day}T00:00:00`).toISOString(),to:new Date(`${day}T23:59:59.999`).toISOString()});
+    const madridOffset=day=>{const probe=new Date(`${day}T12:00:00Z`),parts=new Intl.DateTimeFormat('en-US',{timeZone:'Europe/Madrid',timeZoneName:'shortOffset'}).formatToParts(probe),tz=parts.find(p=>p.type==='timeZoneName')?.value||'GMT+1',m=tz.match(/GMT([+-]\d{1,2})(?::?(\d{2}))?/);return m?`${m[1][0]}${m[1].slice(1).padStart(2,'0')}:${(m[2]||'00').padStart(2,'0')}`:'+01:00'};
+    const dayBounds=day=>{const off=madridOffset(day);return {from:new Date(`${day}T00:00:00${off}`).toISOString(),to:new Date(`${day}T23:59:59.999${off}`).toISOString()}};
     const score=m=>m.goles_local==null||m.goles_visitante==null?'—':`${m.goles_local} – ${m.goles_visitante}`;
     const latestStats=m=>[...(m.estadisticas??[])].sort((a,b)=>new Date(b.capturado_at)-new Date(a.capturado_at))[0]??null;
     const eventMinute=e=>e.minuto==null?'—':String(e.minuto)+(e.minuto_extra?'+'+e.minuto_extra:'')+'\'';
@@ -544,25 +545,17 @@
     function matchesForView(){const ids=new Set(state.rows.map(m=>String(m.id)));return state.rows.filter(m=>state.competition.id==='all'||m.competid_id===state.competition.id).concat(state.manual.filter(m=>!m.linked_match_id&&!ids.has(String(m.id))&&dayOf(m.fecha_utc)===state.date&&(state.competition.id==='all'||m.competid_id===state.competition.id)))}
     // Forma reciente por equipo: últimos cinco partidos finalizados anteriores al inicio del encuentro.
     async function loadTeamFormHistory(matches){
-      const ids=[...new Set((matches??[]).flatMap(m=>[m.equipo_local_id,m.equipo_visitante_id]).filter(v=>v!=null).map(String))];
+      const ids=[...new Set((matches??[]).flatMap(m=>[m.equipo_local_id,m.equipo_visitante_id]).filter(v=>v!=null).map(Number).filter(Number.isFinite))];
       const maxKickoff=(matches??[]).map(m=>new Date(m.fecha_utc).getTime()).filter(Number.isFinite).reduce((a,b)=>Math.max(a,b),0);
       if(!ids.length||!maxKickoff){teamFormHistory=[];return;}
-      const cutoff=new Date(maxKickoff).toISOString();
-      const fields='id,fecha_utc,equipo_local_id,equipo_visitante_id,goles_local,goles_visitante,estado';
-      const [homeResult,awayResult]=await Promise.all([
-        db.from('partidos').select(fields).in('equipo_local_id',ids).eq('estado','FINISHED').lt('fecha_utc',cutoff).order('fecha_utc',{ascending:false}).limit(1500),
-        db.from('partidos').select(fields).in('equipo_visitante_id',ids).eq('estado','FINISHED').lt('fecha_utc',cutoff).order('fecha_utc',{ascending:false}).limit(1500)
-      ]);
-      if(homeResult.error||awayResult.error){console.warn('No se pudo recuperar la forma reciente de los equipos:',homeResult.error||awayResult.error);teamFormHistory=[];return;}
-      teamFormHistory=[...new Map([...(homeResult.data??[]),...(awayResult.data??[])].map(m=>[String(m.id),m])).values()];
+      const {data,error}=await db.rpc('get_team_recent_form',{p_team_ids:ids,p_cutoff:new Date(maxKickoff).toISOString()});
+      if(error){console.warn('No se pudo recuperar la forma reciente de los equipos:',error);teamFormHistory=[];return;}
+      teamFormHistory=data??[];
     }
     function teamRecentForm(teamId,kickoff){
       if(teamId==null||!kickoff)return [];
-      return teamFormHistory.filter(m=>new Date(m.fecha_utc)<new Date(kickoff)&&(String(m.equipo_local_id)===String(teamId)||String(m.equipo_visitante_id)===String(teamId)))
-        .sort((a,b)=>new Date(b.fecha_utc)-new Date(a.fecha_utc)).slice(0,5).map(m=>{
-          const home=String(m.equipo_local_id)===String(teamId),gf=Number(home?m.goles_local:m.goles_visitante),ga=Number(home?m.goles_visitante:m.goles_local);
-          return gf>ga?'W':gf<ga?'L':'D';
-        });
+      const cutoff=new Date(kickoff);
+      return teamFormHistory.filter(r=>String(r.team_id)===String(teamId)&&new Date(r.fecha_utc)<cutoff).slice(0,5).map(r=>r.result);
     }
     function teamCrest(team,name){
       const url=team?.escudo_url;
@@ -604,7 +597,7 @@
       if(!rows.length)return;
       const {error}=await db.from('cancha_prediction_snapshots').upsert(rows,{onConflict:'match_id,model_version',ignoreDuplicates:true});
       if(error)throw error;
-      await loadCanchaComparison();
+      
     }
     const comparisonPct=(hits,total)=>total?Math.round(hits/total*100)+'%':'—';
     function comparisonError(rows,predictedKey,actualKey){
@@ -1198,10 +1191,10 @@
     $('#match-detail-modal').addEventListener('click',e=>{if(e.target.id==='match-detail-modal')e.currentTarget.hidden=true});
     document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#match-detail-modal').hidden=true});
     $('#match-picker').addEventListener('change',pickMatch);$('#save-entry').addEventListener('click',saveEntry);$('#clear-entry').addEventListener('click',clearForm);$('#saved-records').addEventListener('click',e=>{const b=e.target.closest('.delete-entry');if(!b)return;state.manual=state.manual.filter(m=>m.id!==b.dataset.id);saveStored();render()});
-    $('#refresh-bookmaker-odds').addEventListener('click',()=>loadBookmakerOdds(bookmakerOddsMatches,true));$('#load-historical-odds').addEventListener('click',loadHistoricalOdds);
+    let lastOddsManualRefresh=0;$('#refresh-bookmaker-odds').addEventListener('click',()=>{if(Date.now()-lastOddsManualRefresh<60000)return;lastOddsManualRefresh=Date.now();loadBookmakerOdds(bookmakerOddsMatches,true)});$('#load-historical-odds').addEventListener('click',loadHistoricalOdds);
     const navLinks=[...document.querySelectorAll('.product-nav-link')];
     navLinks.forEach(link=>link.addEventListener('click',()=>{navLinks.forEach(x=>x.classList.remove('is-active'));link.classList.add('is-active')}));
-    const heading=document.querySelector('.heading'),top3=document.querySelector('#predictions-card');if(heading&&top3)heading.insertAdjacentElement('afterend',top3);
+    
 
     // Reordenación real de la portada: Top 3 antes del calendario.
     const mainGrid=document.querySelector('.grid'),topCard=document.querySelector('#predictions-card'),calendarCard=document.querySelector('#calendar');
