@@ -782,11 +782,49 @@
   }
 </style>
 <style id="oddster-comp-css">
+  #comp-aciertos-card {
+    margin: 14px auto;
+    max-width: 1180px;
+    background: var(--od-surface, #121722);
+    border: 1px solid var(--od-border, #222a38);
+    border-radius: 16px;
+    padding: 16px 18px;
+  }
+  .comp-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+  .comp-head h2 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 800;
+    color: var(--od-text, #f1f5f9);
+  }
+  .comp-head span {
+    display: block;
+    font-size: 12px;
+    color: var(--od-muted, #8b98ac);
+    margin-top: 2px;
+  }
+  .comp-btn {
+    background: var(--od-surface-2, #181e29);
+    color: var(--od-text, #f1f5f9);
+    border: 1px solid var(--od-border, #2b3548);
+    border-radius: 999px;
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+  }
   .comp-summary-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
     gap: 8px;
-    margin: 0 0 14px;
+    margin-bottom: 14px;
   }
   .comp-kpi {
     background: var(--od-surface-2, #181e29);
@@ -828,14 +866,21 @@
     font-size: 12px;
   }
   @media (max-width: 720px) {
-    .comp-item {
-      grid-template-columns: 1fr;
-    }
+    .comp-item { grid-template-columns: 1fr; }
   }
+  .comp-sub { font-size: 11px; color: var(--od-muted, #8b98ac); margin-top: 3px; }
   .comp-pred { color: #93c5fd; font-weight: 600; }
   .comp-real { color: var(--od-text, #f1f5f9); font-weight: 700; }
-  .comp-badge-ok { color: #34d399; font-weight: 800; }
-  .comp-badge-ko { color: #f87171; font-weight: 800; }
+  .comp-ok { color: #34d399; font-weight: 800; }
+  .comp-ko { color: #f87171; font-weight: 800; }
+  .comp-empty {
+    padding: 14px;
+    text-align: center;
+    font-size: 12px;
+    color: var(--od-muted, #8b98ac);
+    background: var(--od-surface-2, #181e29);
+    border-radius: 12px;
+  }
 </style>
 </head>
 <body>
@@ -2276,30 +2321,51 @@ const leagues = [...grouped.keys()].sort((a, b) => {
 </script>
 <script id="oddster-comp-js">
 (function () {
-  const statsCard = document.getElementById("stats-card");
-  if (!statsCard || !statsCard.parentNode || typeof sb === "undefined") return;
+  if (typeof sb === "undefined") return;
 
+  function escHtml(v) {
+    return String(v ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  const anchor = document.getElementById("top-averages-card") || document.getElementById("stats-card") || document.querySelector("main") || document.body;
   let card = document.getElementById("comp-aciertos-card");
   if (!card) {
     card = document.createElement("section");
     card.id = "comp-aciertos-card";
-    card.className = "card wide oddster-hidden";
     card.innerHTML = `
-      <div class="card-title">
+      <div class="comp-head">
         <div>
           <h2>🎯 Comparativa y aciertos</h2>
-          <span class="subtle">Lo que se predijo antes del partido frente a lo que realmente ha salido (SETTLED)</span>
+          <span>Predicción previa frente a resultado real (SETTLED)</span>
         </div>
-        <button type="button" class="pill" id="comp-refresh-btn">Actualizar</button>
+        <button type="button" class="comp-btn" id="comp-refresh-btn">Actualizar</button>
       </div>
       <div class="comp-summary-grid" id="comp-summary">
         <div class="comp-kpi"><span>Cargando</span><strong>…</strong><small>cancha_prediction_snapshots</small></div>
       </div>
       <div class="comp-list" id="comp-list">
-        <div class="topavg-empty">Cargando comparativa de partidos resueltos…</div>
+        <div class="comp-empty">Cargando comparativa de partidos resueltos…</div>
       </div>
     `;
-    statsCard.parentNode.insertBefore(card, statsCard);
+    if (anchor.parentNode && anchor !== document.body) {
+      anchor.parentNode.insertBefore(card, anchor);
+    } else {
+      document.body.appendChild(card);
+    }
+  }
+
+  function syncVisibility() {
+    const topAvg = document.getElementById("top-averages-card");
+    if (topAvg) {
+      const hidden = topAvg.classList.contains("oddster-hidden") || getComputedStyle(topAvg).display === "none";
+      card.style.display = hidden ? "none" : "block";
+    } else {
+      card.style.display = "block";
+    }
   }
 
   function evalRow(row) {
@@ -2313,15 +2379,9 @@ const leagues = [...grouped.keys()].sort((a, b) => {
     const bttsReal = hg > 0 && ag > 0;
     const checks = [];
 
-    if (Number(m.over_1_5_pct) >= 50) {
-      checks.push({ p: Number(m.over_1_5_pct), ok: tot >= 2, lbl: `+1.5 (${Math.round(m.over_1_5_pct)}%)` });
-    }
-    if (Number(m.over_2_5_pct) >= 50) {
-      checks.push({ p: Number(m.over_2_5_pct), ok: tot >= 3, lbl: `+2.5 (${Math.round(m.over_2_5_pct)}%)` });
-    }
-    if (Number(m.btts_pct) >= 50) {
-      checks.push({ p: Number(m.btts_pct), ok: bttsReal, lbl: `BTTS Sí (${Math.round(m.btts_pct)}%)` });
-    }
+    if (Number(m.over_1_5_pct) >= 50) checks.push({ p: Number(m.over_1_5_pct), ok: tot >= 2, lbl: `+1.5 (${Math.round(m.over_1_5_pct)}%)` });
+    if (Number(m.over_2_5_pct) >= 50) checks.push({ p: Number(m.over_2_5_pct), ok: tot >= 3, lbl: `+2.5 (${Math.round(m.over_2_5_pct)}%)` });
+    if (Number(m.btts_pct) >= 50) checks.push({ p: Number(m.btts_pct), ok: bttsReal, lbl: `BTTS Sí (${Math.round(m.btts_pct)}%)` });
     if (Number(m.home_win_pct) >= 50 && Number(m.home_win_pct) >= Number(m.draw_pct || 0) && Number(m.home_win_pct) >= Number(m.away_win_pct || 0)) {
       checks.push({ p: Number(m.home_win_pct), ok: hg > ag, lbl: `1X2 Local (${Math.round(m.home_win_pct)}%)` });
     }
@@ -2335,21 +2395,15 @@ const leagues = [...grouped.keys()].sort((a, b) => {
     const highOk = highChecks.filter((c) => c.ok).length;
 
     return {
-      row,
-      hg,
-      ag,
-      tot,
+      row, hg, ag, tot,
       xg: m.expected_goals != null ? Number(m.expected_goals).toFixed(2) : "—",
       scorePred: row.prediction_payload?.scoreline || "—",
-      checks,
-      okCount,
-      totalCount,
-      highChecks,
-      highOk
+      checks, okCount, totalCount, highChecks, highOk
     };
   }
 
   async function loadComparativa() {
+    syncVisibility();
     const sumEl = document.getElementById("comp-summary");
     const listEl = document.getElementById("comp-list");
     if (!sumEl || !listEl) return;
@@ -2362,7 +2416,7 @@ const leagues = [...grouped.keys()].sort((a, b) => {
       .limit(40);
 
     if (error) {
-      sumEl.innerHTML = `<div class="comp-kpi"><span>Error</span><strong>—</strong><small>${esc(error.message)}</small></div>`;
+      sumEl.innerHTML = `<div class="comp-kpi"><span>Error</span><strong>—</strong><small>${escHtml(error.message)}</small></div>`;
       listEl.innerHTML = "";
       return;
     }
@@ -2380,7 +2434,7 @@ const leagues = [...grouped.keys()].sort((a, b) => {
     `;
 
     if (!parsed.length) {
-      listEl.innerHTML = '<div class="topavg-empty">Aún no hay partidos liquidados (SETTLED) con resultado real.</div>';
+      listEl.innerHTML = '<div class="comp-empty">Aún no hay partidos liquidados (SETTLED) con resultado real.</div>';
       return;
     }
 
@@ -2390,24 +2444,24 @@ const leagues = [...grouped.keys()].sort((a, b) => {
       const senalesTxt = item.checks.length
         ? item.checks.map((c) => `${c.ok ? "✅" : "❌"} ${c.lbl}`).join(" · ")
         : "Sin señal >=50%";
-      const allPass = item.totalCount > 0 && item.okCount === item.totalCount;
       const anyFail = item.totalCount > 0 && item.okCount < item.totalCount;
 
       return `
         <div class="comp-item">
           <div>
-            <strong>${esc(r.home_team || "Local")} – ${esc(r.away_team || "Visitante")}</strong>
-            <div class="topavg-meta">${esc(fecha)} · ${esc(senalesTxt)}</div>
+            <strong>${escHtml(r.home_team || "Local")} – ${escHtml(r.away_team || "Visitante")}</strong>
+            <div class="comp-sub">${escHtml(fecha)} · ${escHtml(senalesTxt)}</div>
           </div>
-          <div class="comp-pred">Predicho: ${esc(item.scorePred)} · xG ${item.xg}</div>
+          <div class="comp-pred">Predicho: ${escHtml(item.scorePred)} · xG ${escHtml(item.xg)}</div>
           <div class="comp-real">Real: ${item.hg} – ${item.ag} (${item.tot} goles)</div>
-          <div class="${anyFail ? "comp-badge-ko" : "comp-badge-ok"}">${item.totalCount ? `${item.okCount}/${item.totalCount}` : "—"} ${allPass ? "OK" : anyFail ? "REV" : ""}</div>
+          <div class="${anyFail ? "comp-ko" : "comp-ok"}">${item.totalCount ? `${item.okCount}/${item.totalCount}` : "—"}</div>
         </div>
       `;
     }).join("");
   }
 
   document.getElementById("comp-refresh-btn")?.addEventListener("click", loadComparativa);
+  document.addEventListener("click", () => setTimeout(syncVisibility, 60));
   loadComparativa();
 })();
 </script>
