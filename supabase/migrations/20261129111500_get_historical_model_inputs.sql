@@ -1,4 +1,4 @@
-﻿create or replace function public.get_historical_model_inputs(
+create or replace function public.get_historical_model_inputs(
   p_league_codes text[],
   p_teams text[],
   p_before_date date
@@ -36,6 +36,8 @@ as $$
       h.away_team,
       h.home_goals,
       h.away_goals,
+      h.home_shots,
+      h.away_shots,
       h.home_shots_on_target,
       h.away_shots_on_target,
       h.home_corners,
@@ -59,6 +61,8 @@ as $$
       away_team,
       home_goals,
       away_goals,
+      home_shots,
+      away_shots,
       home_shots_on_target,
       away_shots_on_target,
       home_corners,

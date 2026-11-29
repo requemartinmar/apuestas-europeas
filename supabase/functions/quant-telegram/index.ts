@@ -527,7 +527,6 @@ if(!ms.length){await telegram("sendMessage",{chat_id:chatId,text:mode==="daily"?
     "",
     "📈 <b>MEDIA RECIENTE POR PARTIDO</b>",
     "Remates totales (local / visitante): "+fmt(x.h.shots)+" / "+fmt(x.a.shots),
-    "Remates totales (local / visitante): "+fmt(x.h.shots)+" / "+fmt(x.a.shots),
    "Remates a puerta (local / visitante): "+fmt(x.h.sot)+" / "+fmt(x.a.sot),
     "Córners (local / visitante): "+fmt(x.h.corner)+" / "+fmt(x.a.corner),
     "Tarjetas (local / visitante): "+fmt(x.h.card)+" / "+fmt(x.a.card),
