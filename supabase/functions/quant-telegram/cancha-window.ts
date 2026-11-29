@@ -32,3 +32,10 @@ export function buildNoUpcomingCanchaMessage(): string {
     "Puede deberse a un parón o a que el calendario todavía no se ha actualizado.",
     "No se generarán predicciones sin encuentros verificados."].join("\n");
 }
+export const UPCOMING_LOOKAHEAD_DAYS = 3;
+export function getUpcomingWindow(now: Date): { start: string; end: string } {
+  if (!(now instanceof Date) || !Number.isFinite(now.getTime())) throw new RangeError("La fecha de referencia no es válida");
+  const today = calendarDate(now);
+  const endDay = addCalendarDays(today, UPCOMING_LOOKAHEAD_DAYS + 1);
+  return { start: now.toISOString(), end: new Date(madridMidnightUtc(endDay).getTime() - 1).toISOString() };
+}

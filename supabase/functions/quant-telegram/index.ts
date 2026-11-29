@@ -1,6 +1,6 @@
 // Bot Quant CANCHA — refactor candidato (sin cuotas ni motores de arbitraje)
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { CANCHA_LOOKAHEAD_DAYS, buildNoUpcomingCanchaMessage, getCanchaWindow } from "./cancha-window.ts";
+import { CANCHA_LOOKAHEAD_DAYS, UPCOMING_LOOKAHEAD_DAYS, buildNoUpcomingCanchaMessage, getCanchaWindow, getUpcomingWindow } from "./cancha-window.ts";
 import { formatUpcomingFixturesMessages } from "./upcoming-fixtures.ts";
 import { formatCanchaMessages } from "./cancha-format.ts";
 import { evaluatePredictionOutcome, findUniqueFixtureMatch } from "./settlement.ts";
@@ -1952,7 +1952,7 @@ async function handleUpdate(update: any) {
 
 async function sendUpcomingFixtures(chatId: number | string): Promise<void> {
   const now = new Date();
-  const window = getCanchaWindow(now);
+  const window = getUpcomingWindow(now);
   const rows: any[] = [];
   for (let offset = 0; ; offset += 1000) {
     const { data, error } = await supabase.from("partidos")
@@ -1968,7 +1968,7 @@ async function sendUpcomingFixtures(chatId: number | string): Promise<void> {
     await telegram("sendMessage", { chat_id: chatId, text: buildNoUpcomingCanchaMessage() });
     return;
   }
-  for (const message of formatUpcomingFixturesMessages(rows, now, CANCHA_LOOKAHEAD_DAYS)) {
+  for (const message of formatUpcomingFixturesMessages(rows, now, UPCOMING_LOOKAHEAD_DAYS)) {
     await telegram("sendMessage", { chat_id: chatId, parse_mode: "HTML", text: message });
   }
 }
