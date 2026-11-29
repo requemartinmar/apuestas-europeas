@@ -19,7 +19,8 @@ const KEYBOARD = {
     ["⚽ CANCHA", "🏆 TOP 3 CANCHA"],
     ["📅 RESUMEN DIARIO CANCHA", "🎯 APUESTAS TOP CANCHA"],
     ["📅 PRÓXIMOS PARTIDOS", "🔎 BUSCAR PARTIDO"],
-    ["🏟️ RESULTADOS HOY", "📊 HISTORIAL"],
+    ["🏟️ RESULTADOS HOY", "📊 CLASIFICACIÓN"],
+      ["📊 HISTORIAL"],
   ].map((row) => row.map((text) => ({ text }))),
   resize_keyboard: true,
 };
@@ -325,6 +326,7 @@ function mean(v:any[]):number|null{const a=v.filter(x=>x!=null&&Number.isFinite(
 function pois(l:number):number[]{const p=[Math.exp(-l)];for(let i=1;i<=10;i++)p[i]=p[i-1]*l/i;return p;}
 function poissonOver(lambda:number,line:number):number{if(!Number.isFinite(lambda)||lambda<=0)return 0;const limit=Math.floor(line);let term=Math.exp(-lambda),cum=term;for(let k=1;k<=limit;k++){term*=lambda/k;cum+=term;}return Math.max(0,Math.min(1,1-cum));}
 async function cancha(chatId:number|string,mode:"menu"|"top3"|"search"|"daily"|"bettingtop",term=""){
+  const standingsMap = await fetchStandingsMap();
  const now=new Date(),window=getCanchaWindow(now);
  const queryStart=window.start;
  const queryEnd=window.end;
@@ -514,6 +516,7 @@ if(!ms.length){await telegram("sendMessage",{chat_id:chatId,text:mode==="daily"?
     "⚽ <b>"+home+" — "+away+"</b>",
     "🎯 Marcador más probable: <b>"+x.best.h+" — "+x.best.a+"</b>",
     "🥅 Goles esperados: "+x.lh.toFixed(2)+" — "+x.la.toFixed(2),
+     ...standingLine(standingsMap, m),
     "",
     "📊 <b>PROBABILIDAD 1X2</b>",
     "🏠 Local: <b>"+x.w.toFixed(1)+"%</b>",
@@ -568,6 +571,7 @@ if(!ms.length){await telegram("sendMessage",{chat_id:chatId,text:mode==="daily"?
    "⚽ <b>"+home+" — "+away+"</b>",
    "🎯 Marcador más probable: <b>"+x.best.h+" — "+x.best.a+"</b>",
    "🥅 Goles esperados: "+x.lh.toFixed(2)+" — "+x.la.toFixed(2),
+     ...standingLine(standingsMap, m),
    "",
    "📊 <b>PROBABILIDAD 1X2</b>",
    "🏠 Local: <b>"+x.w.toFixed(1)+"%</b>",
@@ -1064,7 +1068,8 @@ async function handleUpdate(update: any) {
       chat_id: chatId,
       text: "Borrado cancelado. La apuesta sigue intacta.",
       reply_markup: {
-        keyboard: [["🏟️ RESULTADOS HOY", "📊 HISTORIAL"], ["↩️ Menú"]],
+        keyboard: [["🏟️ RESULTADOS HOY", "📊 CLASIFICACIÓN"],
+      ["📊 HISTORIAL"], ["↩️ Menú"]],
         resize_keyboard: true,
       },
     });
@@ -1090,7 +1095,8 @@ async function handleUpdate(update: any) {
         `Se han devuelto ${(Number(data.reversed_stake_cents) / 100).toFixed(2)} € al bankroll.`,
       parse_mode: "HTML",
       reply_markup: {
-        keyboard: [["🏟️ RESULTADOS HOY", "📊 HISTORIAL"], ["↩️ Menú"]],
+        keyboard: [["🏟️ RESULTADOS HOY", "📊 CLASIFICACIÓN"],
+      ["📊 HISTORIAL"], ["↩️ Menú"]],
         resize_keyboard: true,
       },
     });
@@ -1939,6 +1945,8 @@ async function handleUpdate(update: any) {
   if (text === "🎯 APUESTAS TOP CANCHA") { await cancha(chatId, "bettingtop"); return; }
   if (text === "📅 PRÓXIMOS PARTIDOS") { await sendUpcomingFixtures(chatId); return; }
   if (text === "🏟️ RESULTADOS HOY" || text === "/resultados" || text === "/jornada") { await sendTodayResults(chatId); return; }
+  if (text === "📊 CLASIFICACIÓN" || text === "/clasificacion" || text === "/tabla") { await sendStandings(chatId); return; }
+  if (text.startsWith("📊 ") && text !== "📊 HISTORIAL" && text !== "📊 CLASIFICACIÓN") { await sendStandings(chatId, text.replace(/^📊\s*/, "").trim()); return; }
   if (text === "🏟️ Todas las ligas") { await sendTodayResults(chatId, "ALL"); return; }
   if (text.startsWith("🏟️ ")) { await sendTodayResults(chatId, text.replace(/^🏟️\s*/, "").trim()); return; }
   if (text === "✅ Ya jugados" || text === "/jugados") { await sendPlayedResults(chatId); return; }
@@ -2189,6 +2197,125 @@ async function sendPlayedResults(chatId: number | string, selectedLeague?: strin
       reply_markup: i === messages.length - 1 ? { keyboard: leagueKeyboard, resize_keyboard: true } : undefined,
     });
   }
+}
+
+function formatRachaIcons(racha: string): string {
+  return String(racha ?? "")
+    .split("")
+    .map((c) => (c === "G" ? "🟢" : c === "E" ? "🟡" : c === "P" ? "🔴" : ""))
+    .join("");
+}
+
+function shortStandingsClub(name: string): string {
+  return name
+    .replace(/\b(FC|CF|UD|CD|SD|SS|SV|AFC|CFC|BC|AC|AS|US|SC|1909|1913|1899|1904)\b/g, "")
+    .replace(/^Club\s+/i, "")
+    .replace(/\s+de Madrid$/i, "")
+    .replace(/\s+de Santander$/i, "")
+    .replace(/\s+Balompié$/i, "")
+    .replace(/^Deportivo\s+/i, "")
+    .replace(/^Real Racing Club$/i, "Racing")
+    .replace(/Internazionale Milano/i, "Inter")
+    .replace(/Calcio/gi, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+async function fetchStandingsMap(): Promise> {
+  const map = new Map<string, any>();
+  const { data, error } = await supabase.rpc("get_league_standings_and_form");
+  if (error || !Array.isArray(data)) return map;
+  for (const row of data) {
+    map.set(`${String(row.league_name).toLowerCase()}|${String(row.team_name).toLowerCase()}`, row);
+  }
+  return map;
+}
+
+function standingLine(standingsMap: Map<string, any>, m: any): string[] {
+  const comp = String(m.competicion?.nombre ?? "").toLowerCase();
+  const hName = String(m.equipo_local?.nombre ?? "");
+  const aName = String(m.equipo_visitante?.nombre ?? "");
+  const hs = standingsMap.get(`${comp}|${hName.toLowerCase()}`);
+  const as = standingsMap.get(`${comp}|${aName.toLowerCase()}`);
+  if (!hs && !as) return [];
+  const hTxt = hs ? `#${hs.pos} (${formatRachaIcons(hs.racha) || "—"})` : "—";
+  const aTxt = as ? `#${as.pos} (${formatRachaIcons(as.racha) || "—"})` : "—";
+  return [`📊 Tabla y racha: ${hTxt} vs ${aTxt}`];
+}
+
+async function sendStandings(chatId: number | string, selectedLeague?: string): Promise<void> {
+  const { data, error } = await supabase.rpc("get_league_standings_and_form");
+  if (error) throw new Error("Clasificación: " + error.message);
+  const rows = Array.isArray(data) ? data : [];
+  if (!rows.length) {
+    await telegram("sendMessage", { chat_id: chatId, text: "No hay suficientes partidos jugados esta temporada para calcular la clasificación.", reply_markup: KEYBOARD });
+    return;
+  }
+
+  const grouped = new Map<string, any[]>();
+  for (const r of rows) {
+    const comp = String(r.league_name ?? "Otras");
+    if (!grouped.has(comp)) grouped.set(comp, []);
+    grouped.get(comp)!.push(r);
+  }
+
+  const leagues = [...grouped.keys()].sort((a, b) => a.localeCompare(b, "es"));
+  const leagueKeyboard: string[][] = [];
+  for (let i = 0; i < leagues.length; i += 2) {
+    leagueKeyboard.push(leagues.slice(i, i + 2).map((l) => `📊 ${l}`));
+  }
+  leagueKeyboard.push(["↩️ Menú"]);
+
+  if (!selectedLeague) {
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      parse_mode: "HTML",
+      text: "📊 <b>CLASIFICACIÓN Y RACHAS</b>\nSelecciona una liga para ver la tabla actual:",
+      reply_markup: { keyboard: leagueKeyboard, resize_keyboard: true },
+    });
+    return;
+  }
+
+  const list = grouped.get(selectedLeague);
+  if (!list || !list.length) {
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      text: "No se encontró esa liga. Elige una del teclado:",
+      reply_markup: { keyboard: leagueKeyboard, resize_keyboard: true },
+    });
+    return;
+  }
+
+  const leagueIcon = (name: string): string => {
+    const n = name.toLowerCase();
+    if (n.includes("laliga") || n.includes("esp") || n.includes("segunda")) return "🇪🇸";
+    if (n.includes("premier") || n.includes("championship")) return "🏴󠁧󠁢󠁥󠁮󠁧󠁿";
+    if (n.includes("serie a") || n.includes("italia")) return "🇮🇹";
+    if (n.includes("bundesliga")) return "🇩🇪";
+    if (n.includes("ligue")) return "🇫🇷";
+    if (n.includes("primeira") || n.includes("portugal")) return "🇵🇹";
+    if (n.includes("eredivisie")) return "🇳🇱";
+    return "🏆";
+  };
+
+  const lines = [
+    `${leagueIcon(selectedLeague)} <b>CLASIFICACIÓN · ${esc(selectedLeague.toUpperCase())}</b>`,
+    `<i>Pts · (G-E-P) · Últimos 5</i>\n`,
+  ];
+
+  for (const r of list) {
+    const pos = String(r.pos).padStart(2, "0");
+    const club = esc(shortStandingsClub(String(r.team_name ?? "")));
+    const form = formatRachaIcons(String(r.racha ?? ""));
+    lines.push(`<code>${pos}.</code> <b>${club}</b> · <b>${r.pts}</b> pts <i>(${r.pg}-${r.pe}-${r.pp})</i> ${form}`);
+  }
+
+  await telegram("sendMessage", {
+    chat_id: chatId,
+    parse_mode: "HTML",
+    text: lines.join("\n"),
+    reply_markup: { keyboard: leagueKeyboard, resize_keyboard: true },
+  });
 }
 
 async function sendUpcomingFixtures(chatId: number | string): Promise<void> {
