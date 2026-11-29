@@ -345,21 +345,20 @@ if(!ms.length){await telegram("sendMessage",{chat_id:chatId,text:mode==="daily"?
  const amap=new Map<string,any>((als??[]).map((a:any)=>[String(a.equipo_id),a]));const codes=[...new Set((als??[]).map((a:any)=>a.hist_league).filter(Boolean))];
   const hist=new Map<string,any[]>(),base=new Map<string,{h:number;a:number;n:number}>();
   const validScore=(x:any)=>x.home_goals!=null&&x.away_goals!=null&&Number.isFinite(Number(x.home_goals))&&Number.isFinite(Number(x.away_goals))&&Number.isInteger(Number(x.home_goals))&&Number.isInteger(Number(x.away_goals))&&Number(x.home_goals)>=0&&Number(x.away_goals)>=0;
-  await Promise.all(codes.map(async(c:any)=>{
-   const rows:any[]=[];let offset=0;
-   while(true){
-    const {data,error}=await supabase.from("historical_matches").select("match_date,home_team,away_team,home_goals,away_goals,home_shots,away_shots,home_shots_on_target,away_shots_on_target,home_corners,away_corners,home_yellow,away_yellow,home_red,away_red").eq("league_code",c).lt("match_date",now.toISOString().slice(0,10)).order("match_date",{ascending:false}).range(offset,offset+999);
-    if(error)throw new Error("Cancha histórico "+c+": "+error.message);
-    const page=data??[];rows.push(...page);
-    if(page.length<1000)break;
-    offset+=1000;
+  const teamNames=[...new Set((als??[]).map((a:any)=>a.hist_team).filter(Boolean))];
+  if(codes.length&&teamNames.length){
+   const {data:rpcData,error:rpcErr}=await supabase.rpc("get_historical_model_inputs",{p_league_codes:codes,p_teams:teamNames,p_before_date:now.toISOString().slice(0,10)});
+   if(rpcErr)throw new Error("Cancha histórico RPC: "+rpcErr.message);
+   for(const b of (rpcData?.baselines??[])){
+    if(Number(b.sample_count)>=20){
+     base.set(b.league_code,{h:Number(b.home_avg)||1.45,a:Number(b.away_avg)||1.2,n:Number(b.sample_count)});
+    }
    }
-   hist.set(c,rows);
-   const complete=rows.filter(validScore);
-   if(complete.length>=20){
-    base.set(c,{h:mean(complete.map((x:any)=>x.home_goals))!,a:mean(complete.map((x:any)=>x.away_goals))!,n:complete.length});
+   for(const row of (rpcData?.matches??[])){
+    if(!hist.has(row.league_code))hist.set(row.league_code,[]);
+    hist.get(row.league_code)!.push(row);
    }
-  }));
+  }
   const out:any[]=[];
   for(const m of ms){
    const ah=amap.get(String(m.equipo_local_id)),aa=amap.get(String(m.equipo_visitante_id));
@@ -392,8 +391,8 @@ if(!ms.length){await telegram("sendMessage",{chat_id:chatId,text:mode==="daily"?
    };
    const h=team(ah.hist_team,"home"),a=team(aa.hist_team,"away");
    if(h.n<5||a.n<5||h.gf==null||h.ga==null||a.gf==null||a.ga==null)continue;
-   const lh=Math.max(0,.45*h.gf+.45*a.ga+.1*b.h);
-   const la=Math.max(0,.45*a.gf+.45*h.ga+.1*b.a);
+   const lh=Math.max(.15,.45*h.gf+.45*a.ga+.1*b.h);
+   const la=Math.max(.15,.45*a.gf+.45*h.ga+.1*b.a);
    const ph=pois(lh),pa=pois(la);
    let o15=0,o25=0,bt=0,w=0,d=0,l=0,best={p:-1,h:0,a:0};
    for(let i=0;i<ph.length;i++)for(let j=0;j<pa.length;j++){
@@ -1988,7 +1987,7 @@ Deno.serve(async (req) => {
     }
   }
   const secretHeader = req.headers.get("x-telegram-bot-api-secret-token");
-  if (TELEGRAM_WEBHOOK_SECRET && secretHeader !== TELEGRAM_WEBHOOK_SECRET) return new Response("Unauthorized", { status: 401 });
+  if (!TELEGRAM_WEBHOOK_SECRET || secretHeader !== TELEGRAM_WEBHOOK_SECRET) return new Response("Unauthorized", { status: 401 });
   let update: any;
   try { update = await req.json(); } catch { return new Response("Bad Request", { status: 400 }); }
   try { await handleUpdate(update); }
