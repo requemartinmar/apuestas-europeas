@@ -340,77 +340,103 @@
     --od-bg: #0b0e14;
     --od-surface: #12161f;
     --od-surface-2: #181e29;
-    --od-border: #202837;
-    --od-text: #eef2f8;
-    --od-muted: #8a97ab;
+    --od-hover: #1d2432;
+    --od-border: #222a38;
+    --od-text: #f1f5f9;
+    --od-muted: #8b98ac;
     --od-accent: #10b981;
     --od-accent-soft: rgba(16, 185, 129, 0.14);
+    --green: #10b981 !important;
+    --accent: #10b981 !important;
   }
 
   body {
     background: var(--od-bg) !important;
+    background-image: none !important;
     color: var(--od-text) !important;
-    padding-bottom: 76px !important;
+    padding-bottom: 84px !important;
+  }
+
+  /* Ocultar banner gigante, título CANCHA 2.0 y textos sobrantes */
+  .heading,
+  .cancha-hero,
+  .side,
+  .topbar .avatar,
+  .fixture-meta {
+    display: none !important;
   }
 
   .shell {
-    max-width: 1120px !important;
+    max-width: 1080px !important;
     margin: 0 auto !important;
+    padding: 0 16px 40px !important;
   }
 
-  /* Cabecera limpia sin login ni avatar */
+  /* Barra superior minimalista tipo Oddster */
   .topbar {
-    background: rgba(11, 14, 20, 0.92) !important;
-    backdrop-filter: blur(10px);
+    background: rgba(11, 14, 20, 0.94) !important;
+    backdrop-filter: blur(12px);
     border-bottom: 1px solid var(--od-border) !important;
-    position: sticky;
+    padding: 12px 0 !important;
+    position: sticky !important;
     top: 0;
     z-index: 40;
   }
-  .topbar .avatar {
-    display: none !important;
-  }
   .brand {
-    letter-spacing: -0.02em;
+    font-size: 18px !important;
     font-weight: 800 !important;
+    letter-spacing: -0.03em !important;
   }
   .brand-mark {
-    color: var(--od-accent) !important;
+    width: 30px !important;
+    height: 30px !important;
+    border-radius: 9px !important;
+    background: var(--od-accent) !important;
+    color: #041c13 !important;
+    box-shadow: none !important;
+    font-size: 16px !important;
+  }
+  .source-pill {
+    background: var(--od-surface) !important;
+    border: 1px solid var(--od-border) !important;
+    border-radius: 999px !important;
+    padding: 5px 11px !important;
+    font-size: 11px !important;
   }
 
-  /* Navegación superior tipo app (4 pestañas) */
+  /* Navegación superior en 4 pestañas */
   .product-nav {
+    position: static !important;
     display: flex !important;
     gap: 8px !important;
-    padding: 10px 0 !important;
+    padding: 12px 0 !important;
+    margin: 0 0 14px !important;
+    background: transparent !important;
     border-bottom: 1px solid var(--od-border) !important;
-    margin-bottom: 16px !important;
-    overflow-x: auto;
   }
   .product-nav-link {
     display: inline-flex !important;
     align-items: center;
-    gap: 6px;
+    gap: 7px;
     padding: 8px 16px !important;
     border-radius: 999px !important;
     background: var(--od-surface) !important;
     border: 1px solid var(--od-border) !important;
     color: var(--od-muted) !important;
     font-weight: 600 !important;
-    font-size: 0.88rem !important;
-    text-decoration: none !important;
+    font-size: 13px !important;
     cursor: pointer;
-    transition: all 0.15s ease;
-    white-space: nowrap;
+    box-shadow: none !important;
   }
   .product-nav-link:hover {
     color: var(--od-text) !important;
-    border-color: #324056 !important;
+    background: var(--od-surface-2) !important;
   }
   .product-nav-link.is-active {
     background: var(--od-accent-soft) !important;
     border-color: var(--od-accent) !important;
     color: #34d399 !important;
+    box-shadow: none !important;
   }
 
   /* Barra inferior fija en móvil */
@@ -420,11 +446,11 @@
     left: 0;
     right: 0;
     bottom: 0;
-    z-index: 50;
-    background: rgba(18, 22, 31, 0.96);
-    backdrop-filter: blur(12px);
+    z-index: 60;
+    background: rgba(18, 22, 31, 0.97);
+    backdrop-filter: blur(14px);
     border-top: 1px solid var(--od-border);
-    padding: 6px 8px env(safe-area-inset-bottom, 8px);
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
     grid-template-columns: repeat(4, 1fr);
     gap: 4px;
   }
@@ -438,81 +464,126 @@
     gap: 3px;
     padding: 6px 4px;
     border-radius: 10px;
-    font-size: 0.72rem;
+    font-size: 11px;
     font-weight: 600;
     cursor: pointer;
   }
-  .oddster-bottom-nav button .ico {
-    font-size: 1.1rem;
-    line-height: 1;
-  }
+  .oddster-bottom-nav button .ico { font-size: 17px; line-height: 1; }
   .oddster-bottom-nav button.is-active {
     color: #34d399;
     background: var(--od-accent-soft);
   }
-
   @media (max-width: 768px) {
     .product-nav { display: none !important; }
     .oddster-bottom-nav { display: grid !important; }
   }
 
-  /* Tarjetas sobrias estilo Oddster */
+  /* Píldoras de ligas sobrias */
+  .leaguebar {
+    padding: 2px 0 14px !important;
+    gap: 6px !important;
+  }
+  .league {
+    background: var(--od-surface) !important;
+    border: 1px solid var(--od-border) !important;
+    color: var(--od-muted) !important;
+    border-radius: 999px !important;
+    padding: 7px 13px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+  }
+  .league.active {
+    background: var(--od-accent-soft) !important;
+    border-color: var(--od-accent) !important;
+    color: #34d399 !important;
+    box-shadow: none !important;
+  }
+
+  /* Tarjetas planas y limpias */
   .grid {
     display: flex !important;
     flex-direction: column !important;
-    gap: 16px !important;
+    gap: 14px !important;
   }
-  .card {
+  .card,
+  #predictions-card,
+  .top3-card,
+  .pr-card,
+  .metric,
+  .disclosure {
     background: var(--od-surface) !important;
+    background-image: none !important;
     border: 1px solid var(--od-border) !important;
     border-radius: 14px !important;
     box-shadow: none !important;
   }
-  .oddster-hidden {
-    display: none !important;
+  #predictions-card:before { display: none !important; }
+
+  /* Filas de partidos compactas tipo Oddster */
+  .fixture-list { gap: 8px !important; }
+  .fixture {
+    background: var(--od-surface-2) !important;
+    background-image: none !important;
+    border: 1px solid var(--od-border) !important;
+    border-radius: 12px !important;
+    padding: 12px 14px !important;
+    gap: 8px 12px !important;
+  }
+  .fixture:hover {
+    background: var(--od-hover) !important;
+    border-color: #334155 !important;
+    transform: none !important;
+  }
+  .fixture-league {
+    color: var(--od-muted) !important;
+    font-size: 10px !important;
+    letter-spacing: 0.06em !important;
+  }
+  .fixture-score {
+    color: var(--od-text) !important;
+    font-size: 16px !important;
   }
 
-  /* Botones rápidos Ayer · Hoy · Mañana */
+  /* Botones Ayer · Hoy · Mañana */
   .oddster-day-pills {
     display: inline-flex;
     gap: 6px;
-    margin-right: 8px;
+    margin-right: 6px;
   }
   .oddster-day-pill {
     background: var(--od-surface-2);
     border: 1px solid var(--od-border);
     color: var(--od-muted);
     border-radius: 999px;
-    padding: 5px 12px;
-    font-size: 0.8rem;
+    padding: 6px 12px;
+    font-size: 12px;
     font-weight: 600;
     cursor: pointer;
-    transition: all 0.15s ease;
-  }
-  .oddster-day-pill:hover {
-    color: var(--od-text);
-    border-color: #35455e;
   }
   .oddster-day-pill.is-active {
     background: var(--od-accent-soft);
     border-color: var(--od-accent);
     color: #34d399;
   }
-
-  /* Sección Ligas (Clasificación y rachas) */
-  .league-pills {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin: 12px 0 16px;
+  .day-control button:not(.oddster-day-pill),
+  .day-control input,
+  .action-btn {
+    background: var(--od-surface-2) !important;
+    border: 1px solid var(--od-border) !important;
+    color: var(--od-text) !important;
+    border-radius: 9px !important;
   }
+
+  /* Tabla de Ligas */
+  .league-pills { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 14px; }
   .league-pill {
     background: var(--od-surface-2);
     border: 1px solid var(--od-border);
     color: var(--od-muted);
     border-radius: 999px;
-    padding: 6px 14px;
-    font-size: 0.82rem;
+    padding: 6px 13px;
+    font-size: 12px;
     font-weight: 600;
     cursor: pointer;
   }
@@ -521,31 +592,22 @@
     border-color: var(--od-accent);
     color: #34d399;
   }
-  .standings-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 0.88rem;
-  }
+  .standings-table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 480px; }
   .standings-table th {
-    text-align: left;
-    color: var(--od-muted);
-    font-weight: 600;
-    font-size: 0.75rem;
+    background: var(--od-surface-2) !important;
+    color: var(--od-muted) !important;
+    font-size: 11px;
     text-transform: uppercase;
-    padding: 8px 10px;
+    padding: 9px 10px;
     border-bottom: 1px solid var(--od-border);
   }
   .standings-table td {
+    background: transparent !important;
     padding: 10px;
-    border-bottom: 1px solid rgba(32, 40, 55, 0.65);
+    border-bottom: 1px solid rgba(34, 42, 56, 0.7);
   }
-  .standings-table tr:hover td {
-    background: rgba(255, 255, 255, 0.02);
-  }
-  .form-badge {
-    letter-spacing: 2px;
-    white-space: nowrap;
-  }
+  .form-badge { letter-spacing: 2px; white-space: nowrap; }
+  .oddster-hidden { display: none !important; }
 </style>
 </head>
 <body>
@@ -1622,12 +1684,12 @@
       el.classList.toggle("is-active", el.dataset.tab === tabId);
     });
 
-    const allCards = Array.from(document.querySelectorAll(".grid > .card"));
+    const allCards = Array.from(document.querySelectorAll(".grid > .card, .grid > details.disclosure"));
     allCards.forEach((card) => {
       const id = card.id || "";
       let show = false;
       if (tabId === "matches") show = (id === "calendar");
-      else if (tabId === "predictions") show = (id === "predictions-card" || id === "comparison-card");
+      else if (tabId === "predictions") show = (id === "predictions-card" || id === "comparison-card" || card.tagName === "DETAILS");
       else if (tabId === "stats") show = (id === "stats-card" || id === "personal-card" || id === "saved-card");
       else if (tabId === "leagues") show = (id === "leagues-card");
       card.classList.toggle("oddster-hidden", !show);
