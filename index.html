@@ -1348,6 +1348,7 @@
         }
         const analysedAll=providerMatches.map(m=>({m,model:matchModel(m,historyByLeague,aliasMap,leagueBaseline)}));
         const analysedById=new Map(analysedAll.map(x=>[String(x.m.id),x]));
+        window.__canchaModels=analysedById;
         const analysed=(matches??[]).map(m=>analysedById.get(String(m.id))??({m,model:null}));
         saveCanchaSnapshots(analysedAll).catch(error=>console.warn('No se pudieron guardar los snapshots de CANCHA:',error));
         const future=analysed.filter(x=>!x.m.local_record&&x.model&&x.m.fecha_utc&&new Date(x.m.fecha_utc).getTime()>Date.now()).sort((a,b)=>b.model.score-a.model.score);
@@ -1705,6 +1706,104 @@
   });
 
   setActiveTab("matches");
+})();
+</script>
+<script id="oddster-modal-stats">
+(function () {
+  if (typeof window.openMatchDetail !== "function") return;
+  const origOpen = window.openMatchDetail;
+  let standingsPromise = null;
+
+  async function getStandingsIndex() {
+    if (!standingsPromise) {
+      standingsPromise = (async () => {
+        const idx = new Map();
+        if (typeof db === "undefined") return idx;
+        const { data } = await db.rpc("get_league_standings_and_form");
+        for (const r of (data || [])) {
+          idx.set(String(r.team_name || "").toLowerCase(), r);
+        }
+        return idx;
+      })();
+    }
+    return standingsPromise;
+  }
+
+  const fmt = (v, dec = 2) => (v == null || !Number.isFinite(Number(v)) ? "—" : Number(v).toFixed(dec));
+  const pct = (v) => (v == null || !Number.isFinite(Number(v)) ? "—" : Math.round(Number(v)) + "%");
+  const racha = (r) =>
+    String(r || "").split("").map((c) => (c === "G" ? "🟢" : c === "E" ? "🟡" : c === "P" ? "🔴" : "")).join("") || "—";
+
+  window.openMatchDetail = async function (id) {
+    await origOpen(id);
+    const m = (state?.rows || []).find((x) => String(x.id) === String(id));
+    if (!m || m.estado === "FINISHED") return;
+
+    const body = document.getElementById("match-detail-body");
+    if (!body) return;
+
+    const home = m.equipo_local?.nombre || "Local";
+    const away = m.equipo_visitante?.nombre || "Visitante";
+    const entry = window.__canchaModels?.get(String(id));
+    const model = entry?.model || null;
+    const standings = await getStandingsIndex();
+    const hs = standings.get(home.toLowerCase());
+    const as = standings.get(away.toLowerCase());
+
+    const standingHtml = (hs || as)
+      ? `<section class="match-detail-card" style="grid-column:1/-1">
+          <h3>🏆 Clasificación y racha actual</h3>
+          <table class="match-detail-table"><tbody>
+            <tr><td><b>${esc(home)}</b></td><td>${hs ? `#${hs.pos} · ${hs.pts} pts (${hs.pg}-${hs.pe}-${hs.pp}) · ${racha(hs.racha)}` : "Sin datos en tabla"}</td></tr>
+            <tr><td><b>${esc(away)}</b></td><td>${as ? `#${as.pos} · ${as.pts} pts (${as.pg}-${as.pe}-${as.pp}) · ${racha(as.racha)}` : "Sin datos en tabla"}</td></tr>
+          </tbody></table>
+        </section>`
+      : "";
+
+    let statsHtml = "";
+    if (model) {
+      const h = model.home, a = model.away, mt = model.metrics;
+      statsHtml = `
+        <section class="match-detail-card">
+          <h3>📊 Medias por equipo (Local vs Visitante)</h3>
+          <table class="match-detail-table"><tbody>
+            <tr><td>Muestra reciente</td><td>${h.n} part. – ${a.n} part.</td></tr>
+            <tr><td>Goles a favor / partido</td><td>${fmt(h.gf)} – ${fmt(a.gf)}</td></tr>
+            <tr><td>Goles en contra / partido</td><td>${fmt(h.ga)} – ${fmt(a.ga)}</td></tr>
+            <tr><td>Remates a puerta / partido</td><td>${fmt(h.sot)} – ${fmt(a.sot)}</td></tr>
+            <tr><td>Córners / partido</td><td>${fmt(h.corners)} – ${fmt(a.corners)}</td></tr>
+            <tr><td>Tarjetas / partido</td><td>${fmt(h.cards)} – ${fmt(a.cards)}</td></tr>
+          </tbody></table>
+        </section>
+        <section class="match-detail-card">
+          <h3>🎯 Proyección del encuentro</h3>
+          <table class="match-detail-table"><tbody>
+            <tr><td>Marcador más probable</td><td>${esc(model.scoreline)}</td></tr>
+            <tr><td>Goles esperados (xG)</td><td>${fmt(model.lambdaHome)} – ${fmt(model.lambdaAway)} (Total ${fmt(mt.expected_goals)})</td></tr>
+            <tr><td>1X2 (Local / Empate / Vis.)</td><td>${pct(mt.home_win_pct)} / ${pct(mt.draw_pct)} / ${pct(mt.away_win_pct)}</td></tr>
+            <tr><td>Más de 1.5 / 2.5 goles</td><td>${pct(mt.over_1_5_pct)} / ${pct(mt.over_2_5_pct)}</td></tr>
+            <tr><td>Ambos marcan (BTTS)</td><td>${pct(mt.btts_pct)}</td></tr>
+            <tr><td>Córners / Tarjetas totales</td><td>${fmt(mt.expected_corners)} / ${fmt(mt.expected_cards)}</td></tr>
+          </tbody></table>
+        </section>
+      `;
+    } else {
+      statsHtml = `
+        <section class="match-detail-card" style="grid-column:1/-1">
+          <h3>📊 Medias de equipos</h3>
+          <p class="match-muted">Todavía se están calculando las medias históricas o esta competición no tiene muestra mínima de 5 partidos por equipo.</p>
+        </section>
+      `;
+    }
+
+    body.innerHTML =
+      `<div class="match-detail-score">
+        <div class="match-detail-team">${esc(home)}</div>
+        <div class="match-detail-result">VS</div>
+        <div class="match-detail-team">${esc(away)}</div>
+      </div>
+      <div class="match-detail-grid">${standingHtml}${statsHtml}</div>`;
+  };
 })();
 </script>
 </body>
