@@ -1,72 +1,73 @@
-// ============================================================================
-// Bot Quant v4.4 — Supabase Edge Function (Webhook de Telegram)
-// ============================================================================
+// Bot Quant CANCHA — refactor candidato (sin cuotas ni motores de arbitraje)
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { buildPredictionIdempotencyKey, evaluatePredictionOutcome, findUniqueFixtureMatch } from "./settlement.ts";
-import { CANCHA_LOOKAHEAD_DAYS, buildNoUpcomingCanchaMessage, getCanchaWindow } from "./cancha-window.ts";
+import { CANCHA_LOOKAHEAD_DAYS, UPCOMING_LOOKAHEAD_DAYS, buildNoUpcomingCanchaMessage, getCanchaWindow, getUpcomingWindow } from "./cancha-window.ts";
 import { formatUpcomingFixturesMessages } from "./upcoming-fixtures.ts";
-
-declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined;
+import { formatCanchaMessages } from "./cancha-format.ts";
+import { evaluatePredictionOutcome, findUniqueFixtureMatch } from "./settlement.ts";
 
 const TELEGRAM_BOT_TOKEN = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "";
 const TELEGRAM_WEBHOOK_SECRET = Deno.env.get("TELEGRAM_WEBHOOK_SECRET") ?? "";
 const TELEGRAM_CHAT_ID = Deno.env.get("TELEGRAM_CHAT_ID") ?? "";
-const ODDS_API_KEY = Deno.env.get("ODDS_API_KEY") ?? "";
-const API_FOOTBALL_KEY = Deno.env.get("API_FOOTBALL_KEY") ?? "";
 const CRON_SECRET = Deno.env.get("CRON_SECRET") ?? "";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-
 const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
-
 const TZ = "Europe/Madrid";
-const ODDS_URL = "https://api.the-odds-api.com/v4/sports";
-const CACHE_TTL_MS = 12 * 60 * 60 * 1000;
-const MODEL_TTL_MS = 6 * 60 * 60 * 1000;
-const HISTORY_DAYS = 1095;
 const MIN_GAMES_KNOWN = 5;
-const SEARCH_PROMPT = "🔍 Escribe el nombre del equipo:";
-const FETCH_TIMEOUT_MS = 15000;
-
-const LEAGUES: Record<string, [string, string]> = {
-  "⭐ Champions League": ["soccer_uefa_champs_league", "Champions League"],
-  "🟠 Europa League": ["soccer_uefa_europa_league", "Europa League"],
-  "🟢 Conference League": ["soccer_uefa_europa_conference_league", "Conference League"],
-  "🇪🇸 LaLiga": ["soccer_spain_la_liga", "LaLiga"],
-  "🇬🇧 Premier": ["soccer_epl", "Premier League"],
-  "🇮🇹 Serie A": ["soccer_italy_serie_a", "Serie A"],
-  "🇩🇪 Bundesliga": ["soccer_germany_bundesliga", "Bundesliga"],
-};
-
-const LEAGUE_ID_MAP: Record<string, number> = {
-  "soccer_uefa_champs_league": 2,
-  "soccer_uefa_europa_league": 3,
-  "soccer_spain_la_liga": 140,
-  "soccer_epl": 39,
-  "soccer_italy_serie_a": 135,
-  "soccer_germany_bundesliga": 78,
-  "soccer_uefa_europa_conference_league": 848,
-};
-
-const TIERS: Record<string, [string, number]> = {
-  "🟢 Fácil (~1.50)": ["Fácil", 1.5],
-  "🟡 Medio (~2.00)": ["Medio", 2.0],
-  "🔴 Difícil (~2.50)": ["Difícil", 2.5],
-};
-
 const KEYBOARD = {
   keyboard: [
-    Object.keys(TIERS),
-    ["📅 Partidos de Hoy", "⚽ Cancha", "🏆 Top 3 Cancha"],
-    ["🎯 BOMBA REMATES"],
-    ["🔎 Buscar partido"],
-    ["🟠 Europa League", "⭐ Champions League"],
-    ["🇪🇸 LaLiga", "🇬🇧 Premier", "🟢 Conference League"],
-    ["🇮🇹 Serie A", "🇩🇪 Bundesliga"],
-    ["🔍 Buscar Equipo"],
+    ["⚽ CANCHA", "🏆 TOP 3 CANCHA"],
+    ["📅 RESUMEN DIARIO CANCHA", "🎯 APUESTAS TOP CANCHA"],
+    ["📅 PRÓXIMOS PARTIDOS", "🔎 BUSCAR PARTIDO"],
+    ["🏟️ RESULTADOS HOY", "📊 CLASIFICACIÓN"],
+      ["📊 HISTORIAL"],
   ].map((row) => row.map((text) => ({ text }))),
   resize_keyboard: true,
 };
+async function getBettingSession(chatId: string) {
+  const { data, error } = await supabase.from("betting_sessions")
+    .select("session_data, expires_at")
+    .eq("telegram_chat_id", chatId)
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(`Error leyendo sesión de apuestas: ${error.message}`);
+  }
+
+  if (!data || new Date(data.expires_at) <= new Date()) return null;
+
+  return data.session_data;
+}
+
+async function saveBettingSession(
+  chatId: string,
+  sessionData: Record<string, unknown>
+) {
+  const { data, error } = await supabase.from("betting_sessions").upsert({
+    telegram_chat_id: chatId,
+    session_data: sessionData,
+    updated_at: new Date().toISOString(),
+    expires_at: new Date(Date.now() + 86400000).toISOString(),
+  });
+
+  if (error) {
+    throw new Error(`Error guardando sesión de apuestas: ${error.message}`);
+  }
+
+  return data;
+}
+
+async function deleteBettingSession(chatId: string) {
+  const { data, error } = await supabase.from("betting_sessions")
+    .delete()
+    .eq("telegram_chat_id", chatId);
+
+  if (error) {
+    throw new Error(`Error eliminando sesión de apuestas: ${error.message}`);
+  }
+
+  return data;
+}
 
 function esc(text: unknown): string {
   return String(text ?? "")
@@ -129,6 +130,165 @@ function teamKey(name: string): string {
   return (TEAM_ALIASES[base] ?? base).replace(/ /g, "");
 }
 
+function addMadridCalendarDays(dateText: string, days: number): string {
+  const [y, m, d] = dateText.split("-").map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d + days));
+  return date.toISOString().slice(0, 10);
+}
+
+function madridMidnightUtc(dateText: string): Date {
+  const [y, m, d] = dateText.split("-").map(Number);
+  const target = Date.UTC(y, m - 1, d);
+  let guess = target;
+  const formatter = new Intl.DateTimeFormat("en-CA", {
+    timeZone: TZ,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  });
+
+  for (let i = 0; i < 3; i++) {
+    const parts = Object.fromEntries(
+      formatter.formatToParts(new Date(guess)).map((p) => [p.type, p.value]),
+    );
+    const represented = Date.UTC(
+      Number(parts.year),
+      Number(parts.month) - 1,
+      Number(parts.day),
+      Number(parts.hour),
+      Number(parts.minute),
+      Number(parts.second),
+    );
+    guess += target - represented;
+  }
+  return new Date(guess);
+}
+
+async function getBetFixturesForDate(dateText: string) {
+  const start = madridMidnightUtc(dateText);
+  const end = madridMidnightUtc(addMadridCalendarDays(dateText, 1));
+
+  const { data, error } = await supabase
+    .from("partidos")
+    .select("id,fecha_utc,jornada,estado,competid_id,jornada_nombre,equipo_local:equipos!partidos_equipo_local_id_fkey(nombre),equipo_visitante:equipos!partidos_equipo_visitante_id_fkey(nombre),competicion:competiciones!partidos_competid_id_fkey(nombre)")
+    .gte("fecha_utc", start.toISOString())
+    .lt("fecha_utc", end.toISOString())
+    .in("estado", ["SCHEDULED", "POSTPONED"])
+    .order("fecha_utc", { ascending: true })
+    .limit(100);
+
+  if (error) throw new Error("Selector de partidos: " + error.message);
+  return data ?? [];
+}
+
+async function showBetFixturesForDate(
+  chatId: number | string,
+  dateText: string,
+  availableDates: string[],
+) {
+  const fixtures = await getBetFixturesForDate(dateText);
+
+  if (!fixtures.length) {
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      text: "No hay partidos disponibles para ese día. Elige otra fecha.",
+    });
+    return;
+  }
+
+  const grouped = new Map<string, any[]>();
+  for (const fixture of fixtures) {
+    const competition = (fixture.competicion as any)?.[0]?.nombre ?? (fixture.competicion as any)?.nombre ?? "Competición sin nombre";
+    if (!grouped.has(competition)) grouped.set(competition, []);
+    grouped.get(competition)!.push(fixture);
+  }
+
+  const lines = [`⚽ PARTIDOS DEL ${dateText.split("-").reverse().join("/")}`, ""];
+  for (const [competition, matches] of grouped) {
+    lines.push(`🏆 ${competition}`);
+    for (const match of matches) {
+      const home = (match.equipo_local as any)?.[0]?.nombre ?? (match.equipo_local as any)?.nombre ?? "Local";
+      const away = (match.equipo_visitante as any)?.[0]?.nombre ?? (match.equipo_visitante as any)?.nombre ?? "Visitante";
+      lines.push(`• ${fmtTime(new Date(match.fecha_utc))} — ${home} - ${away}`);
+    }
+    lines.push("");
+  }
+  lines.push("Selecciona un partido en los botones inferiores.");
+
+  const keyboard: string[][] = [];
+  for (const match of fixtures.slice(0, 50)) {
+    const home = (match.equipo_local as any)?.[0]?.nombre ?? (match.equipo_local as any)?.nombre ?? "Local";
+    const away = (match.equipo_visitante as any)?.[0]?.nombre ?? (match.equipo_visitante as any)?.nombre ?? "Visitante";
+    const label = `⚽ ${(home + " - " + away).slice(0, 42)} #${match.id}`;
+    keyboard.push([label]);
+  }
+
+  const otherDates = availableDates.filter((d) => d !== dateText);
+  for (let i = 0; i < otherDates.length; i += 2) {
+    keyboard.push(
+      otherDates.slice(i, i + 2).map((d) => `📅 ${d}`),
+    );
+  }
+  keyboard.push(["✍️ Partido manual"]);
+  keyboard.push(["↩️ Menú"]);
+
+  await saveBettingSession(String(chatId), {
+    step: "fixture_match",
+    data: { date: dateText, availableDates },
+  });
+
+  await telegram("sendMessage", {
+    chat_id: chatId,
+    text: lines.join("\n"),
+    reply_markup: {
+      keyboard,
+      resize_keyboard: true,
+    },
+  });
+}
+
+async function startBetFixturePicker(chatId: number | string) {
+  const today = madridDate(new Date());
+  const tomorrow = addMadridCalendarDays(today, 1);
+  const endDate = addMadridCalendarDays(tomorrow, 1);
+  const start = madridMidnightUtc(tomorrow);
+  const end = madridMidnightUtc(endDate);
+
+  const { data, error } = await supabase
+    .from("partidos")
+    .select("fecha_utc")
+    .gte("fecha_utc", start.toISOString())
+    .lt("fecha_utc", end.toISOString())
+    .in("estado", ["SCHEDULED", "POSTPONED"])
+    .order("fecha_utc", { ascending: true })
+    .limit(500);
+
+  if (error) throw new Error("Selector de partidos: " + error.message);
+
+  const dates: string[] = [...new Set<string>(
+    (data ?? []).map((match: any) => madridDate(new Date(match.fecha_utc))),
+  )].sort();
+
+  if (!dates.length) {
+    await saveBettingSession(String(chatId), {
+      step: "match",
+      data: {},
+    });
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      text: "No hay partidos disponibles para mañana. Escribe el partido manualmente:",
+      reply_markup: { force_reply: true },
+    });
+    return;
+  }
+
+  const firstDate = dates.includes(tomorrow) ? tomorrow : dates[0];
+  await showBetFixturesForDate(chatId, firstDate, dates);
+}
 function pct(x: number): string { return (x * 100).toFixed(1); }
 function madridDate(d: Date): string { return d.toLocaleDateString("en-CA", { timeZone: TZ }); }
 function fmtTime(d: Date): string {
@@ -142,382 +302,362 @@ function fmtTime(d: Date): string {
 
 type Json = any;
 
-function poissonPmf(lam: number, maxGoals: number): number[] {
-  const probs = [Math.exp(-lam)];
-  for (let k = 1; k <= maxGoals; k++) probs.push((probs[k - 1] * lam) / k);
-  return probs;
+async function telegram(method: string, payload: Record<string, unknown>) {
+  if (!TELEGRAM_BOT_TOKEN) {
+    throw new Error("TELEGRAM_BOT_TOKEN no está configurado en Supabase.");
+  }
+  const response = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/${method}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(15000),
+  });
+  let result: any = null;
+  try { result = await response.json(); } catch { /* respuesta no JSON */ }
+  if (!response.ok || result?.ok !== true) {
+    const description = String(result?.description ?? response.statusText ?? "Error desconocido").slice(0, 300);
+    console.error("telegram_api_error", { method, status: response.status, error_code: result?.error_code ?? null, description });
+    throw new Error(`Telegram ${method} rechazado: ${description}`);
+  }
+  return result;
 }
 
-interface TeamStats { attack: number; defense: number; weightSum: number; games: number; }
-interface Prediction { lamH: number; lamA: number; p1: number; px: number; p2: number; pOver25: number; pBtts: number; }
-const NEUTRAL: TeamStats = { attack: 1, defense: 1, weightSum: 0, games: 0 };
+function mean(v:any[]):number|null{const a=v.filter(x=>x!=null&&Number.isFinite(Number(x))).map(Number);return a.length?a.reduce((x,y)=>x+y,0)/a.length:null;}
+function pois(l:number):number[]{const p=[Math.exp(-l)];for(let i=1;i<=10;i++)p[i]=p[i-1]*l/i;return p;}
+function poissonOver(lambda:number,line:number):number{if(!Number.isFinite(lambda)||lambda<=0)return 0;const limit=Math.floor(line);let term=Math.exp(-lambda),cum=term;for(let k=1;k<=limit;k++){term*=lambda/k;cum+=term;}return Math.max(0,Math.min(1,1-cum));}
+async function cancha(chatId:number|string,mode:"menu"|"top3"|"search"|"daily"|"bettingtop",term=""){
+  const standingsMap = await fetchStandingsMap();
+ const now=new Date(),window=getCanchaWindow(now);
+ const queryStart=window.start;
+ const queryEnd=window.end;
+ const PAGE_SIZE=1000;
+ const ms:any[]=[];let offset=0;let me:any=null;
+ while(true){
+  const {data:page,error}=await supabase.from("partidos").select("id,fecha_utc,equipo_local_id,equipo_visitante_id,competid_id,jornada_nombre,equipo_local:equipos!partidos_equipo_local_id_fkey(nombre),equipo_visitante:equipos!partidos_equipo_visitante_id_fkey(nombre),competicion:competiciones!partidos_competid_id_fkey(nombre)").gte("fecha_utc",queryStart).lt("fecha_utc",queryEnd).in("estado",["SCHEDULED","POSTPONED"]).order("fecha_utc",{ascending:true}).range(offset,offset+PAGE_SIZE-1);
+  if(error){me=error;break;}
+  const rows=page??[];ms.push(...rows);
+  if(rows.length<PAGE_SIZE)break;
+  offset+=PAGE_SIZE;
+ }
+ if(me)throw new Error("Cancha partidos: "+me.message);
+if(!ms.length){await telegram("sendMessage",{chat_id:chatId,text:mode==="daily"?"📅 <b>RESUMEN DIARIO CANCHA · MAÑANA</b>\nMañana no hay partidos pendientes registrados en el calendario de Cancha.":"No hay partidos pendientes registrados en Cancha para mañana.\nPuede deberse a un parón o a que el calendario todavía no se ha actualizado.\nNo se generarán predicciones sin encuentros verificados." ,parse_mode:"HTML"});return;}
 
-class RollingPoisson {
-  matchCount = 0;
-  sumHome = 0;
-  sumAway = 0;
-  totalWeight = 0;
-  teams = new Map<string, TeamStats>();
-  halfLife: number;
-  referenceDate: Date | null = null;
-  hasData = true;
-
-  constructor(halfLifeDays = 365) { this.halfLife = halfLifeDays; }
-
-  get avgHome(): number { return this.totalWeight > 0 ? Math.max(0.5, this.sumHome / this.totalWeight) : 1.3; }
-  get avgAway(): number { return this.totalWeight > 0 ? Math.max(0.5, this.sumAway / this.totalWeight) : 1.0; }
-
-  private team(norm: string): TeamStats {
-    let t = this.teams.get(norm);
-    if (!t) { t = { attack: 1, defense: 1, weightSum: 0, games: 0 }; this.teams.set(norm, t); }
-    return t;
-  }
-
-  private calcWeight(matchDate?: string): number {
-    if (!matchDate || !this.referenceDate) return 1.0;
-    const d = new Date(matchDate);
-    if (isNaN(d.getTime())) return 1.0;
-    const deltaDays = Math.max(0, Math.floor((this.referenceDate.getTime() - d.getTime()) / 86400000));
-    return Math.exp(-Math.LN2 * (deltaDays / this.halfLife));
-  }
-
-  private resolveCache = new Map<string, string | null>();
-
-  private resolve(name: string): string | null {
-    const k = teamKey(name);
-    if (this.teams.has(k)) return k;
-    if (k.length < 5) return null;
-    if (this.resolveCache.has(k)) return this.resolveCache.get(k) ?? null;
-    const cands = [...this.teams.keys()].filter((t) => t.length >= 5 && (t.includes(k) || k.includes(t)));
-    const found = cands.length === 1 ? cands[0] : null;
-    this.resolveCache.set(k, found);
-    return found;
-  }
-
-  private stats(name: string): TeamStats {
-    const key = this.resolve(name);
-    return (key ? this.teams.get(key) : undefined) ?? NEUTRAL;
-  }
-
-  isKnown(name: string): boolean { return this.stats(name).games >= MIN_GAMES_KNOWN; }
-
-  observe(home: string, away: string, goalsHome: number, goalsAway: number, matchDate?: string) {
-    const weight = this.calcWeight(matchDate);
-    const ah = this.avgHome; const aa = this.avgAway;
-    const th = this.team(teamKey(home)); const ta = this.team(teamKey(away));
-    const alpha = 0.05;
-    th.attack += weight * alpha * (goalsHome / ah - th.attack);
-    th.defense += weight * alpha * (goalsAway / aa - th.defense);
-    ta.attack += weight * alpha * (goalsAway / aa - ta.attack);
-    ta.defense += weight * alpha * (goalsHome / ah - ta.defense);
-    th.weightSum += weight; ta.weightSum += weight;
-    th.games += 1; ta.games += 1;
-    this.matchCount += 1;
-    this.sumHome += goalsHome * weight; this.sumAway += goalsAway * weight;
-    this.totalWeight += weight;
-  }
-
-  calibrateFromXG(xgData: Map<string, { xgFor: number; xgAgainst: number; games: number }>) {
-    for (const [key, stats] of xgData) {
-      const team = this.teams.get(key);
-      if (!team || stats.games < 5) continue;
-      team.attack = (team.attack + (stats.xgFor / stats.games) / this.avgHome) / 2;
-      team.defense = (team.defense + (stats.xgAgainst / stats.games) / this.avgAway) / 2;
+ const ids=[...new Set(ms.flatMap((m:any)=>[String(m.equipo_local_id),String(m.equipo_visitante_id)]))];
+ const {data:als,error:ae}=await supabase.from("equipo_alias").select("equipo_id,hist_league,hist_team").in("equipo_id",ids);if(ae)throw new Error("Cancha equivalencias: "+ae.message);
+ const amap=new Map<string,any>((als??[]).map((a:any)=>[String(a.equipo_id),a]));const codes=[...new Set((als??[]).map((a:any)=>a.hist_league).filter(Boolean))];
+  const hist=new Map<string,any[]>(),base=new Map<string,{h:number;a:number;n:number}>();
+  const validScore=(x:any)=>x.home_goals!=null&&x.away_goals!=null&&Number.isFinite(Number(x.home_goals))&&Number.isFinite(Number(x.away_goals))&&Number.isInteger(Number(x.home_goals))&&Number.isInteger(Number(x.away_goals))&&Number(x.home_goals)>=0&&Number(x.away_goals)>=0;
+  const teamNames=[...new Set((als??[]).map((a:any)=>a.hist_team).filter(Boolean))];
+  if(codes.length&&teamNames.length){
+   const {data:rpcData,error:rpcErr}=await supabase.rpc("get_historical_model_inputs",{p_league_codes:codes,p_teams:teamNames,p_before_date:now.toISOString().slice(0,10)});
+   if(rpcErr)throw new Error("Cancha histórico RPC: "+rpcErr.message);
+   for(const b of (rpcData?.baselines??[])){
+    if(Number(b.sample_count)>=20){
+     base.set(b.league_code,{h:Number(b.home_avg)||1.45,a:Number(b.away_avg)||1.2,n:Number(b.sample_count)});
     }
+   }
+   for(const row of (rpcData?.matches??[])){
+    if(!hist.has(row.league_code))hist.set(row.league_code,[]);
+    hist.get(row.league_code)!.push(row);
+   }
   }
-
-  predict(home: string, away: string): Prediction {
-    const th = this.stats(home); const ta = this.stats(away);
-    const lamH = Math.max(0.1, this.avgHome * th.attack * ta.defense);
-    const lamA = Math.max(0.1, this.avgAway * ta.attack * th.defense);
-    const maxG = 12;
-    const ph = poissonPmf(lamH, maxG); const pa = poissonPmf(lamA, maxG);
-    let p1 = 0, px = 0, p2 = 0, pOver = 0, pBtts = 0;
-    for (let i = 0; i < ph.length; i++) {
-      for (let j = 0; j < pa.length; j++) {
-        const p = ph[i] * pa[j];
-        if (i > j) p1 += p; else if (i === j) px += p; else p2 += p;
-        if (i + j >= 3) pOver += p;
-        if (i > 0 && j > 0) pBtts += p;
-      }
-    }
-    const total = p1 + px + p2;
-    if (total === 0) return { lamH, lamA, p1: 1/3, px: 1/3, p2: 1/3, pOver25: 0.5, pBtts: 0.5 };
-    return { lamH, lamA, p1: p1/total, px: px/total, p2: p2/total, pOver25: pOver/total, pBtts: pBtts/total };
-  }
-}
-
-async function loadStatsBombXG(): Promise<any> {
-  const out = new Map<string, { xgFor: number; xgAgainst: number; games: number }>();
-  const { data } = await supabase.from("statsbomb_xg").select("team_key, xg_for, xg_against, games");
-  if (data) {
-    for (const r of data) out.set(r.team_key, { xgFor: r.xg_for, xgAgainst: r.xg_against, games: r.games });
-  }
-  return out;
-}
-
-async function fetchJson(url: string): Promise<Json | null> {
-  try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
-    if (!res.ok) return null;
-    return await res.json();
-  } catch { return null; }
-}
-
-function seasonStartYears(): number[] {
-  const now = new Date();
-  const y = now.getUTCMonth() >= 6 ? now.getUTCFullYear() : now.getUTCFullYear() - 1;
-  return [y - 2, y - 1, y];
-}
-function seasonLabel(y: number): string { return `${y}-${String((y + 1) % 100).padStart(2, "0")}`; }
-
-async function fetchFixturesToday(leagueName: string): Promise<any[]> {
-  const today = madridDate(new Date());
-  const now = Date.now();
-  const files: [string, string][] = [
-    ["es.1", "LaLiga"], 
-    ["en.1", "Premier League"], 
-    ["it.1", "Serie A"],
-    ["de.1", "Bundesliga"]
-  ];
-  const out: any[] = [];
-  const y = seasonStartYears()[2];
-
-  for (const [f, league] of files) {
-    if (league !== leagueName) continue;
-    const data = await fetchJson(`https://raw.githubusercontent.com/openfootball/football.json/master/${seasonLabel(y)}/${f}.json`);
-    if (!data) continue;
-    const list: Json[] = Array.isArray(data.matches) ? data.matches : (data.rounds ?? []).flatMap((r: Json) => r.matches ?? []);
-    const name = (t: Json): string => (typeof t === "string" ? t : t?.name ?? "");
-    for (const m of list) {
-      if (typeof m.date !== "string" || !/^\d{4}-\d{2}-\d{2}/.test(m.date)) continue;
-      const played = Array.isArray(m.score?.ft) || m.score1 != null;
-      if (played) continue;
-      const start = new Date(`${m.date.slice(0, 10)}T15:00:00Z`);
-      if (start.getTime() < now - 6 * 3600 * 1000 || start.getTime() > now + 30 * 3600 * 1000) continue;
-      if (madridDate(start) !== today) continue;
-      const home = name(m.team1).trim();
-      const away = name(m.team2).trim();
-      if (!home || !away) continue;
-      out.push({ league_name: leagueName, home, away, start_utc: start.toISOString() });
-    }
-  }
-  return out;
-}
-
-async function fetchEventsFromApiFootball(sportKey: string): Promise<any[]> {
-  if (!API_FOOTBALL_KEY) return [];
-  const leagueId = LEAGUE_ID_MAP[sportKey];
-  if (!leagueId) return [];
-  const today = new Date().toISOString().split("T")[0];
-  const url = `https://v3.football.api-sports.io/odds?league=${leagueId}&season=${new Date().getFullYear()}&date=${today}`;
-  try {
-    const res = await fetch(url, { headers: { "x-apisports-key": API_FOOTBALL_KEY }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
-    if (!res.ok) return [];
-    const data = await res.json();
-    return (data.response || []).map((item: any) => ({
-      home_team: item.teams?.home?.name || "Local",
-      away_team: item.teams?.away?.name || "Visitante",
-      commence_time: item.fixture?.date || new Date().toISOString(),
-      bookmakers: (item.bookmakers || []).map((bm: any) => ({
-        title: bm.name,
-        markets: (bm.bets || []).map((bet: any) => {
-          let key = "other";
-          let point: number | undefined = undefined;
-          if (bet.name.includes("Winner") || bet.name.includes("Ganador")) {
-            key = "h2h";
-          } else if (bet.name.includes("Over/Under") || bet.name.includes("Más/Menos") || bet.name.includes("Goals")) {
-            key = "totals";
-            const match = bet.name.match(/(\d+\.?\d*)/);
-            if (match) point = parseFloat(match[1]);
-          }
-          return {
-            key,
-            outcomes: (bet.values || []).map((v: any) => ({ 
-              name: v.value, 
-              price: parseFloat(v.odd) || 0,
-              point: key === "totals" ? point : undefined 
-            })),
-          };
-        }).filter((m: any) => m.key !== "other"),
-      })),
-    }));
-  } catch { return []; }
-}
-
-const memCache = new Map<string, { time: number; data: any[] }>();
-const alternateOddsCache = new Map<string, { time: number; data: any[] }>();
-
-async function fetchEvents(sportKey: string, leagueName: string): Promise<any[]> {
-  const mem = memCache.get(sportKey);
-  if (mem && Date.now() - mem.time < CACHE_TTL_MS) return mem.data;
-
-  let events: any[] = [];
-  if (ODDS_API_KEY) {
-    try {
-      const url = new URL(`${ODDS_URL}/${sportKey}/odds/`);
-      url.searchParams.set("apiKey", ODDS_API_KEY);
-      url.searchParams.set("regions", "eu");
-      url.searchParams.set("markets", "h2h,totals");
-      url.searchParams.set("oddsFormat", "decimal");
-      const res = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
-      if (res.ok) events = (await res.json()).map((ev: any) => ({ ...ev, _oddsApi: true }));
-    } catch { /* pasar al fallback */ }
-  }
-
-  if (events.length === 0 && API_FOOTBALL_KEY) {
-    events = await fetchEventsFromApiFootball(sportKey);
-  }
-
-  if (events.length === 0) {
-    const fixtures = await fetchFixturesToday(leagueName);
-    events = fixtures.map(f => ({
-      home_team: f.home,
-      away_team: f.away,
-      commence_time: f.start_utc,
-      bookmakers: [],
-      _noOdds: true,
-    }));
-  }
-
-  if (events.length > 0) {
-    memCache.set(sportKey, { time: Date.now(), data: events });
-  }
-  return events;
-}
-
-async function fetchAlternateTotals(sportKey: string, eventId: string): Promise<any[]> {
-  const cached = alternateOddsCache.get(eventId);
-  if (cached && Date.now() - cached.time < CACHE_TTL_MS) return cached.data;
-  if (!ODDS_API_KEY || !eventId) return [];
-  try {
-    const url = new URL(`${ODDS_URL}/${sportKey}/events/${eventId}/odds/`);
-    url.searchParams.set("apiKey", ODDS_API_KEY);
-    url.searchParams.set("regions", "eu");
-    url.searchParams.set("markets", "alternate_totals");
-    url.searchParams.set("oddsFormat", "decimal");
-    const res = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
-    if (!res.ok) {
-      console.warn("alternate_totals_unavailable", { sportKey, status: res.status });
-      alternateOddsCache.set(eventId, { time: Date.now(), data: [] });
-      return [];
-    }
-    const data = await res.json();
-    const bookmakers = Array.isArray(data?.bookmakers) ? data.bookmakers : [];
-    alternateOddsCache.set(eventId, { time: Date.now(), data: bookmakers });
-    return bookmakers;
-  } catch (error) {
-    console.warn("alternate_totals_fetch_failed", { sportKey, error: String(error).slice(0, 180) });
-    return [];
-  }
-}
-
-async function enrichComboMarkets(matches: any[]) {
-  // Solo se consultan hasta seis eventos con probabilidades teóricas >70%.
-  // alternate_totals es un mercado adicional de coste superior en The Odds API.
-  const ranked = matches
-    .filter((m) => m.eventId && m.sportKey)
-    .map((m) => {
-      const lambda = Number(m.lambdas?.[0] ?? 0) + Number(m.lambdas?.[1] ?? 0);
-      const pOver05 = poissonOverTotal(lambda, 0.5);
-      const pUnder35 = 1 - poissonOverTotal(lambda, 3.5);
-      const pUnder45 = 1 - poissonOverTotal(lambda, 4.5);
-      return { m, score: Math.max(pOver05, pUnder35, pUnder45) };
-    })
-    .filter((x) => x.score > 0.70)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 6);
-
-  await Promise.all(ranked.map(async ({ m }) => {
-    const extraBooks = await fetchAlternateTotals(m.sportKey, m.eventId);
-    for (const extra of extraBooks) {
-      const current = (m.bookmakers ?? []).find((b: any) => String(b.title) === String(extra.title));
-      if (current) {
-        current.markets = [...(current.markets ?? []), ...(extra.markets ?? [])];
-      } else {
-        m.bookmakers.push(extra);
-      }
-    }
-  }));
-}
-
-function parseEvent(ev: any, league: string, model: RollingPoisson) {
-  const home = ev.home_team; const away = ev.away_team;
-  const start = new Date(ev.commence_time);
-  if (isNaN(start.getTime())) return null;
-
-  const hasOdds = ev.bookmakers && ev.bookmakers.length > 0 && !ev._noOdds;
-  const pred = model.predict(home, away);
-  
-  return {
-    league, home, away, start, time: fmtTime(start),
-    eventId: ev._oddsApi && typeof ev.id === "string" ? ev.id : null,
-    modelProbs: [pred.p1, pred.px, pred.p2],
-    modelGoals: [pred.pOver25, pred.pBtts],
-    lambdas: [pred.lamH, pred.lamA],
-    known: model.isKnown(home) && model.isKnown(away),
-    noOdds: !hasOdds,
-    bookmakers: Array.isArray(ev.bookmakers) ? ev.bookmakers : [],
-  };
-}
-
-const PREDICTION_MODEL_VERSION = "league-model-candidate-2026-11-08";
-
-async function logModelPredictions(matches: any[]): Promise<void> {
-  if (!matches.length) return;
-  const rows: any[] = [];
-  for (const m of matches) {
-    const groupId = crypto.randomUUID();
-    const [pHome, pDraw, pAway] = m.modelProbs;
-    const [pOver25, pBtts] = m.modelGoals;
-    const common = {
-      prediction_group_id: groupId,
-      source: "quant-telegram",
-      model_version: PREDICTION_MODEL_VERSION,
-      sport_key: m.sportKey ?? null,
-      competition: m.league ?? null,
-      event_id: m.eventId ?? null,
-      home_team: m.home,
-      away_team: m.away,
-      commence_time: new Date(m.start).toISOString(),
-      prediction_type: "market",
-      prediction_payload: {
-        model_probs_1x2: { home: pHome, draw: pDraw, away: pAway },
-        model_goals: { over_2_5: pOver25, both_teams_to_score: pBtts },
-        expected_goals: { home: m.lambdas?.[0], away: m.lambdas?.[1] },
-        captured_from: "getTodayMatches",
-      },
+  const out:any[]=[];
+  for(const m of ms){
+   const ah=amap.get(String(m.equipo_local_id)),aa=amap.get(String(m.equipo_visitante_id));
+   if(!ah||!aa||ah.hist_league!==aa.hist_league)continue;
+   const rows=hist.get(ah.hist_league)??[],cut=String(m.fecha_utc).slice(0,10);
+   const b=base.get(ah.hist_league);
+   if(!b)continue;
+   const team=(name:string,venue:string)=>{
+    const all=rows.filter((x:any)=>validScore(x)&&x.match_date<cut&&(x.home_team===name||x.away_team===name)).slice(0,12);
+    const at=all.filter((x:any)=>venue==="home"?x.home_team===name:x.away_team===name).slice(0,8);
+    const val=(r:any,k:string)=>{
+     const h=r.home_team===name;
+     if(k==="gf")return h?r.home_goals:r.away_goals;
+     if(k==="ga")return h?r.away_goals:r.home_goals;
+     if(k==="shots")return h?r.home_shots:r.away_shots;
+     if(k==="corner")return h?r.home_corners:r.away_corners;
+     if(k==="sot")return h?r.home_shots_on_target:r.away_shots_on_target;
+     if(k==="card"){
+      const y=h?r.home_yellow:r.away_yellow,z=h?r.home_red:r.away_red;
+      return y==null&&z==null?null:Number(y??0)+Number(z??0);
+     }
+     return null;
     };
-    const markets = [
-      { market_key: "h2h", selection: "home", probability: pHome },
-      { market_key: "h2h", selection: "draw", probability: pDraw },
-      { market_key: "h2h", selection: "away", probability: pAway },
-      { market_key: "totals", selection: "over_2.5", line: 2.5, probability: pOver25 },
-      { market_key: "btts", selection: "yes", probability: pBtts },
-    ];
-    for (const market of markets) {
-      rows.push({
-        ...common,
-        idempotency_key: buildPredictionIdempotencyKey({
-          eventId: m.eventId ?? null,
-          sportKey: m.sportKey ?? null,
-          home: String(m.home ?? ""),
-          away: String(m.away ?? ""),
-          start: String(m.start),
-        }, market.market_key, market.selection, normalizeName),
-        market_key: market.market_key,
-        selection: market.selection,
-        line: market.line ?? null,
-        model_probability: market.probability,
-      });
-    }
+    const metric=(k:string)=>{
+     const x=mean(all.map(r=>val(r,k))),y=mean(at.map(r=>val(r,k)));
+     return y!=null&&at.length>=3&&x!=null?.7*y+.3*x:y??x;
+    };
+    const metricN=(k:string)=>all.filter(r=>val(r,k)!=null&&Number.isFinite(Number(val(r,k)))).length;
+    return {n:all.length,gf:metric("gf"),ga:metric("ga"),shots:metric("shots"),corner:metric("corner"),sot:metric("sot"),card:metric("card"),shotsN:metricN("shots"),cornerN:metricN("corner"),sotN:metricN("sot"),cardN:metricN("card")};
+   };
+   const h=team(ah.hist_team,"home"),a=team(aa.hist_team,"away");
+   if(h.n<5||a.n<5||h.gf==null||h.ga==null||a.gf==null||a.ga==null)continue;
+   const lh=Math.max(.15,.45*h.gf+.45*a.ga+.1*b.h);
+   const la=Math.max(.15,.45*a.gf+.45*h.ga+.1*b.a);
+   const ph=pois(lh),pa=pois(la);
+   let o15=0,o25=0,bt=0,w=0,d=0,l=0,best={p:-1,h:0,a:0};
+   for(let i=0;i<ph.length;i++)for(let j=0;j<pa.length;j++){
+    const q=ph[i]*pa[j];
+    if(i+j>=2)o15+=q;
+    if(i+j>=3)o25+=q;
+    if(i&&j)bt+=q;
+    if(i>j)w+=q;else if(i===j)d+=q;else l+=q;
+    if(q>best.p)best={p:q,h:i,a:j};
+   }
+   const candidates=[
+    {market:"1X2 · Victoria local",prob:w*100},
+    {market:"1X2 · Empate",prob:d*100},
+    {market:"1X2 · Victoria visitante",prob:l*100},
+    {market:"Más de 1,5 goles",prob:o15*100},
+    {market:"Más de 2,5 goles",prob:o25*100},
+    {market:"Ambos equipos marcan",prob:bt*100}
+   ];
+   const pick=candidates.reduce((best,x)=>x.prob>best.prob?x:best,candidates[0]);
+   const extraMarkets:any[]=[];
+   const addCountMarket=(label:string,lambda:number|null,homeN:number,awayN:number,line:number)=>{if(lambda==null||homeN<5||awayN<5)return;extraMarkets.push({name:label,prob:poissonOver(lambda,line)*100,expected:lambda,line,homeN,awayN});};
+   const shotsTotal=h.shots!=null&&a.shots!=null?h.shots+a.shots:null;
+   const sotTotal=h.sot!=null&&a.sot!=null?h.sot+a.sot:null;
+   const cornersTotal=h.corner!=null&&a.corner!=null?h.corner+a.corner:null;
+   const cardsTotal=h.card!=null&&a.card!=null?h.card+a.card:null;
+   addCountMarket("Más de 20,5 remates totales",shotsTotal,h.shotsN,a.shotsN,20.5);
+   addCountMarket("Más de 7,5 remates a puerta",sotTotal,h.sotN,a.sotN,7.5);
+   addCountMarket("Más de 8,5 córners",cornersTotal,h.cornerN,a.cornerN,8.5);
+   addCountMarket("Más de 3,5 tarjetas",cardsTotal,h.cardN,a.cardN,3.5);
+   out.push({m,h,a,lh,la,score:(o25*.4+bt*.35+o15*.25)*100,pick,o15:o15*100,o25:o25*100,bt:bt*100,w:w*100,d:d*100,l:l*100,best,extraMarkets,shotsTotal,sotTotal,cornersTotal,cardsTotal});
   }
-  const { error } = await supabase.from("quant_prediction_log")
-    .upsert(rows, { onConflict: "idempotency_key", ignoreDuplicates: true });
-  if (error) throw new Error("No se pudieron registrar las predicciones: " + error.message);
+ const fmt=(v:number|null|undefined)=>v==null?"—":Number(v).toFixed(1);
+
+ let chosen=out.sort((x,y)=>y.score-x.score);
+
+ if(mode==="top3"){
+  chosen=out.sort((x,y)=>y.pick.prob-x.pick.prob).slice(0,3);
+ }
+
+ // Resumen diario: filtrar por los equipos seleccionados.
+ const favoriteTeams = new Set(["real madrid","barcelona","atletico madrid","real betis","arsenal","manchester city","manchester united","liverpool","chelsea","aston villa","bayern munich","juventus","inter","milan","como","paris saint germain"].map(teamKey));
+ const isFavoriteFixture = (m:any) => {
+  const competition = normalizeName(m.competicion?.nombre ?? "");
+  const isLaLigaOrPremier = competition === "laliga" || competition === "premierleague";
+  return isLaLigaOrPremier || favoriteTeams.has(teamKey(m.equipo_local?.nombre??"")) || favoriteTeams.has(teamKey(m.equipo_visitante?.nombre??""));
+ };
+ if(mode==="daily"){
+  const scope=ms.filter(isFavoriteFixture);
+  if(!scope.length){const label=new Intl.DateTimeFormat("es-ES",{timeZone:TZ,weekday:"long",day:"2-digit",month:"long"}).format(new Date(window.start));await telegram("sendMessage",{chat_id:chatId,text:"📅 <b>RESUMEN DIARIO CANCHA · "+esc(label.toLocaleUpperCase("es-ES"))+"</b>\nMañana no hay partidos de los equipos top de LaLiga y Premier League ni de tus equipos seleccionados de las demás ligas.\n\nNo se incluyen encuentros de otros días.",parse_mode:"HTML"});return;}
+  const predictions=new Map(out.map((x:any)=>[String(x.m.id),x]));
+  const entries=scope.map((m:any)=>{
+   const x:any=predictions.get(String(m.id));
+   const home=esc(m.equipo_local?.nombre??"Local"),away=esc(m.equipo_visitante?.nombre??"Visitante");
+   const countLines=x?["📈 Medias estimadas (local / visitante):","🎯 Remates: "+fmt(x.h.shots)+" / "+fmt(x.a.shots)+" · A puerta: "+fmt(x.h.sot)+" / "+fmt(x.a.sot),"🚩 Córners: "+fmt(x.h.corner)+" / "+fmt(x.a.corner),"🟨 Tarjetas: "+fmt(x.h.card)+" / "+fmt(x.a.card),"📐 Totales estimados: remates "+fmt(x.shotsTotal)+" · a puerta "+fmt(x.sotTotal)+" · córners "+fmt(x.cornersTotal)+" · tarjetas "+fmt(x.cardsTotal)]:[];
+   const content=x ? "⚽ <b>"+home+" — "+away+"</b>\n🎯 "+x.pick.market+": <b>"+x.pick.prob.toFixed(1)+"%</b> · Marcador: <b>"+x.best.h+" — "+x.best.a+"</b>\n🥅 Goles esperados: "+x.lh.toFixed(2)+" — "+x.la.toFixed(2)+"\n"+countLines.join("\n") : "⚽ <b>"+home+" — "+away+"</b>\n<i>Histórico insuficiente: sin pronóstico.</i>";
+   return {competition:m.competicion?.nombre??"Competición",kickoff:m.fecha_utc,content};
+  });
+  for(const message of formatCanchaMessages(entries)) await telegram("sendMessage",{chat_id:chatId,text:message.replace("CANCHA · PRÓXIMOS PARTIDOS","RESUMEN DIARIO CANCHA · MAÑANA"),parse_mode:"HTML"});
+  return;
+ }
+ if(mode==="bettingtop"){
+  const picks:any[]=[];
+  for(const x of out){
+   if(!isFavoriteFixture(x.m))continue;
+   const markets=[{name:"Victoria local",prob:x.w},{name:"Empate",prob:x.d},{name:"Victoria visitante",prob:x.l},{name:"Más de 1,5 goles",prob:x.o15},{name:"Más de 2,5 goles",prob:x.o25},{name:"Ambos marcan",prob:x.bt},...x.extraMarkets].filter((v:any)=>Number.isFinite(v.prob)&&v.prob>=60).sort((a:any,b:any)=>b.prob-a.prob);
+   if(markets.length)picks.push({x,market:markets[0]});
+  }
+  picks.sort((a,b)=>b.market.prob-a.market.prob);
+  const unique=picks.filter((item,index,all)=>all.findIndex(v=>v.x.m.id===item.x.m.id)===index).slice(0,5);
+  if(!unique.length){await telegram("sendMessage",{chat_id:chatId,text:"🎯 No hay selecciones CANCHA que alcancen el umbral orientativo del 60% entre tus equipos para mañana. No se fuerzan apuestas."});return;}
+  const body=unique.map((item,i)=>{const x=item.x,m=x.m;return ["<b>"+(i+1)+". "+esc(m.equipo_local?.nombre??"Local")+" — "+esc(m.equipo_visitante?.nombre??"Visitante")+"</b>","🏆 "+esc(m.competicion?.nombre??"Competición")+" · "+esc(fmtTime(new Date(m.fecha_utc))),"🎯 <b>"+esc(item.market.name)+" · "+item.market.prob.toFixed(1)+"%</b>","📊 Muestra: "+x.h.n+" / "+x.a.n+" partidos · Marcador estimado "+x.best.h+"-"+x.best.a, ...(item.market.expected!=null?["📐 Media estimada: "+item.market.expected.toFixed(1)+" · muestra válida: "+item.market.homeN+"/"+item.market.awayN]:[])].join("\n");}).join("\n\n━━━━━━━━━━━━━━\n\n");
+  await telegram("sendMessage",{chat_id:chatId,parse_mode:"HTML",text:"🎯 <b>APUESTAS TOP CANCHA · MAÑANA</b>\nProbabilidades del modelo, sin cuotas ni cálculo de valor esperado.\n\n"+body+"\n\n<i>Estimaciones estadísticas, no garantías ni recomendaciones personalizadas. Comprueba las cuotas y apuesta responsablemente.</i>"});
+  return;
+ }
+ // CANCHA general y búsqueda: incluir todos los partidos,
+ // tengan o no histórico suficiente.
+ if(mode==="menu" || mode==="search"){
+  const q=normalizeName(term);
+
+  const scope=mode==="search"
+   ? ms.filter((m:any)=>
+      normalizeName(m.equipo_local?.nombre??"").includes(q) ||
+      normalizeName(m.equipo_visitante?.nombre??"").includes(q)
+     )
+   : ms;
+
+  if(!scope.length){
+   await telegram("sendMessage",{
+    chat_id:chatId,
+    text:mode==="search"
+     ?"No se encontraron partidos para ese equipo."
+     :"No hay partidos disponibles."
+   });
+   return;
+  }
+
+  const predictions=new Map(
+   out.map((x:any)=>[String(x.m.id),x])
+  );
+
+  const entries=scope.map((m:any)=>{
+   const prediction:any=predictions.get(String(m.id));
+   const home=esc(m.equipo_local?.nombre??"Local");
+   const away=esc(m.equipo_visitante?.nombre??"Visitante");
+
+   if(!prediction){
+    return {
+     competition:m.competicion?.nombre??"Competición",
+     kickoff:m.fecha_utc,
+     content:
+      "⚽ <b>"+home+" — "+away+"</b>\n"+
+      "<i>Sin muestra histórica suficiente: sin probabilidades.</i>"
+    };
+   }
+
+   const x=prediction;
+
+   const content=[
+    "⚽ <b>"+home+" — "+away+"</b>",
+    "🎯 Marcador más probable: <b>"+x.best.h+" — "+x.best.a+"</b>",
+    "🥅 Goles esperados: "+x.lh.toFixed(2)+" — "+x.la.toFixed(2),
+     ...standingLine(standingsMap, m),
+    "",
+    "📊 <b>PROBABILIDAD 1X2</b>",
+    "🏠 Local: <b>"+x.w.toFixed(1)+"%</b>",
+    "🤝 Empate: <b>"+x.d.toFixed(1)+"%</b>",
+    "✈️ Visitante: <b>"+x.l.toFixed(1)+"%</b>",
+    "",
+    "⚽ <b>MERCADOS DE GOLES</b>",
+    "+1,5 goles: <b>"+x.o15.toFixed(1)+"%</b>",
+    "+2,5 goles: <b>"+x.o25.toFixed(1)+"%</b>",
+    "Ambos marcan: <b>"+x.bt.toFixed(1)+"%</b>",
+    "",
+    "📈 <b>MEDIA RECIENTE POR PARTIDO</b>",
+    "Remates totales (local / visitante): "+fmt(x.h.shots)+" / "+fmt(x.a.shots),
+   "Remates a puerta (local / visitante): "+fmt(x.h.sot)+" / "+fmt(x.a.sot),
+    "Córners (local / visitante): "+fmt(x.h.corner)+" / "+fmt(x.a.corner),
+    "Tarjetas (local / visitante): "+fmt(x.h.card)+" / "+fmt(x.a.card),
+    "📚 Muestra: "+x.h.n+" partidos recientes del equipo local · "+x.a.n+" partidos recientes del equipo visitante",
+    "⭐ <b>Pronóstico más probable:</b> "+esc(x.pick.market)+" · <b>"+x.pick.prob.toFixed(1)+"%</b>"
+   ].join("\n");
+
+   return {
+    competition:m.competicion?.nombre??"Competición",
+    kickoff:m.fecha_utc,
+    content
+   };
+  });
+
+  const messages=formatCanchaMessages(entries);
+
+  for(const message of messages){
+   await telegram("sendMessage",{
+    chat_id:chatId,
+    text:message,
+    parse_mode:"HTML"
+   });
+  }
+
+  return;
+ }
+
+ if(!chosen.length){
+  await telegram("sendMessage",{
+   chat_id:chatId,
+   text:"No hay encuentros con histórico individual suficiente para TOP 3."
+  });
+  return;
+ }
+ let msg=chosen.map((x,i)=>{
+  const m=x.m,home=esc(m.equipo_local?.nombre??"Local"),away=esc(m.equipo_visitante?.nombre??"Visitante");
+  return [
+   (mode==="top3"?"🏅 <b>TOP "+(i+1)+"</b> · ":"")+"🏆 <b>"+esc(m.competicion?.nombre??"Cancha")+"</b> · "+esc(fmtTime(new Date(m.fecha_utc))),
+   "⚽ <b>"+home+" — "+away+"</b>",
+   "🎯 Marcador más probable: <b>"+x.best.h+" — "+x.best.a+"</b>",
+   "🥅 Goles esperados: "+x.lh.toFixed(2)+" — "+x.la.toFixed(2),
+     ...standingLine(standingsMap, m),
+   "",
+   "📊 <b>PROBABILIDAD 1X2</b>",
+   "🏠 Local: <b>"+x.w.toFixed(1)+"%</b>",
+   "🤝 Empate: <b>"+x.d.toFixed(1)+"%</b>",
+   "✈️ Visitante: <b>"+x.l.toFixed(1)+"%</b>",
+   "",
+   "⚽ <b>MERCADOS DE GOLES</b>",
+   "+1,5 goles: <b>"+x.o15.toFixed(1)+"%</b>",
+   "+2,5 goles: <b>"+x.o25.toFixed(1)+"%</b>",
+   "Ambos marcan: <b>"+x.bt.toFixed(1)+"%</b>",
+   "",
+   "📈 <b>MEDIA RECIENTE POR PARTIDO</b>",
+   "Remates a puerta (local / visitante): "+fmt(x.h.sot)+" / "+fmt(x.a.sot),
+   "Córners (local / visitante): "+fmt(x.h.corner)+" / "+fmt(x.a.corner),
+   "Tarjetas (local / visitante): "+fmt(x.h.card)+" / "+fmt(x.a.card),
+   "📚 Muestra: "+x.h.n+" partidos recientes del equipo local · "+x.a.n+" partidos recientes del equipo visitante",
+   "⭐ <b>Pronóstico más probable:</b> "+esc(x.pick.market)+" · <b>"+x.pick.prob.toFixed(1)+"%</b>"
+  ].join("\n");
+ }).join("\n\n━━━━━━━━━━━━━━\n\n");
+ const heading=`🏆 <b>TOP 3 CANCHA · ${CANCHA_LOOKAHEAD_DAYS} DÍAS</b>`;
+ const footer="\n\n<i>Datos históricos y estimaciones orientativas; no son garantías ni recomendaciones de apuesta.</i>";
+ const blocks:string[]=[];
+
+ const separator="\n\n━━━━━━━━━━━━━━\n\n";
+ const entries=msg.split(separator);
+ for(let i=0;i<entries.length;i+=3){
+  blocks.push(entries.slice(i,i+3).join(separator));
+ }
+ for(let i=0;i<blocks.length;i++){
+  await telegram("sendMessage",{
+   chat_id:chatId,
+   text:heading+(blocks.length>1?" · "+(i+1)+"/"+blocks.length:"")+"\n\n"+blocks[i]+footer,
+   parse_mode:"HTML"
+  });
+ }
 }
 
 
+async function ensureBankrollMovement(movement: {
+  account_id: string;
+  bet_id: string;
+  movement_type: string;
+  amount_cents: number;
+  description: string;
+  idempotency_key: string;
+}) {
+  const matchesExpected = (row: any) =>
+    String(row.account_id) === String(movement.account_id) &&
+    String(row.bet_id) === String(movement.bet_id) &&
+    row.movement_type === movement.movement_type &&
+    Number(row.amount_cents) === Number(movement.amount_cents);
+
+  const { data: existing, error: lookupError } = await supabase
+    .from("bankroll_movements")
+    .select("account_id, bet_id, movement_type, amount_cents")
+    .eq("idempotency_key", movement.idempotency_key)
+    .maybeSingle();
+
+  if (lookupError) throw lookupError;
+
+  if (existing) {
+    if (!matchesExpected(existing)) {
+      throw new Error("La clave idempotente ya existe con datos diferentes.");
+    }
+    return;
+  }
+
+  const { error: insertError } = await supabase
+    .from("bankroll_movements")
+    .insert(movement);
+
+  if (!insertError) return;
+
+  // Puede haber ganado otra ejecución concurrente.
+  const { data: raced, error: racedError } = await supabase
+    .from("bankroll_movements")
+    .select("account_id, bet_id, movement_type, amount_cents")
+    .eq("idempotency_key", movement.idempotency_key)
+    .maybeSingle();
+
+  if (racedError) throw racedError;
+
+  if (raced && matchesExpected(raced)) return;
+
+  throw insertError;
+}
 type PredictionSettlementSummary = {
   checked: number;
   settled: number;
@@ -587,7 +727,7 @@ async function settleModelPredictions(): Promise<PredictionSettlementSummary> {
     .select("id,nombre")
     .in("id", teamIds);
   if (teamsError) throw new Error("No se pudieron leer los nombres de los equipos: " + teamsError.message);
-  const teamNameById = new Map((teams ?? []).map((t: any) => [String(t.id), String(t.nombre ?? "")]));
+  const teamNameById = new Map<string, string>((teams ?? []).map((t: any) => [String(t.id), String(t.nombre ?? "")]));
 
   const fixtureIndex = new Map<string, any[]>();
   for (const f of fixtures) {
@@ -664,645 +804,6 @@ async function settleModelPredictions(): Promise<PredictionSettlementSummary> {
   return summary;
 }
 
-async function sendUpcomingFixtures(chatId: number | string, competitionId?: string): Promise<void> {
-  const now = new Date();
-  const window = getCanchaWindow(now);
-  const PAGE_SIZE = 1000;
-  const data: any[] = [];
-  let offset = 0;
-
-  while (true) {
-    let query = supabase
-      .from("partidos")
-      .select("fecha_utc,equipo_local:equipos!partidos_equipo_local_id_fkey(nombre),equipo_visitante:equipos!partidos_equipo_visitante_id_fkey(nombre),competicion:competiciones!partidos_competid_id_fkey(nombre)")
-      .gt("fecha_utc", now.toISOString())
-      .lte("fecha_utc", window.end);
-    if (competitionId) query = query.eq("competid_id", competitionId);
-    const { data: page, error } = await query
-      .order("fecha_utc", { ascending: true })
-      .order("id", { ascending: true })
-      .range(offset, offset + PAGE_SIZE - 1);
-
-    if (error) {
-      console.error("upcoming_fixtures_query_failed", error.message);
-      await telegram("sendMessage", {
-        chat_id: chatId,
-        text: "⚠️ No he podido consultar el calendario de próximos partidos.",
-      });
-      return;
-    }
-
-    const rows = page ?? [];
-    data.push(...rows);
-    if (rows.length < PAGE_SIZE) break;
-    offset += PAGE_SIZE;
-  }
-
-  const messages = formatUpcomingFixturesMessages(
-    data,
-    now,
-    CANCHA_LOOKAHEAD_DAYS,
-  );
-
-  for (const message of messages) {
-    await telegram("sendMessage", {
-      chat_id: chatId,
-      parse_mode: "HTML",
-      text: message,
-    });
-  }
-}
-
-async function getTodayMatches(buttons: string[] | null) {
-  try {
-    const settlement = await settleModelPredictions();
-    if (settlement.settled > 0) console.info("prediction_log_settlement", settlement);
-  } catch (error) {
-    console.error("prediction_log_settlement_failed", error instanceof Error ? error.message : String(error));
-  }
-  const now = new Date();
-  const today = madridDate(now);
-  const targets = (buttons ?? Object.keys(LEAGUES)).filter((b) => Object.hasOwn(LEAGUES, b));
-  const errors:string[]=[];
-  const results = await Promise.all(targets.map(async (btn) => {
-    const [key, name] = LEAGUES[btn];
-    const model = await getModelForSport(key);
-    if(!model){errors.push(name+": histórico suficiente no disponible; se omite para no fabricar probabilidades.");return [];}
-    const events = await fetchEvents(key, name);
-    return events.map((ev) => {
-      const parsed = parseEvent(ev, name, model);
-      if (!parsed) return null;
-      (parsed as any).sportKey = key;
-      if (!parsed.known) {
-        errors.push(name + ": " + parsed.home + " — " + parsed.away +
-          " omitido: histórico insuficiente o equivalencia de equipo no reconocida (mínimo " +
-          MIN_GAMES_KNOWN + " partidos por equipo).");
-        return null;
-      }
-      return parsed;
-    }).filter((m): m is any => m !== null && m.start > now && madridDate(m.start) === today);
-  }));
-  const matches = results.flat().sort((a, b) => a.start.getTime() - b.start.getTime());
-  try {
-    await logModelPredictions(matches);
-  } catch (error) {
-    console.error("prediction_log_write_failed", error instanceof Error ? error.message : String(error));
-    errors.push("No se pudieron guardar todas las predicciones para su evaluación; revisa los registros de la función.");
-  }
-  return { matches, errors };
-}
-
-
-function poissonOverTotal(lambda: number, line: number): number {
-  let p = Math.exp(-lambda), cumulative = p;
-  for (let k = 1; k <= 12; k++) {
-    p *= lambda / k;
-    if (k <= Math.floor(line)) cumulative += p;
-  }
-  return Math.max(0, Math.min(1, 1 - cumulative));
-}
-type BetCandidate = { fixture:string; match:any; label:string; probability:number; odds:number; bookmaker:string };
-function dailyCandidates(matches:any[]):BetCandidate[] {
-  const best = new Map<string,BetCandidate>();
-  for (const m of matches) {
-    const fixture = normalizeName(m.home)+"|"+normalizeName(m.away)+"|"+m.start.toISOString();
-    const [pHome,pDraw,pAway] = m.modelProbs;
-    const [pOver25] = m.modelGoals;
-    const [lh,la] = m.lambdas;
-    const pOver15 = poissonOverTotal(lh+la,1.5);
-    const add = (label:string, probability:number, odds:number, bookmaker:string) => {
-      if (!(probability > 0.70) || !Number.isFinite(odds) || odds <= 1.01) return;
-      const key = fixture+"|"+label, old = best.get(key);
-      if (!old || odds > old.odds) best.set(key,{fixture,match:m,label,probability,odds,bookmaker});
-    };
-    for (const bm of m.bookmakers ?? []) for (const market of bm.markets ?? []) {
-      if (market.key === "h2h") for (const o of market.outcomes ?? []) {
-        const n = normalizeName(String(o.name ?? ""));
-        let p:number|null=null, label="";
-        if (n===normalizeName(m.home)||n==="home") {p=pHome;label="Gana "+m.home;}
-        else if (n===normalizeName(m.away)||n==="away") {p=pAway;label="Gana "+m.away;}
-        else if (["draw","empate","tie"].includes(n)) {p=pDraw;label="Empate";}
-        if (p!==null) add(label,p,Number(o.price),String(bm.title??"Casa"));
-      }
-      if (market.key === "totals" || market.key === "alternate_totals") for (const o of market.outcomes ?? []) {
-        const name=String(o.name??"");
-        const matchLine=name.match(/([0-9]+(?:\.[0-9]+)?)/);
-        const point=Number(o.point??market.point??(matchLine?matchLine[1]:NaN));
-        if (![0.5,1.5,2.5,3.5,4.5].includes(point)) continue;
-        const over=/^over/i.test(name)||/más|mas/i.test(name);
-        const under=/^under/i.test(name)||/menos/i.test(name);
-        if (!over&&!under) continue;
-        const pOver=poissonOverTotal(lh+la,point);
-        add((over?"Más de ":"Menos de ")+String(point).replace(".",",")+" goles",
-          over?pOver:1-pOver,Number(o.price),String(bm.title??"Casa"));
-      }
-    }
-  }
-  return [...best.values()].sort((a,b)=>b.probability-a.probability).slice(0,28);
-}
-async function sendDailyTips(chatId:number|string,matches:any[]) {
-  const tips:any[]=[];
-  for (const m of matches) {
-    const [h,d,a]=m.modelProbs, [o25,btts]=m.modelGoals;
-    const options=[{name:"Local",p:h},{name:"Empate",p:d},{name:"Visitante",p:a},{name:"Más de 2,5 goles",p:o25},{name:"Ambos marcan",p:btts}]
-      .filter(x=>x.p>0.70).sort((x,y)=>y.p-x.p);
-    if(options.length) tips.push("⚽ <b>"+esc(m.home)+" — "+esc(m.away)+"</b>\n"+options.map(x=>"• "+x.name+": <b>"+pct(x.p)+"%</b>").join("\n"));
-  }
-  if(tips.length) await telegram("sendMessage",{chat_id:chatId,parse_mode:"HTML",
-    text:"💡 <b>TIPS DEL MODELO · SELECCIONES SUPERIORES AL 70%</b>\n\n"+tips.join("\n\n")+"\n\n<i>Revisa cuota, alineaciones y contexto. Son estimaciones, no apuestas seguras.</i>"});
-}
-async function sendDailyCombo(chatId:number|string,target:number,label:string) {
-  await telegram("sendMessage",{chat_id:chatId,text:"🔎 Buscando partidos de hoy y mercados con probabilidad superior al 70%…"});
-  const {matches,errors}=await getTodayMatches(null);
-  if(!matches.length){
-    await telegram("sendMessage",{chat_id:chatId,text:"⚠️ No hay partidos analizables con histórico disponible hoy."+(errors.length?"\n\nCompeticiones omitidas:\n"+errors.join("\n"):"")});
-    return;
-  }
-  await enrichComboMarkets(matches);
-  const candidates=dailyCandidates(matches);
-  if(!candidates.length) {
-    await telegram("sendMessage",{chat_id:chatId,text:"⚠️ Hoy no encuentro selecciones que superen estrictamente el 70% y tengan cuotas reales disponibles. No voy a inventar cuotas ni forzar una combinada."});
-    return;
-  }
-  let best:any=null;
-  const consider=(legs:BetCandidate[])=>{
-    // Una combinada debe contener al menos dos partidos distintos.
-    if(legs.length<2 || legs.length>4)return;
-    if(new Set(legs.map(x=>x.fixture)).size!==legs.length)return;
-    const odds=legs.reduce((v,x)=>v*x.odds,1);
-    const probability=legs.reduce((v,x)=>v*x.probability,1);
-    const diff=Math.abs(odds-target);
-    if(diff>target*0.12)return;
-    if(!best||diff<best.diff-0.0001||(Math.abs(diff-best.diff)<0.0001&&probability>best.probability))
-      best={legs,odds,probability,diff};
-  };
-  for(let i=0;i<candidates.length;i++){
-    for(let j=i+1;j<candidates.length;j++){
-      if(candidates[i].fixture===candidates[j].fixture)continue;
-      consider([candidates[i],candidates[j]]);
-      for(let k=j+1;k<candidates.length;k++){
-        if(candidates[k].fixture===candidates[i].fixture||candidates[k].fixture===candidates[j].fixture)continue;
-        consider([candidates[i],candidates[j],candidates[k]]);
-        for(let l=k+1;l<candidates.length;l++){
-          if(candidates[l].fixture===candidates[i].fixture||candidates[l].fixture===candidates[j].fixture||candidates[l].fixture===candidates[k].fixture)continue;
-          consider([candidates[i],candidates[j],candidates[k],candidates[l]]);
-        }
-      }
-    }
-  }
-  if(!best) {
-    const top=candidates.slice(0,5).map(x=>"• "+esc(x.match.home)+" — "+esc(x.match.away)+": "+esc(x.label)+" · "+(x.probability*100).toFixed(1)+"% · cuota "+x.odds.toFixed(2)).join("\n");
-    await telegram("sendMessage",{chat_id:chatId,text:"⚠️ No hay una combinada de al menos dos partidos distintos cercana a cuota "+target.toFixed(2)+" con los filtros pedidos.\n\nMejores selecciones disponibles (>70%):\n"+top+"\n\nNo se fuerza una combinada si no encaja con la cuota objetivo."});
-    return;
-  }
-  const lines=best.legs.map((x:BetCandidate,i:number)=>(i+1)+". <b>"+esc(x.match.home)+" — "+esc(x.match.away)+"</b>\n   "+esc(x.label)+"\n   Probabilidad modelo: <b>"+(x.probability*100).toFixed(1)+"%</b>\n   Cuota: <b>"+x.odds.toFixed(2)+"</b> · "+esc(x.bookmaker)).join("\n\n");
-  await telegram("sendMessage",{chat_id:chatId,parse_mode:"HTML",
-    text:"🎯 <b>COMBINADA OBJETIVO "+esc(label)+"</b>\n\n"+lines+"\n\n💶 Cuota total aproximada: <b>"+best.odds.toFixed(2)+"</b>\n📊 Probabilidad conjunta estimada: <b>"+(best.probability*100).toFixed(1)+"%</b>\n\n✅ Cada selección supera el 70% según el modelo.\n⚠️ La probabilidad conjunta es menor que la individual y se estima multiplicando probabilidades como si los partidos fueran independientes. No es una apuesta segura ni una garantía. Comprueba que las cuotas sigan vigentes antes de decidir."});
-}
-
-function formatMatch(m: any): string {
-  const [local, empate, visitante] = m.modelProbs;
-  const [over25, ambos] = m.modelGoals;
-  const [golesLocal, golesVisitante] = m.lambdas;
-  return [
-    `🏆 <b>${esc(m.league)}</b>`,
-    `⚽ <b>${esc(m.home)} — ${esc(m.away)}</b>`,
-    `🕒 ${esc(m.time)}`,
-    "",
-    "📊 <b>PROBABILIDAD DEL MODELO</b>",
-    `🏠 Local: <b>${pct(local)}%</b>`,
-    `🤝 Empate: <b>${pct(empate)}%</b>`,
-    `✈️ Visitante: <b>${pct(visitante)}%</b>`,
-    "",
-    "🥅 <b>MERCADOS DE GOLES</b>",
-    `Más de 2,5 goles: <b>${pct(over25)}%</b>`,
-    `Marcan ambos: <b>${pct(ambos)}%</b>`,
-    "",
-    `🎯 <b>Goles esperados:</b> ${golesLocal.toFixed(2)} — ${golesVisitante.toFixed(2)}`,
-    `📚 Histórico de ambos equipos: ${m.known ? "suficiente" : "limitado"}`,
-    "<i>Son estimaciones estadísticas, no cuotas ni garantías.</i>",
-  ].join("\n");
-}
-
-async function telegram(method: string, payload: Record<string, unknown>) {
-  if (!TELEGRAM_BOT_TOKEN) {
-    throw new Error("TELEGRAM_BOT_TOKEN no está configurado en Supabase.");
-  }
-  const response = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/${method}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-    signal: AbortSignal.timeout(15000),
-  });
-  let result: any = null;
-  try { result = await response.json(); } catch { /* respuesta no JSON */ }
-  if (!response.ok || result?.ok !== true) {
-    const description = String(result?.description ?? response.statusText ?? "Error desconocido").slice(0, 300);
-    console.error("telegram_api_error", { method, status: response.status, error_code: result?.error_code ?? null, description });
-    throw new Error(`Telegram ${method} rechazado: ${description}`);
-  }
-  return result;
-}
-
-const quantModelCache = new Map<string,{at:number;model:RollingPoisson}>();
-const MODEL_PAGE_SIZE = 1000;
-
-async function fetchHistoricalLeague(leagueCode:string):Promise<any[]> {
- const rows:any[]=[];
- for(let from=0; ; from+=MODEL_PAGE_SIZE){
-  const {data,error}=await supabase.from("historical_matches")
-   .select("match_date,home_team,away_team,home_goals,away_goals")
-   .eq("league_code",leagueCode).order("match_date",{ascending:true})
-   .range(from,from+MODEL_PAGE_SIZE-1);
-  if(error)throw new Error("Histórico "+leagueCode+": "+error.message);
-  const page=data??[];rows.push(...page);
-  if(page.length<MODEL_PAGE_SIZE)break;
- }
- return rows;
-}
-async function fetchQuantCompetition(competition:string):Promise<any[]> {
- const rows:any[]=[];
- for(let from=0; ; from+=MODEL_PAGE_SIZE){
-  const {data,error}=await supabase.from("quant_historical_matches")
-   .select("fecha_local,home_original,away_original,goles_home,goles_away")
-   .eq("competicion",competition).order("fecha_local",{ascending:true})
-   .range(from,from+MODEL_PAGE_SIZE-1);
-  if(error)throw new Error("Histórico Quant "+competition+": "+error.message);
-  const page=data??[];rows.push(...page);
-  if(page.length<MODEL_PAGE_SIZE)break;
- }
- return rows;
-}
-function addRowsToModel(model:RollingPoisson,rows:any[],kind:"historical"|"quant"){
- for(const r of rows){
-  const home=kind==="historical"?r.home_team:r.home_original;
-  const away=kind==="historical"?r.away_team:r.away_original;
-  const gh=kind==="historical"?r.home_goals:r.goles_home;
-  const ga=kind==="historical"?r.away_goals:r.goles_away;
-  const date=kind==="historical"?r.match_date:r.fecha_local;
-  if(home&&away&&gh!=null&&ga!=null&&Number.isFinite(Number(gh))&&Number.isFinite(Number(ga))){
-   model.observe(String(home),String(away),Number(gh),Number(ga),String(date??""));
-  }
- }
-}
-async function getModelForSport(sportKey:string):Promise<RollingPoisson|null>{
- const cached=quantModelCache.get(sportKey);
- if(cached&&Date.now()-cached.at<MODEL_TTL_MS)return cached.model;
- const model=new RollingPoisson(365);model.referenceDate=new Date();
- if(sportKey==="soccer_spain_la_liga"){
-  const [oldRows,currentRows]=await Promise.all([
-   fetchQuantCompetition("LaLiga"),fetchHistoricalLeague("SP1")
-  ]);
-  const dedup=new Map<string,any>();
-  for(const r of oldRows){
-   const key=[String(r.fecha_local??"").slice(0,10),teamKey(String(r.home_original??"")),teamKey(String(r.away_original??""))].join("|");
-   dedup.set(key,{...r,_kind:"quant"});
-  }
-  for(const r of currentRows){
-   const key=[String(r.match_date??"").slice(0,10),teamKey(String(r.home_team??"")),teamKey(String(r.away_team??""))].join("|");
-   dedup.set(key,{...r,_kind:"historical"});
-  }
-  const merged=[...dedup.values()].sort((a,b)=>String(a.match_date??a.fecha_local).localeCompare(String(b.match_date??b.fecha_local)));
-  for(const r of merged) addRowsToModel(model,[r],r._kind);
- }else if(sportKey==="soccer_epl"||sportKey==="soccer_italy_serie_a"||sportKey==="soccer_germany_bundesliga"){
-  const code=sportKey==="soccer_epl"?"E0":sportKey==="soccer_italy_serie_a"?"I1":"D1";
-  addRowsToModel(model,await fetchHistoricalLeague(code),"historical");
- }else if(sportKey==="soccer_uefa_champs_league"){
-  addRowsToModel(model,await fetchQuantCompetition("Champions League"),"quant");
- }else if(sportKey==="soccer_uefa_europa_conference_league"){
-  addRowsToModel(model,await fetchHistoricalLeague("UECL"),"historical");
- }else{
-  return null;
- }
- if(!model.matchCount)return null;
- quantModelCache.set(sportKey,{at:Date.now(),model});
- return model;
-}
-function mean(v:any[]):number|null{const a=v.filter(x=>x!=null&&Number.isFinite(Number(x))).map(Number);return a.length?a.reduce((x,y)=>x+y,0)/a.length:null;}
-function pois(l:number):number[]{const p=[Math.exp(-l)];for(let i=1;i<=10;i++)p[i]=p[i-1]*l/i;return p;}
-async function cancha(chatId:number|string,mode:"menu"|"top3"|"search",term=""){
- const now=new Date(),window=getCanchaWindow(now);
- const {data:ms,error:me}=await supabase.from("partidos").select("id,fecha_utc,equipo_local_id,equipo_visitante_id,competid_id,equipo_local:equipos!partidos_equipo_local_id_fkey(nombre),equipo_visitante:equipos!partidos_equipo_visitante_id_fkey(nombre),competicion:competiciones!partidos_competid_id_fkey(nombre)").gte("fecha_utc",window.start).lte("fecha_utc",window.end).order("fecha_utc",{ascending:true}).limit(200);
- if(me)throw new Error("Cancha partidos: "+me.message);if(!ms?.length){await telegram("sendMessage",{chat_id:chatId,text:buildNoUpcomingCanchaMessage()});return;}
- const ids=[...new Set(ms.flatMap((m:any)=>[String(m.equipo_local_id),String(m.equipo_visitante_id)]))];
- const {data:als,error:ae}=await supabase.from("equipo_alias").select("equipo_id,hist_league,hist_team").in("equipo_id",ids);if(ae)throw new Error("Cancha equivalencias: "+ae.message);
- const amap=new Map((als??[]).map((a:any)=>[String(a.equipo_id),a]));const codes=[...new Set((als??[]).map((a:any)=>a.hist_league).filter(Boolean))];
- const hist=new Map<string,any[]>(),base=new Map<string,{h:number;a:number}>();
- await Promise.all(codes.map(async(c:any)=>{const {data,error}=await supabase.from("historical_matches").select("match_date,home_team,away_team,home_goals,away_goals,home_shots_on_target,away_shots_on_target,home_corners,away_corners,home_yellow,away_yellow,home_red,away_red").eq("league_code",c).lt("match_date",now.toISOString().slice(0,10)).order("match_date",{ascending:false}).limit(1500);if(error)throw new Error("Cancha histórico "+c+": "+error.message);hist.set(c,data??[]);base.set(c,{h:mean((data??[]).map((x:any)=>x.home_goals))??1.45,a:mean((data??[]).map((x:any)=>x.away_goals))??1.2});}));
- const out:any[]=[];
- for(const m of ms){const ah=amap.get(String(m.equipo_local_id)),aa=amap.get(String(m.equipo_visitante_id));if(!ah||!aa||ah.hist_league!==aa.hist_league)continue;const rows=hist.get(ah.hist_league)??[],cut=String(m.fecha_utc).slice(0,10);
-  const team=(name:string,venue:string)=>{const all=rows.filter((x:any)=>x.match_date<cut&&(x.home_team===name||x.away_team===name)).slice(0,12),at=all.filter((x:any)=>venue==="home"?x.home_team===name:x.away_team===name).slice(0,8);const val=(r:any,k:string)=>{const h=r.home_team===name;if(k==="gf")return h?r.home_goals:r.away_goals;if(k==="ga")return h?r.away_goals:r.home_goals;if(k==="corner")return h?r.home_corners:r.away_corners;if(k==="sot")return h?r.home_shots_on_target:r.away_shots_on_target;if(k==="card"){const y=h?r.home_yellow:r.away_yellow,z=h?r.home_red:r.away_red;return y==null&&z==null?null:Number(y??0)+Number(z??0);}return null;};const metric=(k:string)=>{const x=mean(all.map(r=>val(r,k))),y=mean(at.map(r=>val(r,k)));return y!=null&&at.length>=3&&x!=null?.7*y+.3*x:y??x;};return {n:all.length,gf:metric("gf"),ga:metric("ga"),corner:metric("corner"),sot:metric("sot"),card:metric("card")};};
-  const h=team(ah.hist_team,"home"),a=team(aa.hist_team,"away");if(h.n<5||a.n<5||h.gf==null||h.ga==null||a.gf==null||a.ga==null)continue;const b=base.get(ah.hist_league)??{h:1.45,a:1.2},lh=Math.max(.15,.45*h.gf+.45*a.ga+.1*b.h),la=Math.max(.15,.45*a.gf+.45*h.ga+.1*b.a),ph=pois(lh),pa=pois(la);let o15=0,o25=0,bt=0,w=0,d=0,l=0,best={p:-1,h:0,a:0};
-  for(let i=0;i<ph.length;i++)for(let j=0;j<pa.length;j++){const q=ph[i]*pa[j];if(i+j>=2)o15+=q;if(i+j>=3)o25+=q;if(i&&j)bt+=q;if(i>j)w+=q;else if(i===j)d+=q;else l+=q;if(q>best.p)best={p:q,h:i,a:j};}
-  out.push({m,h,a,lh,la,score:(o25*.4+bt*.35+o15*.25)*100,o15:o15*100,o25:o25*100,bt:bt*100,w:w*100,d:d*100,l:l*100,best});
- }
- let chosen=out.sort((x,y)=>y.score-x.score);if(mode==="search"){const q=normalizeName(term);chosen=chosen.filter(x=>normalizeName(x.m.equipo_local?.nombre??"").includes(q)||normalizeName(x.m.equipo_visitante?.nombre??"").includes(q));}else if(mode==="top3")chosen=chosen.slice(0,3);else chosen=chosen.slice(0,5);
- if(!chosen.length){await telegram("sendMessage",{chat_id:chatId,text:"No hay encuentros con histórico individual suficiente para este filtro."});return;}
- const fmt=(v:number|null|undefined)=>v==null?"—":Number(v).toFixed(1);
- const msg=chosen.map((x,i)=>{
-  const m=x.m,home=esc(m.equipo_local?.nombre??"Local"),away=esc(m.equipo_visitante?.nombre??"Visitante");
-  return [
-   (mode==="top3"?"🏅 <b>TOP "+(i+1)+"</b> · ":"")+"🏆 <b>"+esc(m.competicion?.nombre??"Cancha")+"</b> · "+esc(fmtTime(new Date(m.fecha_utc))),
-   "⚽ <b>"+home+" — "+away+"</b>",
-   "🎯 Marcador más probable: <b>"+x.best.h+" — "+x.best.a+"</b>",
-   "🥅 Goles esperados: "+x.lh.toFixed(2)+" — "+x.la.toFixed(2),
-   "",
-   "📊 <b>PROBABILIDAD 1X2</b>",
-   "🏠 Local: <b>"+x.w.toFixed(1)+"%</b>",
-   "🤝 Empate: <b>"+x.d.toFixed(1)+"%</b>",
-   "✈️ Visitante: <b>"+x.l.toFixed(1)+"%</b>",
-   "",
-   "⚽ <b>MERCADOS DE GOLES</b>",
-   "+1,5 goles: <b>"+x.o15.toFixed(1)+"%</b>",
-   "+2,5 goles: <b>"+x.o25.toFixed(1)+"%</b>",
-   "Ambos marcan: <b>"+x.bt.toFixed(1)+"%</b>",
-   "",
-   "📈 <b>MEDIA RECIENTE POR PARTIDO</b>",
-   "Remates a puerta (local / visitante): "+fmt(x.h.sot)+" / "+fmt(x.a.sot),
-   "Córners (local / visitante): "+fmt(x.h.corner)+" / "+fmt(x.a.corner),
-   "Tarjetas (local / visitante): "+fmt(x.h.card)+" / "+fmt(x.a.card),
-   "📚 Muestra: "+x.h.n+" partidos recientes del equipo local · "+x.a.n+" partidos recientes del equipo visitante",
-   "📈 Índice de selección (no es probabilidad): <b>"+x.score.toFixed(1)+"/100</b>"
-  ].join("\n");
- }).join("\n\n━━━━━━━━━━━━━━\n\n");
- const heading=mode==="top3"?`🏆 <b>TOP 3 CANCHA · ${CANCHA_LOOKAHEAD_DAYS} DÍAS</b>`:mode==="search"?`🔎 <b>CANCHA · BÚSQUEDA (${CANCHA_LOOKAHEAD_DAYS} DÍAS)</b>`:`⚽ <b>CANCHA · PRÓXIMOS ${CANCHA_LOOKAHEAD_DAYS} DÍAS</b>`;
- await telegram("sendMessage",{chat_id:chatId,text:heading+"\n\n"+msg+"\n\n<i>Datos históricos y estimaciones orientativas; no son garantías ni recomendaciones de apuesta.</i>",parse_mode:"HTML"});
-}
-
-
-const SHOTS_HIST_LEAGUE: Record<string,string> = {
-  soccer_epl: "E0", soccer_spain_la_liga: "SP1",
-  soccer_italy_serie_a: "I1", soccer_germany_bundesliga: "D1",
-};
-const teamShotMarketCache = new Map<string,{at:number;books:any[]}>();
-
-function poissonOverCount(lambda:number,line:number):number {
-  if (!Number.isFinite(lambda) || lambda <= 0) return 0;
-  let p=Math.exp(-lambda),cum=p;
-  for(let k=1;k<=30;k++){p*=lambda/k;if(k<=Math.floor(line))cum+=p;}
-  return Math.max(0,Math.min(1,1-cum));
-}
-function shotsPoisson(lambda:number,line:number,over:boolean):number {
-  const p=poissonOverCount(lambda,line); return over?p:1-p;
-}
-async function fetchTeamShotOdds(m:any):Promise<any[]> {
-  if(!ODDS_API_KEY || !m.eventId || !m.sportKey) return [];
-  const cached=teamShotMarketCache.get(m.eventId);
-  if(cached && Date.now()-cached.at<30*60*1000) return cached.books;
-  try {
-    const marketUrl=new URL(ODDS_URL+"/"+m.sportKey+"/events/"+m.eventId+"/markets");
-    marketUrl.searchParams.set("apiKey",ODDS_API_KEY); marketUrl.searchParams.set("regions","eu");
-    const marketRes=await fetch(marketUrl,{signal:AbortSignal.timeout(FETCH_TIMEOUT_MS)});
-    if(!marketRes.ok) return [];
-    const marketData=await marketRes.json();
-    const keys: string[] = [...new Set<string>((marketData?.bookmakers??[]).flatMap((b:any): string[] => (b.markets??[]).map((x:any): string => String(x.key??""))))]
-      .filter((k)=>/^(alternate_)?team_(shots|shots_on_target)(_|$)/i.test(k));
-    if(!keys.length){teamShotMarketCache.set(m.eventId,{at:Date.now(),books:[]});return [];}
-    const oddsUrl=new URL(ODDS_URL+"/"+m.sportKey+"/events/"+m.eventId+"/odds");
-    oddsUrl.searchParams.set("apiKey",ODDS_API_KEY); oddsUrl.searchParams.set("regions","eu");
-    oddsUrl.searchParams.set("markets",keys.join(",")); oddsUrl.searchParams.set("oddsFormat","decimal");
-    const oddsRes=await fetch(oddsUrl,{signal:AbortSignal.timeout(FETCH_TIMEOUT_MS)});
-    if(!oddsRes.ok) return [];
-    const oddsData=await oddsRes.json();
-    const books=Array.isArray(oddsData?.bookmakers)?oddsData.bookmakers:[];
-    teamShotMarketCache.set(m.eventId,{at:Date.now(),books}); return books;
-  } catch(error) {
-    console.warn("team_shots_odds_lookup_failed",{eventId:m.eventId,error:String(error).slice(0,160)});
-    return [];
-  }
-}
-
-
-const playerShotMarketCache = new Map<string,{at:number;books:any[]}>();
-async function fetchPlayerShotOdds(m:any):Promise<any[]> {
-  if(!ODDS_API_KEY || !m.eventId || !m.sportKey) return [];
-  const cached=playerShotMarketCache.get(m.eventId);
-  if(cached && Date.now()-cached.at<30*60*1000) return cached.books;
-  try {
-    const marketUrl=new URL(ODDS_URL+"/"+m.sportKey+"/events/"+m.eventId+"/markets");
-    marketUrl.searchParams.set("apiKey",ODDS_API_KEY);
-    marketUrl.searchParams.set("regions","eu");
-    const marketRes=await fetch(marketUrl,{signal:AbortSignal.timeout(FETCH_TIMEOUT_MS)});
-    if(!marketRes.ok) return [];
-    const marketData=await marketRes.json();
-    const keys: string[] = [...new Set<string>((marketData?.bookmakers??[]).flatMap((b:any): string[] => (b.markets??[]).map((x:any): string => String(x.key??""))))]
-      .filter((k)=>/^player_shots(_alternate)?$|^player_shots_on_target(_alternate)?$/i.test(k));
-    if(!keys.length){playerShotMarketCache.set(m.eventId,{at:Date.now(),books:[]});return [];}
-    const oddsUrl=new URL(ODDS_URL+"/"+m.sportKey+"/events/"+m.eventId+"/odds");
-    oddsUrl.searchParams.set("apiKey",ODDS_API_KEY);
-    oddsUrl.searchParams.set("regions","eu");
-    oddsUrl.searchParams.set("markets",keys.join(","));
-    oddsUrl.searchParams.set("oddsFormat","decimal");
-    const oddsRes=await fetch(oddsUrl,{signal:AbortSignal.timeout(FETCH_TIMEOUT_MS)});
-    if(!oddsRes.ok) return [];
-    const oddsData=await oddsRes.json();
-    const books=Array.isArray(oddsData?.bookmakers)?oddsData.bookmakers:[];
-    playerShotMarketCache.set(m.eventId,{at:Date.now(),books});
-    return books;
-  } catch(error) {
-    console.warn("player_shots_odds_lookup_failed",{eventId:m.eventId,error:String(error).slice(0,160)});
-    return [];
-  }
-}
-
-function shotsTeamKey(name:string):string {
-  const k=teamKey(name);
-  const aliases:Record<string,string>={
-    manchestercity:"mancity", nottinghamforest:"nottmforest",
-    eintrachtfrankfurt:"einfrankfurt", borussiadortmund:"dortmund",
-    borussiamonchengladbach:"mgladbach", bayerleverkusen:"leverkusen",
-    rayovallecano:"vallecano", realbetis:"betis", realsociedad:"sociedad",
-    celtavigo:"celta", espanyol:"espanol", westhamunited:"westham",
-  };
-  return aliases[k]??k;
-}
-
-function resolveHistoricalTeam(name:string,aliases:any[]):{league:string;team:string}|null {
-  const k=teamKey(name);
-  const exact=aliases.filter((a:any)=>shotsTeamKey(String(a.hist_team??""))===k);
-  if(exact.length===1) return {league:String(exact[0].hist_league),team:String(exact[0].hist_team)};
-  const fuzzy=aliases.filter((a:any)=>{
-    const ak=teamKey(String(a.hist_team??""));
-    return ak.length>=5 && k.length>=5 && (ak.includes(k)||k.includes(ak));
-  });
-  const unique=[...new Map(fuzzy.map((a:any)=>[String(a.hist_league)+"|"+String(a.hist_team),a])).values()];
-  return unique.length===1?{league:String(unique[0].hist_league),team:String(unique[0].hist_team)}:null;
-}
-function historicalShotRates(rows:any[],teamName:string,venue:"home"|"away",metric:"shots"|"sot"){
-  const all=rows.filter((r:any)=>r.home_team===teamName||r.away_team===teamName)
-    .sort((a:any,b:any)=>String(b.match_date).localeCompare(String(a.match_date))).slice(0,12);
-  const at=all.filter((r:any)=>venue==="home"?r.home_team===teamName:r.away_team===teamName).slice(0,8);
-  const pick=(r:any,kind:"for"|"against")=>{
-    const isHome=r.home_team===teamName;
-    if(metric==="shots") return kind==="for"?(isHome?r.home_shots:r.away_shots):(isHome?r.away_shots:r.home_shots);
-    return kind==="for"?(isHome?r.home_shots_on_target:r.away_shots_on_target):(isHome?r.away_shots_on_target:r.home_shots_on_target);
-  };
-  const blend=(kind:"for"|"against")=>{
-    const overall=mean(all.map((r:any)=>pick(r,kind)));
-    const venueMean=mean(at.map((r:any)=>pick(r,kind)));
-    return venueMean!==null&&at.length>=3&&overall!==null?0.7*venueMean+0.3*overall:overall;
-  };
-  return {games:all.length,forRate:blend("for"),againstRate:blend("against")};
-}
-async function sendShotsBomb(chatId:number|string) {
-  await telegram("sendMessage",{chat_id:chatId,text:"🎯 Revisando remates y remates a puerta con históricos y mercados reales disponibles…"});
-  const {matches,errors}=await getTodayMatches(null);
-  if(!matches.length){await telegram("sendMessage",{chat_id:chatId,text:"No hay partidos próximos con los que construir el análisis de remates ahora mismo."+(errors.length?"\n\nCompeticiones omitidas:\n"+errors.join("\n"):"")});return;}
-  const relevant=matches.filter((m:any)=>Boolean(SHOTS_HIST_LEAGUE[m.sportKey]));
-  if(!relevant.length){await telegram("sendMessage",{chat_id:chatId,text:"No hay partidos de las cuatro ligas con histórico de remates disponible (LaLiga, Premier, Serie A y Bundesliga). No completaré datos de otras competiciones con promedios ajenos."});return;}
-  const {data:aliases,error:aliasError}=await supabase.from("equipo_alias").select("hist_league,hist_team");
-  if(aliasError) throw new Error("No se pudieron leer las equivalencias históricas: "+aliasError.message);
-  const codes=[...new Set(relevant.map((m:any)=>SHOTS_HIST_LEAGUE[m.sportKey]))];
-  const histories=new Map<string,any[]>();
-  await Promise.all(codes.map(async(code:string)=>{
-    const {data,error}=await supabase.from("historical_matches")
-      .select("match_date,home_team,away_team,home_shots,away_shots,home_shots_on_target,away_shots_on_target,source")
-      .eq("league_code",code).lt("match_date",madridDate(new Date()))
-      .order("match_date",{ascending:false}).limit(1800);
-    if(error) throw new Error("Error leyendo histórico de remates "+code+": "+error.message);
-    histories.set(code,data??[]);
-  }));
-  const analyses:any[]=[]; const comboCandidates:any[]=[]; const playerMarketLines:any[]=[];
-  for(const m of relevant.slice(0,12)){
-    const league=SHOTS_HIST_LEAGUE[m.sportKey];
-    const homeAlias=resolveHistoricalTeam(m.home,aliases??[]);
-    const awayAlias=resolveHistoricalTeam(m.away,aliases??[]);
-    if(!homeAlias||!awayAlias||homeAlias.league!==league||awayAlias.league!==league) continue;
-    const rows=histories.get(league)??[];
-    const hShots=historicalShotRates(rows,homeAlias.team,"home","shots");
-    const aShots=historicalShotRates(rows,awayAlias.team,"away","shots");
-    const hSot=historicalShotRates(rows,homeAlias.team,"home","sot");
-    const aSot=historicalShotRates(rows,awayAlias.team,"away","sot");
-    if(hShots.games<5||aShots.games<5||hSot.games<5||aSot.games<5) continue;
-    if(hShots.forRate===null||aShots.forRate===null||hShots.againstRate===null||aShots.againstRate===null||
-       hSot.forRate===null||aSot.forRate===null||hSot.againstRate===null||aSot.againstRate===null) continue;
-    const lambdaHomeShots=Math.max(0.1,0.55*hShots.forRate+0.45*aShots.againstRate);
-    const lambdaAwayShots=Math.max(0.1,0.55*aShots.forRate+0.45*hShots.againstRate);
-    const lambdaHomeSot=Math.max(0.1,0.55*hSot.forRate+0.45*aSot.againstRate);
-    const lambdaAwaySot=Math.max(0.1,0.55*aSot.forRate+0.45*hSot.againstRate);
-    analyses.push({m,lambdaHomeShots,lambdaAwayShots,lambdaHomeSot,lambdaAwaySot,
-      samples:{home:hShots.games,away:aShots.games},source:"football-data.co.uk"});
-    
-  }
-  // Consultas de cuotas separadas del cálculo estadístico y ejecutadas en paralelo.
-  // Limitamos las consultas de mercados a los seis encuentros más próximos.
-  const oddsBatch=analyses.slice(0,6);
-  await Promise.all(oddsBatch.map(async(a:any)=>{
-    const m=a.m;
-    const [playerBooks,books]=await Promise.all([fetchPlayerShotOdds(m),fetchTeamShotOdds(m)]);
-    for(const pb of playerBooks) for(const pm of pb.markets??[]) {
-      const key=String(pm.key??"");
-      const isSot=/shots_on_target/i.test(key);
-      const marketLabel=isSot?"remates a puerta de jugador":"remates de jugador";
-      for(const outcome of pm.outcomes??[]) {
-        const price=Number(outcome.price);
-        if(!Number.isFinite(price)||price<1.20) continue;
-        const player=String(outcome.description??"").trim();
-        const selection=String(outcome.name??"").trim();
-        const point=Number(outcome.point);
-        if(!player || !Number.isFinite(point)) continue;
-        playerMarketLines.push({player,marketLabel,isSot,selection,point,price,bookmaker:String(pb.title??"Casa"),fixture:m.home+" — "+m.away});
-      }
-    }
-    for(const bm of books) for(const market of bm.markets??[]){
-      const isSot=/shots_on_target/i.test(String(market.key??""));
-      const isShots=/shots/i.test(String(market.key??""))&&!isSot;
-      if(!isSot&&!isShots) continue;
-      for(const o of market.outcomes??[]){
-        const outcomeName=String(o.name??"");
-        const desc=String(o.description??"");
-        const over=/^over\b/i.test(outcomeName),under=/^under\b/i.test(outcomeName);
-        const line=Number(o.point??market.point);
-        if((!over&&!under)||!Number.isFinite(line)||line<=0) continue;
-        const teamText=desc||outcomeName.replace(/^(over|under)\s*/i,"").trim();
-        const teamNorm=shotsTeamKey(teamText);
-        let side:"home"|"away"|null=null;
-        if(teamNorm===shotsTeamKey(m.home)) side="home";
-        else if(teamNorm===shotsTeamKey(m.away)) side="away";
-        if(!side) continue;
-        const lambda=isSot?(side==="home"?a.lambdaHomeSot:a.lambdaAwaySot):(side==="home"?a.lambdaHomeShots:a.lambdaAwayShots);
-        const probability=shotsPoisson(lambda,line,over),price=Number(o.price);
-        if(probability>0.70&&Number.isFinite(price)&&price>=1.20){
-          comboCandidates.push({fixture:normalizeName(m.home)+"|"+normalizeName(m.away)+"|"+m.start.toISOString(),
-            match:m,label:teamText+" "+(isSot?"remates a puerta":"remates")+" "+(over?"más de":"menos de")+" "+line,
-            probability,odds:price,bookmaker:String(bm.title??"Casa")});
-        }
-      }
-    }
-  }));
-  if(!analyses.length){await telegram("sendMessage",{chat_id:chatId,text:"No hay suficientes estadísticas verificadas para los equipos de los partidos disponibles. Se necesitan al menos 5 partidos históricos por equipo y datos completos de remates y remates a puerta."});return;}
-  const fmt=(n:number)=>n.toFixed(1);
-  // Agrupa cuotas reales de jugadores dentro de la ficha del partido correspondiente.
-  const playerGroups=new Map<string,any>();
-  for(const item of playerMarketLines){
-    const key=[normalizeName(item.player),item.marketLabel,item.selection,item.bookmaker,item.fixture].join("|");
-    let group=playerGroups.get(key);
-    if(!group){group={...item,lines:new Map<number,number>()};playerGroups.set(key,group);}
-    const previous=group.lines.get(item.point);
-    if(previous===undefined || item.price>previous) group.lines.set(item.point,item.price);
-  }
-  const playerCardsByFixture=new Map<string,any[]>();
-  for(const card of playerGroups.values()){
-    const list=playerCardsByFixture.get(card.fixture)??[];
-    list.push(card); playerCardsByFixture.set(card.fixture,list);
-  }
-  const projectionBlocks=analyses.slice(0,8).map((a:any)=>{
-    const m=a.m, fixture=m.home+" — "+m.away;
-    const players=(playerCardsByFixture.get(fixture)??[]).sort((x:any,y:any)=>x.player.localeCompare(y.player));
-    const playerText=players.length ? players.map((card:any)=>{
-      const market=card.isSot?"🥅 <b>REMATES A PUERTA</b>":"🎯 <b>REMATES TOTALES</b>";
-      const lines=[...card.lines.entries()].sort((x:any,y:any)=>x[0]-y[0])
-        .map(([line,price]:[number,number])=>"<b>"+esc(String(line))+" → "+price.toFixed(2)+"</b>").join("  |  ");
-      return "👤 <b>"+esc(card.player)+"</b> · "+market+" · <b>"+esc(card.selection.toUpperCase())+"</b>\n"+
-        "📈 "+lines+"\n🏦 "+esc(card.bookmaker);
-    }).join("\n") : "No hay cuotas de jugadores verificadas disponibles para este partido.";
-    return "⚽ <b>"+esc(m.home)+" — "+esc(m.away)+"</b>\n"+
-      "🕒 "+esc(m.time)+"\n"+
-      "🎯 Remates esperados: <b>"+fmt(a.lambdaHomeShots)+" — "+fmt(a.lambdaAwayShots)+"</b>\n"+
-      "🥅 A puerta esperados: <b>"+fmt(a.lambdaHomeSot)+" — "+fmt(a.lambdaAwaySot)+"</b>\n"+
-      "📊 Prob. +8,5 remates: "+fmt(shotsPoisson(a.lambdaHomeShots,8.5,true)*100)+"% / "+fmt(shotsPoisson(a.lambdaAwayShots,8.5,true)*100)+"%\n"+
-      "📊 Prob. +2,5 a puerta: "+fmt(shotsPoisson(a.lambdaHomeSot,2.5,true)*100)+"% / "+fmt(shotsPoisson(a.lambdaAwaySot,2.5,true)*100)+"%\n"+
-      "📚 Muestra: "+a.samples.home+" partidos local · "+a.samples.away+" visitante · fuente "+a.source+
-      "\n\n👥 <b>JUGADORES DEL PARTIDO</b>\n"+playerText;
-  });
-  const sendProjectionBlocks=async()=>{
-    await telegram("sendMessage",{chat_id:chatId,parse_mode:"HTML",text:"📊 <b>RESUMEN DE REMATES</b>\nProyecciones históricas; no son cuotas."});
-    for(const block of projectionBlocks){
-      await telegram("sendMessage",{chat_id:chatId,parse_mode:"HTML",text:block});
-    }
-  };
-  if(comboCandidates.length){
-    const candidates=[...new Map(comboCandidates.map((x:any)=>[x.fixture+"|"+x.label,x])).values()]
-      .sort((a:any,b:any)=>b.odds-a.odds).slice(0,24);
-    const combos:any[]=[];
-    for(let i=0;i<candidates.length;i++) for(let j=i+1;j<candidates.length;j++){
-      if(candidates[i].fixture===candidates[j].fixture) continue;
-      const legs=[candidates[i],candidates[j]];
-      combos.push({legs,odds:legs.reduce((v:number,x:any)=>v*x.odds,1),
-        probability:legs.reduce((v:number,x:any)=>v*x.probability,1)});
-    }
-    combos.sort((a:any,b:any)=>b.odds-a.odds);
-    const top=combos.slice(0,3);
-    if(top.length){
-      await telegram("sendMessage",{chat_id:chatId,parse_mode:"HTML",text:"🔥 <b>BOMBA REMATES</b>\nSolo cuotas ≥ 1.20 y probabilidad estimada del modelo superior al 70%."});
-      for(let i=0;i<top.length;i++){
-        const c=top[i];
-        const comboText="<b>COMBINADA "+(i+1)+" · CUOTA "+c.odds.toFixed(2)+"</b>\n"+
-          c.legs.map((x:any,j:number)=>(j+1)+". "+esc(x.match.home)+" — "+esc(x.match.away)+"\n   "+
-            esc(x.label)+" · "+esc(x.bookmaker)+" · "+x.odds.toFixed(2)+" · modelo "+fmt(x.probability*100)+"%").join("\n")+
-          "\nProbabilidad conjunta orientativa: "+fmt(c.probability*100)+"%";
-        await telegram("sendMessage",{chat_id:chatId,parse_mode:"HTML",text:comboText});
-      }
-      await telegram("sendMessage",{chat_id:chatId,parse_mode:"HTML",text:"<i>Cuotas recibidas de bookmakers mediante The Odds API. Probabilidades calculadas con Poisson sobre históricos; no son garantías. La probabilidad conjunta multiplica las probabilidades individuales y asume independencia entre partidos.</i>"});
-    } else {
-      await telegram("sendMessage",{chat_id:chatId,text:"No se han podido formar combinadas con partidos distintos y cuotas verificadas."});
-    }
-  } else {
-    await telegram("sendMessage",{chat_id:chatId,parse_mode:"HTML",text:"⚠️ <b>Sin combinada de remates a cuota real</b>\nHe consultado los mercados disponibles. No hay mercados de remates de equipo que cumplan los filtros de cuota ≥ 1.20 y probabilidad estimada superior al 70%. No invento precios ni probabilidades."});
-  }
-  await sendProjectionBlocks();
-}
-
 
 async function handleUpdate(update: any) {
   const msg = update.message;
@@ -1310,79 +811,1541 @@ async function handleUpdate(update: any) {
   const text = msg?.text?.trim();
   if (!chatId || !text) return;
 
-  if (text.startsWith("/start")) {
-    await telegram("sendMessage", { chat_id: chatId, text: "⚽ <b>Bot Quant + Cancha</b>\nQuant: predicciones y mercados · Cancha: modelo individual por equipos.", parse_mode: "HTML", reply_markup: KEYBOARD });
+  // ================================================================
+  const isTrackerOwner =
+    TELEGRAM_CHAT_ID.length > 0 &&
+    msg?.chat?.type === "private" &&
+    String(chatId) === TELEGRAM_CHAT_ID &&
+    String(msg?.from?.id ?? "") === TELEGRAM_CHAT_ID;
+
+  const trackerCommands = new Set([
+    "📊 HISTORIAL",
+    "➕ Registrar apuesta",
+    "📋 Mis apuestas",
+    "💰 Bankroll",
+    "📈 Resumen",
+    "💸 Liquidar",
+    "✏️ Editar cuota",
+    "🗑️ Borrar apuesta",
+  ]);
+
+  if (!isTrackerOwner && (
+    trackerCommands.has(text) ||
+    (/^(Editar cuota|Borrar apuesta|CONFIRMAR BORRADO) [0-9a-f-]{36}$/i.test(text))
+  )) {
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      text: "⛔ El historial de apuestas es de uso privado."
+    });
     return;
   }
-  if (text === "/cancha" || text === "⚽ Cancha") { await cancha(chatId,"menu"); return; }
-  if (text === "/top3" || text === "🏆 Top 3 Cancha") { await cancha(chatId,"top3"); return; }
-  if (text === "/remates" || text === "🎯 BOMBA REMATES") { await sendShotsBomb(chatId); return; }
-  if (text === "🔎 Buscar partido" || text === "🔍 Buscar Equipo") { await telegram("sendMessage",{chat_id:chatId,text:"Escribe /buscar seguido del nombre del equipo. Ejemplo: /buscar Real Madrid"}); return; }
-  if (text.startsWith("/buscar")) {
-    const term = text.replace(/^\/buscar\s*/i,"").trim();
-    if (!term) { await telegram("sendMessage",{chat_id:chatId,text:"Indica el equipo que quieres buscar. Ejemplo: /buscar Real Madrid"}); return; }
-    await cancha(chatId,"search",term); return;
+
+  if (isTrackerOwner) {
+    try {
+  // BETTING TRACKER — Registro, historial, bankroll y liquidaciones
+  // ================================================================
+
+  if (text === "↩️ Menú" || text.startsWith("/start")) {
+    await deleteBettingSession(String(chatId));
   }
 
-  if (Object.hasOwn(TIERS,text)) {
-    const [tierLabel,targetOdds]=TIERS[text];
-    await sendDailyCombo(chatId,targetOdds,tierLabel);
+  if (text === "📊 HISTORIAL") {
+    await deleteBettingSession(String(chatId));
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      text: "📊 <b>HISTORIAL DE APUESTAS</b>\nSelecciona una operación:",
+      parse_mode: "HTML",
+      reply_markup: {
+        keyboard: [
+          ["➕ Registrar apuesta"],
+          ["📋 Mis apuestas", "💰 Bankroll"],
+          ["📈 Resumen", "💸 Liquidar"],
+          ["✏️ Editar cuota"],
+          ["🗑️ Borrar apuesta"],
+          ["↩️ Menú"],
+        ],
+        resize_keyboard: true,
+      },
+    });
     return;
   }
 
-  if (text === "📅 Partidos de Hoy" || Object.hasOwn(LEAGUES, text)) {
-    const buttons = Object.hasOwn(LEAGUES, text) ? [text] : null;
-    await telegram("sendMessage", { chat_id: chatId, text: "🔍 Analizando partidos de hoy…" });
-    const { matches, errors } = await getTodayMatches(buttons);
-    if (matches.length === 0) {
-      await telegram("sendMessage", { chat_id: chatId, text: "⚠️ No hay partidos programados para hoy en las ligas seleccionadas."+(errors.length?"\n\nCompeticiones omitidas:\n"+errors.join("\n"):"") });
-      if (buttons === null) await sendUpcomingFixtures(chatId);
-      else if (text === "🟢 Conference League") await sendUpcomingFixtures(chatId, "848");
-    } else {
-      for (const m of matches) {
-        await telegram("sendMessage", { chat_id: chatId, text: formatMatch(m), parse_mode: "HTML" });
-      }
-      await sendDailyTips(chatId,matches);
-      if(errors.length) await telegram("sendMessage",{chat_id:chatId,text:"ℹ️ Competiciones omitidas:\n"+errors.join("\n")});
+  if (text === "➕ Registrar apuesta") {
+    await startBetFixturePicker(chatId);
+    return;
+  }
+
+  if (text === "📋 Mis apuestas") {
+    await deleteBettingSession(String(chatId));
+    const { data: bets, error } = await supabase
+      .from("bets")
+      .select("event_name, competition, market, selection, odds, stake_cents, status, payout_cents, created_at, source_type")
+      .order("created_at", { ascending: false })
+      .limit(10);
+
+    if (error) throw error;
+
+    if (!bets?.length) {
+      await telegram("sendMessage", { chat_id: chatId, text: "Todavía no hay apuestas registradas." });
+      return;
     }
+
+    const lines = bets.map((bet: any) => {
+      const status = ({
+        pending: "⏳ Pendiente",
+        won: "🟢 Ganada",
+        lost: "🔴 Perdida",
+        void: "⚪ Anulada",
+        cash_out: "💸 Cash out",
+      } as Record<string, string>)[bet.status] ?? bet.status;
+
+      return [
+        ...(bet.source_type === "surebet" ? ["🗃️ <b>HISTÓRICO SUREBET</b> · Solo consulta"] : []),
+        `<b>${esc(bet.event_name)}</b>`,
+        `${esc(bet.competition ?? "Sin competición")} · ${esc(bet.market)} · ${esc(bet.selection)}`,
+        `Cuota ${Number(bet.odds).toFixed(2)} · Stake ${(bet.stake_cents / 100).toFixed(2)} €`,
+        `${status}${bet.payout_cents !== null ? ` · Cobro ${(bet.payout_cents / 100).toFixed(2)} €` : ""}`,
+      ].join("\n");
+    });
+
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      text: "📋 <b>ÚLTIMAS 10 APUESTAS</b>\n\n" + lines.join("\n\n"),
+      parse_mode: "HTML",
+    });
+    return;
+  }
+
+  if (text === "✏️ Editar cuota") {
+    await deleteBettingSession(String(chatId));
+
+    const { data: pendingBets, error } = await supabase
+      .from("bets")
+      .select("id, event_name, market, selection, odds")
+      .eq("status", "pending")
+      .neq("source_type", "surebet")
+      .order("created_at", { ascending: false })
+      .limit(10);
+
+    if (error) throw error;
+
+    if (!pendingBets?.length) {
+      await telegram("sendMessage", {
+        chat_id: chatId,
+        text: "No tienes apuestas pendientes para editar.",
+      });
+      return;
+    }
+
+    const keyboard = pendingBets.map((bet: any) => [{
+      text: `Editar cuota ${bet.id}`,
+    }]);
+    keyboard.push([{ text: "↩️ Menú" }]);
+
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      text: "✏️ <b>Selecciona la apuesta cuya cuota quieres cambiar:</b>",
+      parse_mode: "HTML",
+      reply_markup: { keyboard, resize_keyboard: true },
+    });
+    return;
+  }
+
+  const editOddsSelection = text.match(/^Editar cuota ([0-9a-f-]{36})$/i);
+  if (editOddsSelection) {
+    const { data: bet, error } = await supabase
+      .from("bets")
+      .select("id, event_name, market, selection, odds, status, source_type")
+      .eq("id", editOddsSelection[1])
+      .maybeSingle();
+
+    if (error) throw error;
+
+    if (!bet || bet.status !== "pending" || bet.source_type === "surebet") {
+      await telegram("sendMessage", {
+        chat_id: chatId,
+        text: "La apuesta no existe, está protegida como histórico o ya no está pendiente.",
+      });
+      return;
+    }
+
+    await saveBettingSession(String(chatId), {
+      step: "edit_odds",
+      data: { betId: bet.id },
+    });
+
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      text:
+        `Partido: ${esc(bet.event_name)}\n` +
+        `Mercado: ${esc(bet.market)} · ${esc(bet.selection)}\n` +
+        `Cuota actual: ${Number(bet.odds).toFixed(2)}\n\n` +
+        "📈 Introduce la nueva cuota decimal:",
+      reply_markup: { force_reply: true },
+    });
+    return;
+  }
+
+  // BORRADO SEGURO DE APUESTAS PENDIENTES
+  if (text === "🗑️ Borrar apuesta") {
+    await deleteBettingSession(String(chatId));
+
+    const { data: pendingBets, error } = await supabase
+      .from("bets")
+      .select("id, event_name, market, selection, odds, stake_cents, source_type")
+      .eq("status", "pending")
+      // Excluir registros históricos de Surebet para proteger su liquidación antigua.
+      .neq("source_type", "surebet")
+      .order("created_at", { ascending: false })
+      .limit(10);
+
+    if (error) throw error;
+
+    if (!pendingBets?.length) {
+      await telegram("sendMessage", {
+        chat_id: chatId,
+        text: "No tienes apuestas pendientes que se puedan borrar.",
+      });
+      return;
+    }
+
+    const keyboard = pendingBets.map((bet: any) => [{
+      text: `Borrar apuesta ${bet.id}`,
+    }]);
+    keyboard.push([{ text: "↩️ Menú" }]);
+
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      text: "🗑️ <b>Selecciona la apuesta pendiente que quieres borrar:</b>",
+      parse_mode: "HTML",
+      reply_markup: { keyboard, resize_keyboard: true },
+    });
+    return;
+  }
+
+  const deleteBetSelection = text.match(/^Borrar apuesta ([0-9a-f-]{36})$/i);
+  if (deleteBetSelection) {
+    const { data: bet, error } = await supabase
+      .from("bets")
+      .select("id, event_name, market, selection, odds, stake_cents, status, source_type")
+      .eq("id", deleteBetSelection[1])
+      .maybeSingle();
+
+    if (error) throw error;
+
+    // Los registros antiguos de Surebet siguen protegidos frente a borrado desde el tracker.
+    if (!bet || bet.status !== "pending" || bet.source_type === "surebet") {
+      await telegram("sendMessage", {
+        chat_id: chatId,
+        text: "La apuesta no existe, ya no está pendiente o está protegida.",
+      });
+      return;
+    }
+
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      text:
+        "⚠️ <b>CONFIRMAR BORRADO</b>\n\n" +
+        `Partido: ${esc(bet.event_name)}\n` +
+        `Mercado: ${esc(bet.market)} · ${esc(bet.selection)}\n` +
+        `Importe que se devolverá: ${(Number(bet.stake_cents) / 100).toFixed(2)} €\n\n` +
+        "Esta acción no se puede deshacer.",
+      parse_mode: "HTML",
+      reply_markup: {
+        keyboard: [
+          [{ text: `CONFIRMAR BORRADO ${bet.id}` }],
+          [{ text: "Cancelar borrado" }],
+        ],
+        resize_keyboard: true,
+      },
+    });
+    return;
+  }
+
+  if (text === "Cancelar borrado") {
+    await deleteBettingSession(String(chatId));
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      text: "Borrado cancelado. La apuesta sigue intacta.",
+      reply_markup: {
+        keyboard: [["🏟️ RESULTADOS HOY", "📊 CLASIFICACIÓN"],
+      ["📊 HISTORIAL"], ["↩️ Menú"]],
+        resize_keyboard: true,
+      },
+    });
+    return;
+  }
+
+  const confirmDeleteBet = text.match(/^CONFIRMAR BORRADO ([0-9a-f-]{36})$/i);
+  if (confirmDeleteBet) {
+    const { data, error } = await supabase.rpc("delete_pending_bet", {
+      p_bet_id: confirmDeleteBet[1],
+    });
+
+    if (error) throw error;
+
+    if (!data?.success) {
+      throw new Error("El borrado no ha sido confirmado por la base de datos.");
+    }
+
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      text:
+        "✅ <b>Apuesta borrada correctamente.</b>\n" +
+        `Se han devuelto ${(Number(data.reversed_stake_cents) / 100).toFixed(2)} € al bankroll.`,
+      parse_mode: "HTML",
+      reply_markup: {
+        keyboard: [["🏟️ RESULTADOS HOY", "📊 CLASIFICACIÓN"],
+      ["📊 HISTORIAL"], ["↩️ Menú"]],
+        resize_keyboard: true,
+      },
+    });
+    return;
+  }
+  if (text === "💰 Bankroll") {
+    await deleteBettingSession(String(chatId));
+
+    const { data: accounts, error: accountError } = await supabase
+      .from("betting_accounts")
+      .select("id, bookmaker")
+      .order("bookmaker");
+
+    if (accountError) throw accountError;
+
+    const movements: any[] = [];
+
+    for (let offset = 0; ; offset += 1000) {
+      const { data: page, error: movementError } = await supabase
+        .from("bankroll_movements")
+        .select("account_id, amount_cents")
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(offset, offset + 999);
+
+      if (movementError) throw movementError;
+
+      const rows = page ?? [];
+      movements.push(...rows);
+
+      if (rows.length < 1000) break;
+    }
+
+    let total = 0;
+    const lines = (accounts ?? []).map((account: any) => {
+      const balance = (movements ?? [])
+        .filter((movement: any) => movement.account_id === account.id)
+        .reduce((sum: number, movement: any) => sum + Number(movement.amount_cents), 0);
+
+      total += balance;
+      return `• <b>${esc(account.bookmaker)}</b>: ${(balance / 100).toFixed(2)} €`;
+    });
+
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      text: "💰 <b>BANKROLL POR CASA</b>\n\n" +
+        (lines.length ? lines.join("\n") : "No hay cuentas configuradas.") +
+        `\n\n<b>Total:</b> ${(total / 100).toFixed(2)} €`,
+      parse_mode: "HTML",
+    });
+    return;
+  }
+
+  if (text === "📈 Resumen") {
+    await deleteBettingSession(String(chatId));
+
+    const all: any[] = [];
+
+    for (let offset = 0; ; offset += 1000) {
+      const { data: page, error } = await supabase
+        .from("bets")
+        .select("id, created_at, status, stake_cents, payout_cents")
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(offset, offset + 999);
+
+      if (error) throw error;
+
+      const rows = page ?? [];
+      all.push(...rows);
+
+      if (rows.length < 1000) break;
+    }
+
+    const pending = all.filter((bet: any) => bet.status === "pending");
+    const settled = all.filter((bet: any) =>
+      ["won", "lost", "cash_out"].includes(bet.status)
+    );
+    const won = all.filter((bet: any) => bet.status === "won");
+    const lost = all.filter((bet: any) => bet.status === "lost");
+
+    const realized = settled.reduce(
+      (sum: number, bet: any) =>
+        sum + Number(bet.payout_cents ?? 0) - Number(bet.stake_cents),
+      0,
+    );
+
+    const settledStake = settled.reduce(
+      (sum: number, bet: any) => sum + Number(bet.stake_cents),
+      0,
+    );
+    const roi = settledStake > 0 ? (realized / settledStake) * 100 : 0;
+
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      text:
+        "📈 <b>RESUMEN DE RENTABILIDAD</b>\n\n" +
+        `Apuestas registradas: <b>${all.length}</b>\n` +
+        `Pendientes: <b>${pending.length}</b>\n` +
+        `Ganadas: <b>${won.length}</b>\n` +
+        `Perdidas: <b>${lost.length}</b>\n\n` +
+        `Beneficio neto realizado: <b>${(realized / 100).toFixed(2)} €</b>\n` +
+        `ROI realizado: <b>${roi.toFixed(2)} %</b>`,
+      parse_mode: "HTML",
+    });
+    return;
+  }
+
+  if (text === "💸 Liquidar") {
+    await deleteBettingSession(String(chatId));
+
+    const { data: pendingBets, error } = await supabase
+      .from("bets")
+      .select("id, event_name, market, selection, odds, stake_cents")
+      .eq("status", "pending")
+      .neq("source_type", "surebet")
+      .order("created_at", { ascending: false })
+      .limit(10);
+
+    if (error) throw error;
+
+    if (!pendingBets?.length) {
+      await telegram("sendMessage", { chat_id: chatId, text: "No tienes apuestas pendientes de liquidar." });
+      return;
+    }
+
+    const keyboard = pendingBets.map((bet: any) => [
+      { text: `Liquidar ${bet.id}` },
+    ]);
+
+    keyboard.push([{ text: "↩️ Menú" }]);
+
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      text: "💸 <b>Selecciona la apuesta que quieres liquidar:</b>",
+      parse_mode: "HTML",
+      reply_markup: { keyboard, resize_keyboard: true },
+    });
+    return;
+  }
+
+  const selectedBet = text.match(/^Liquidar ([0-9a-f-]{36})$/i);
+  if (selectedBet) {
+    const { data: bet, error } = await supabase
+      .from("bets")
+      .select("id, event_name, stake_cents, status, source_type")
+      .eq("id", selectedBet[1])
+      .maybeSingle();
+
+    if (error) throw error;
+    if (!bet || bet.status !== "pending" || bet.source_type === "surebet") {
+      await telegram("sendMessage", { chat_id: chatId, text: "La apuesta no existe, está protegida como histórico o ya está liquidada." });
+      return;
+    }
+
+    await saveBettingSession(String(chatId), {
+      step: "settle_result",
+      data: { betId: bet.id },
+    });
+
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      text: `Resultado de <b>${esc(bet.event_name)}</b>:`,
+      parse_mode: "HTML",
+      reply_markup: {
+        keyboard: [
+          ["🟢 Ganada", "🔴 Perdida"],
+          ["⚪ Anulada", "💸 Cash out"],
+          ["↩️ Menú"],
+        ],
+        resize_keyboard: true,
+      },
+    });
+    return;
+  }
+
+  const bettingSession = await getBettingSession(String(chatId));
+  const sessionData = (bettingSession?.data ?? {}) as Record<string, any>;
+
+  if (bettingSession?.step === "edit_odds") {
+    const odds = Number(text.replace(",", "."));
+
+    if (!Number.isFinite(odds) || odds <= 1 || odds > 10000) {
+      await telegram("sendMessage", {
+        chat_id: chatId,
+        text: "Cuota no válida. Introduce un número superior a 1, por ejemplo 1.85.",
+      });
+      return;
+    }
+
+    const betId = String(sessionData.betId ?? "");
+    if (!/^[0-9a-f-]{36}$/i.test(betId)) {
+      await deleteBettingSession(String(chatId));
+      await telegram("sendMessage", {
+        chat_id: chatId,
+        text: "La sesión de edición no es válida. Vuelve a seleccionar la apuesta.",
+      });
+      return;
+    }
+
+    const { data: updatedBet, error: updateError } = await supabase
+      .from("bets")
+      .update({ odds })
+      .eq("id", betId)
+      .eq("status", "pending")
+      .neq("source_type", "surebet")
+      .select("id")
+      .maybeSingle();
+
+    if (updateError) throw updateError;
+
+    if (!updatedBet) {
+      await deleteBettingSession(String(chatId));
+      await telegram("sendMessage", {
+        chat_id: chatId,
+        text: "No se ha actualizado: la apuesta ya no existe o ha dejado de estar pendiente.",
+      });
+      return;
+    }
+
+    await deleteBettingSession(String(chatId));
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      text: `✅ Cuota actualizada correctamente: <b>${odds.toFixed(2)}</b>. El stake y el bankroll no se han modificado.`,
+      parse_mode: "HTML",
+    });
+    return;
+  }
+
+  if (/^📅 \d{4}-\d{2}-\d{2}$/.test(text)) {
+    const selectedDate = text.slice(3);
+    const currentSession = await getBettingSession(String(chatId));
+    const dates = (currentSession?.data?.availableDates ?? []) as string[];
+
+    if (!dates.includes(selectedDate)) {
+      await telegram("sendMessage", {
+        chat_id: chatId,
+        text: "Esa fecha ya no está disponible. Vuelve a iniciar el registro.",
+      });
+      return;
+    }
+
+    await showBetFixturesForDate(chatId, selectedDate, dates);
+    return;
+  }
+
+  if (text === "✍️ Partido manual") {
+    await saveBettingSession(String(chatId), {
+      step: "match",
+      data: {},
+    });
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      text: "⚽ Escribe el partido (ejemplo: Real Madrid - Sevilla):",
+      reply_markup: { force_reply: true },
+    });
+    return;
+  }
+
+  const fixtureButton = text.match(/^⚽ .* #(\d+)$/);
+  if (fixtureButton) {
+    if (bettingSession?.step !== "fixture_match") {
+      await telegram("sendMessage", {
+        chat_id: chatId,
+        text: "⚠️ Esta selección ha caducado. Pulsa Registrar apuesta para empezar de nuevo.",
+      });
+      return;
+    }
+    const fixtureId = fixtureButton[1];
+    const { data: fixture, error: fixtureError } = await supabase
+      .from("partidos")
+      .select("id,fecha_utc,equipo_local:equipos!partidos_equipo_local_id_fkey(nombre),equipo_visitante:equipos!partidos_equipo_visitante_id_fkey(nombre),competicion:competiciones!partidos_competid_id_fkey(nombre)")
+      .eq("id", fixtureId)
+      .single();
+
+    const selectedDate = String(sessionData?.date ?? "");
+    const availableDates = Array.isArray(sessionData?.availableDates)
+      ? sessionData.availableDates.map(String)
+      : [];
+    const fixtureDate = fixture?.fecha_utc
+      ? madridDate(new Date(fixture.fecha_utc))
+      : "";
+
+    if (
+      fixtureError ||
+      !fixture ||
+      !availableDates.includes(selectedDate) ||
+      fixtureDate !== selectedDate
+    ) {
+      await telegram("sendMessage", {
+        chat_id: chatId,
+        text: "No se ha podido recuperar ese partido. Vuelve a elegirlo.",
+      });
+      return;
+    }
+
+    const home = (fixture.equipo_local as any)?.[0]?.nombre ?? (fixture.equipo_local as any)?.nombre ?? "Local";
+    const away = (fixture.equipo_visitante as any)?.[0]?.nombre ?? (fixture.equipo_visitante as any)?.nombre ?? "Visitante";
+    const competition = (fixture.competicion as any)?.[0]?.nombre ?? (fixture.competicion as any)?.nombre ?? "Competición sin nombre";
+
+    await saveBettingSession(String(chatId), {
+      step: "market",
+      data: {
+        match: `${home} - ${away}`,
+        competition,
+        fixture_id: fixture.id,
+      },
+    });
+
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      text: `✅ ${home} - ${away}\n🏆 ${competition}\n\n📊 Escribe el mercado (ejemplo: Ganador, Más de 2.5 goles, Córners):`,
+      reply_markup: { force_reply: true },
+    });
+    return;
+  }
+  if (bettingSession?.step === "match") {
+    if (text.length < 3) {
+      await telegram("sendMessage", { chat_id: chatId, text: "Escribe un nombre de partido válido." });
+      return;
+    }
+    await saveBettingSession(String(chatId), { step: "competition", data: { match: text } });
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      text: "🏆 Escribe la competición:",
+      reply_markup: { force_reply: true },
+    });
+    return;
+  }
+
+  if (bettingSession?.step === "competition") {
+    await saveBettingSession(String(chatId), {
+      step: "market",
+      data: { ...sessionData, competition: text },
+    });
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      text: "📊 Escribe el mercado (ejemplo: Ganador, Más de 2.5 goles, Córners):",
+      reply_markup: { force_reply: true },
+    });
+    return;
+  }
+
+  if (bettingSession?.step === "market") {
+    await saveBettingSession(String(chatId), {
+      step: "selection",
+      data: { ...sessionData, market: text },
+    });
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      text: "🎯 Escribe la selección (ejemplo: Real Madrid, Más de 2.5):",
+      reply_markup: { force_reply: true },
+    });
+    return;
+  }
+
+  if (bettingSession?.step === "selection") {
+    await saveBettingSession(String(chatId), {
+      step: "odds",
+      data: { ...sessionData, selection: text },
+    });
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      text: "📈 Introduce la cuota decimal (ejemplo: 1.85):",
+      reply_markup: { force_reply: true },
+    });
+    return;
+  }
+
+  if (bettingSession?.step === "odds") {
+    const odds = Number(text.replace(",", "."));
+    if (!Number.isFinite(odds) || odds <= 1 || odds > 10000) {
+      await telegram("sendMessage", { chat_id: chatId, text: "Cuota no válida. Introduce un número superior a 1, por ejemplo 1.85." });
+      return;
+    }
+    await saveBettingSession(String(chatId), {
+      step: "bookmaker",
+      data: { ...sessionData, odds },
+    });
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      text: "🏦 Selecciona la casa de apuestas:",
+      reply_markup: {
+        keyboard: [
+          ["Bet365", "Betfair"],
+          ["DAZN Bet"],
+          ["↩️ Menú"],
+        ],
+        resize_keyboard: true,
+      },
+    });
+    return;
+  }
+
+  if (bettingSession?.step === "bookmaker") {
+    const allowedBookmakers = ["Bet365", "Betfair", "DAZN Bet"];
+    if (!allowedBookmakers.includes(text)) {
+      await telegram("sendMessage", {
+        chat_id: chatId,
+        text: "Selecciona una de las casas disponibles: Bet365, Betfair o DAZN Bet.",
+      });
+      return;
+    }
+
+    await saveBettingSession(String(chatId), {
+      step: "stake",
+      data: { ...sessionData, bookmaker: text },
+    });
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      text: "💶 Introduce el importe apostado en euros (ejemplo: 10 o 2,50):",
+      reply_markup: { force_reply: true },
+    });
+    return;
+  }
+
+  if (bettingSession?.step === "stake") {
+    const stake = Number(text.replace(",", "."));
+    const stakeCents = Math.round(stake * 100);
+
+    if (!Number.isFinite(stake) || stake <= 0 || !Number.isSafeInteger(stakeCents) || stakeCents <= 0) {
+      await telegram("sendMessage", { chat_id: chatId, text: "Importe no válido. Introduce una cantidad positiva, por ejemplo 10 o 2,50." });
+      return;
+    }
+
+    if (!Number.isSafeInteger(update?.update_id)) {
+      await telegram("sendMessage", {
+        chat_id: chatId,
+        text: "No se ha podido identificar de forma segura este mensaje. Vuelve a enviar el importe.",
+      });
+      return;
+    }
+
+    const { data: account, error: accountError } = await supabase
+      .from("betting_accounts")
+      .select("id")
+      .eq("bookmaker", sessionData.bookmaker)
+      .single();
+
+    if (accountError || !account) {
+      await telegram("sendMessage", {
+        chat_id: chatId,
+        text: "No se encuentra la cuenta de esa casa. Comprueba que esté configurada en el bankroll.",
+      });
+      return;
+    }
+
+    const idempotencyKey = `manual:${chatId}:${update.update_id}`;
+
+    const betPayload = {
+      account_id: account.id,
+      source_type: "manual",
+      event_name: sessionData.match,
+      competition: sessionData.competition,
+      market: sessionData.market,
+      selection: sessionData.selection,
+      odds: sessionData.odds,
+      stake_cents: stakeCents,
+      status: "pending",
+      payout_cents: null,
+      idempotency_key: idempotencyKey,
+    };
+
+    const { data: insertedBet, error: betError } = await supabase
+      .from("bets")
+      .upsert(betPayload, {
+        onConflict: "idempotency_key",
+        ignoreDuplicates: true,
+      })
+      .select("id")
+      .maybeSingle();
+
+    if (betError) {
+      console.error("betting_tracker_insert_bet_failed", betError);
+      await telegram("sendMessage", {
+        chat_id: chatId,
+        text: "No se pudo guardar la apuesta. No se ha confirmado el movimiento de bankroll.",
+      });
+      return;
+    }
+
+    let betId = insertedBet?.id;
+
+    if (!betId) {
+      const { data: existingBet, error: existingBetError } = await supabase
+        .from("bets")
+        .select("id, account_id, event_name, competition, market, selection, odds, stake_cents, source_type")
+        .eq("idempotency_key", idempotencyKey)
+        .maybeSingle();
+
+      if (existingBetError || !existingBet) {
+        console.error("betting_tracker_idempotency_lookup_failed", existingBetError);
+        await telegram("sendMessage", {
+          chat_id: chatId,
+          text: "No se ha podido verificar si la apuesta ya estaba registrada. Comprueba el historial antes de repetirla.",
+        });
+        return;
+      }
+
+      const sameBet =
+        String(existingBet.account_id) === String(account.id) &&
+        existingBet.source_type === "manual" &&
+        existingBet.event_name === sessionData.match &&
+        existingBet.competition === sessionData.competition &&
+        existingBet.market === sessionData.market &&
+        existingBet.selection === sessionData.selection &&
+        Number(existingBet.odds) === Number(sessionData.odds) &&
+        Number(existingBet.stake_cents) === stakeCents;
+
+      if (!sameBet) {
+        await telegram("sendMessage", {
+          chat_id: chatId,
+          text: "⚠️ La clave de este mensaje ya está asociada a otra apuesta. Requiere revisión.",
+        });
+        return;
+      }
+
+      betId = existingBet.id;
+    }
+
+    try {
+      await ensureBankrollMovement({
+        account_id: account.id,
+        bet_id: betId,
+        movement_type: "stake",
+        amount_cents: -stakeCents,
+        description: `Apuesta: ${sessionData.match}`,
+        idempotency_key: `stake:${betId}`,
+      });
+    } catch (movementError) {
+      console.error("betting_tracker_stake_movement_failed", movementError);
+      await telegram("sendMessage", {
+        chat_id: chatId,
+        text: `⚠️ La apuesta ${betId} existe, pero no se ha podido verificar su movimiento de bankroll. No la repitas; requiere revisión.`,
+      });
+      return;
+    }
+
+    await deleteBettingSession(String(chatId));
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      text:
+        "✅ <b>APUESTA REGISTRADA</b>\n\n" +
+        `Partido: ${esc(sessionData.match)}\n` +
+        `Competición: ${esc(sessionData.competition)}\n` +
+        `Mercado: ${esc(sessionData.market)}\n` +
+        `Selección: ${esc(sessionData.selection)}\n` +
+        `Cuota: ${Number(sessionData.odds).toFixed(2)}\n` +
+        `Casa: ${esc(sessionData.bookmaker)}\n` +
+        `Stake: ${(stakeCents / 100).toFixed(2)} €\n` +
+        "Estado: ⏳ Pendiente",
+      parse_mode: "HTML",
+    });
+    return;
+  }
+  if (bettingSession?.step === "settle_result") {
+    const resultMap: Record<string, string> = {
+      "🟢 Ganada": "won",
+      "🔴 Perdida": "lost",
+      "⚪ Anulada": "void",
+      "💸 Cash out": "cash_out",
+    };
+    const result = resultMap[text];
+
+    if (!result) {
+      await telegram("sendMessage", { chat_id: chatId, text: "Selecciona Ganada, Perdida, Anulada o Cash out." });
+      return;
+    }
+
+    const { data: bet, error } = await supabase
+      .from("bets")
+      .select("id, account_id, stake_cents, status, source_type")
+      .eq("id", sessionData.betId)
+      .maybeSingle();
+
+    if (error) throw error;
+    if (!bet || bet.status !== "pending" || bet.source_type === "surebet") {
+      await deleteBettingSession(String(chatId));
+      await telegram("sendMessage", { chat_id: chatId, text: "La apuesta no existe, está protegida como histórico o ya no está pendiente." });
+      return;
+    }
+
+    if (result === "won" || result === "cash_out") {
+      await saveBettingSession(String(chatId), {
+        step: "settle_payout",
+        data: { betId: bet.id, result },
+      });
+      await telegram("sendMessage", {
+        chat_id: chatId,
+        text: "💶 Introduce el importe total realmente cobrado en euros (no el beneficio):",
+        reply_markup: { force_reply: true },
+      });
+      return;
+    }
+
+    const payoutCents = result === "void" ? Number(bet.stake_cents) : 0;
+
+    const { data: updatedBet, error: updateError } = await supabase
+      .from("bets")
+      .update({
+        status: result,
+        payout_cents: payoutCents,
+        settled_at: new Date().toISOString(),
+      })
+      .eq("id", bet.id)
+      .eq("status", "pending")
+      .neq("source_type", "surebet")
+      .select("id")
+      .maybeSingle();
+
+    if (updateError) throw updateError;
+
+    if (!updatedBet) {
+      await deleteBettingSession(String(chatId));
+      await telegram("sendMessage", {
+        chat_id: chatId,
+        text: "La apuesta ha cambiado de estado en otra operación. No se ha añadido ningún movimiento.",
+      });
+      return;
+    }
+
+    if (payoutCents > 0) {
+      try {
+        await ensureBankrollMovement({
+          account_id: bet.account_id,
+          bet_id: bet.id,
+          movement_type: "payout",
+          amount_cents: payoutCents,
+          description: `Liquidación: ${result}`,
+          idempotency_key: `payout:${bet.id}`,
+        });
+      } catch (payoutError) {
+        console.error("betting_tracker_payout_movement_failed", payoutError);
+
+        const { data: existingMovement, error: verifyError } = await supabase
+          .from("bankroll_movements")
+          .select("id")
+          .eq("idempotency_key", `payout:${bet.id}`)
+          .maybeSingle();
+
+        if (!verifyError && !existingMovement) {
+          const { data: rollback, error: rollbackError } = await supabase
+            .from("bets")
+            .update({
+              status: "pending",
+              payout_cents: null,
+              settled_at: null,
+            })
+            .eq("id", bet.id)
+            .eq("status", result)
+            .eq("payout_cents", payoutCents)
+            .select("id")
+            .maybeSingle();
+
+          if (rollbackError || !rollback) {
+            console.error("betting_tracker_settlement_rollback_failed", rollbackError);
+            await telegram("sendMessage", {
+              chat_id: chatId,
+              text: `⚠️ No se pudo registrar el cobro ni verificar la reversión de la apuesta ${bet.id}. Requiere revisión manual.`,
+            });
+            return;
+          }
+
+          await telegram("sendMessage", {
+            chat_id: chatId,
+            text: "No se pudo registrar el movimiento de cobro. La apuesta se ha devuelto a pendiente.",
+          });
+          return;
+        }
+
+        await telegram("sendMessage", {
+          chat_id: chatId,
+          text: `⚠️ No se ha podido verificar el movimiento de cobro de la apuesta ${bet.id}. No se ha revertido automáticamente para evitar descuadrar el bankroll.`,
+        });
+        return;
+      }
+    }
+
+    await deleteBettingSession(String(chatId));
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      text: `✅ Apuesta liquidada: ${result === "lost" ? "Perdida" : "Anulada"}.`,
+    });
+    return;
+  }
+  if (bettingSession?.step === "settle_payout") {
+    if (sessionData.result !== "won" && sessionData.result !== "cash_out") {
+      await deleteBettingSession(String(chatId));
+      await telegram("sendMessage", {
+        chat_id: chatId,
+        text: "La sesión de liquidación no es válida. Vuelve a iniciar la liquidación.",
+      });
+      return;
+    }
+
+    const payout = Number(text.replace(",", "."));
+    const payoutCents = Math.round(payout * 100);
+
+    if (!Number.isFinite(payout) || payout < 0 || !Number.isSafeInteger(payoutCents)) {
+      await telegram("sendMessage", { chat_id: chatId, text: "Cobro no válido. Introduce el importe total cobrado en euros." });
+      return;
+    }
+
+    const { data: bet, error } = await supabase
+      .from("bets")
+      .select("id, account_id, status, stake_cents, source_type")
+      .eq("id", sessionData.betId)
+      .maybeSingle();
+
+    if (error) throw error;
+    if (!bet || bet.status !== "pending" || bet.source_type === "surebet") {
+      await deleteBettingSession(String(chatId));
+      await telegram("sendMessage", { chat_id: chatId, text: "La apuesta no existe, está protegida como histórico o ya no está pendiente." });
+      return;
+    }
+
+    const { data: updatedBet, error: updateError } = await supabase
+      .from("bets")
+      .update({
+        status: sessionData.result,
+        payout_cents: payoutCents,
+        settled_at: new Date().toISOString(),
+      })
+      .eq("id", bet.id)
+      .eq("status", "pending")
+      .neq("source_type", "surebet")
+      .select("id")
+      .maybeSingle();
+
+    if (updateError) throw updateError;
+
+    if (!updatedBet) {
+      await deleteBettingSession(String(chatId));
+      await telegram("sendMessage", {
+        chat_id: chatId,
+        text: "La apuesta ha cambiado de estado en otra operación. No se ha añadido ningún movimiento.",
+      });
+      return;
+    }
+
+    if (payoutCents > 0) {
+      try {
+        await ensureBankrollMovement({
+          account_id: bet.account_id,
+          bet_id: bet.id,
+          movement_type: "payout",
+          amount_cents: payoutCents,
+          description: `Liquidación: ${sessionData.result}`,
+          idempotency_key: `payout:${bet.id}`,
+        });
+      } catch (payoutError) {
+        console.error("betting_tracker_payout_movement_failed", payoutError);
+
+        const { data: existingMovement, error: verifyError } = await supabase
+          .from("bankroll_movements")
+          .select("id")
+          .eq("idempotency_key", `payout:${bet.id}`)
+          .maybeSingle();
+
+        if (!verifyError && !existingMovement) {
+          const { data: rollback, error: rollbackError } = await supabase
+            .from("bets")
+            .update({
+              status: "pending",
+              payout_cents: null,
+              settled_at: null,
+            })
+            .eq("id", bet.id)
+            .eq("status", sessionData.result)
+            .eq("payout_cents", payoutCents)
+            .select("id")
+            .maybeSingle();
+
+          if (rollbackError || !rollback) {
+            console.error("betting_tracker_settlement_rollback_failed", rollbackError);
+            await telegram("sendMessage", {
+              chat_id: chatId,
+              text: `⚠️ No se pudo registrar el cobro ni verificar la reversión de la apuesta ${bet.id}. Requiere revisión manual.`,
+            });
+            return;
+          }
+
+          await telegram("sendMessage", {
+            chat_id: chatId,
+            text: "No se pudo registrar el movimiento de cobro. La apuesta se ha devuelto a pendiente.",
+          });
+          return;
+        }
+
+        await telegram("sendMessage", {
+          chat_id: chatId,
+          text: `⚠️ No se ha podido verificar el movimiento de cobro de la apuesta ${bet.id}. No se ha revertido automáticamente para evitar descuadrar el bankroll.`,
+        });
+        return;
+      }
+    }
+
+    const net = payoutCents - Number(bet.stake_cents);
+    await deleteBettingSession(String(chatId));
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      text:
+        "✅ <b>APUESTA LIQUIDADA</b>\n\n" +
+        `Cobro real: ${(payoutCents / 100).toFixed(2)} €\n` +
+        `Estado: ${sessionData.result === "won" ? "Ganada" : "Cash out"}\n` +
+        `Beneficio neto: ${(net / 100).toFixed(2)} €`,
+      parse_mode: "HTML",
+    });
+    return;
+  }
+    } catch (trackerError) {
+      console.error(
+        "betting_tracker_update_failed",
+        trackerError instanceof Error
+          ? trackerError.stack ?? trackerError.message
+          : String(trackerError)
+      );
+
+      try {
+        await telegram("sendMessage", {
+          chat_id: chatId,
+          text: "⚠️ No he podido completar o confirmar la operación. Antes de repetirla, revisa el Historial y el Bankroll.",
+        });
+      } catch (notificationError) {
+        console.error(
+          "betting_tracker_error_notification_failed",
+          notificationError instanceof Error
+            ? notificationError.message
+            : String(notificationError)
+        );
+      }
+    }
+  }
+
+  if (text === "↩️ Menú") {
+    await telegram("sendMessage", { chat_id: chatId, text: "Menú principal:", reply_markup: KEYBOARD });
+    return;
+  }
+  if (text.startsWith("/start")) {
+    await telegram("sendMessage", { chat_id: chatId, parse_mode: "HTML", text: "⚽ <b>Bot Quant · CANCHA</b>\nUn único modelo, calendario y registro de apuestas.", reply_markup: KEYBOARD });
+    return;
+  }
+  if (text === "/cancha" || text === "⚽ CANCHA" || text === "⚽ Cancha") { await cancha(chatId, "menu"); return; }
+  if (text === "/top3" || text === "🏆 TOP 3 CANCHA" || text === "🏆 Top 3 Cancha") { await cancha(chatId, "top3"); return; }
+  if (text === "📅 RESUMEN DIARIO CANCHA") { await cancha(chatId, "daily"); return; }
+  if (text === "🎯 APUESTAS TOP CANCHA") { await cancha(chatId, "bettingtop"); return; }
+  if (text === "📅 PRÓXIMOS PARTIDOS") { await sendUpcomingFixtures(chatId); return; }
+  if (text === "🏟️ RESULTADOS HOY" || text === "/resultados" || text === "/jornada") { await sendTodayResults(chatId); return; }
+  if (text === "📊 CLASIFICACIÓN" || text === "/clasificacion" || text === "/tabla") { await sendStandings(chatId); return; }
+  if (text.startsWith("📊 ") && text !== "📊 HISTORIAL" && text !== "📊 CLASIFICACIÓN") { await sendStandings(chatId, text.replace(/^📊\s*/, "").trim()); return; }
+  if (text === "🏟️ Todas las ligas") { await sendTodayResults(chatId, "ALL"); return; }
+  if (text.startsWith("🏟️ ")) { await sendTodayResults(chatId, text.replace(/^🏟️\s*/, "").trim()); return; }
+  if (text === "✅ Ya jugados" || text === "/jugados") { await sendPlayedResults(chatId); return; }
+  if (text === "✅ Todas las ligas") { await sendPlayedResults(chatId, "ALL"); return; }
+  if (text.startsWith("✅ ")) { await sendPlayedResults(chatId, text.replace(/^✅\s*/, "").trim()); return; }
+  if (text === "🔎 BUSCAR PARTIDO" || text === "🔎 Buscar partido") {
+    await telegram("sendMessage", { chat_id: chatId, text: "Escribe /buscar seguido del nombre de un equipo. Ejemplo: /buscar Real Madrid" });
+    return;
+  }
+  if (text.startsWith("/buscar")) {
+    const term = text.replace(/^\/buscar\s*/i, "").trim();
+    if (!term) { await telegram("sendMessage", { chat_id: chatId, text: "Indica el equipo. Ejemplo: /buscar Real Madrid" }); return; }
+    await cancha(chatId, "search", term);
+    return;
+  }
+}
+
+async function sendTodayResults(chatId: number | string, selectedLeague?: string): Promise<void> {
+  const now = new Date();
+  const window = getCanchaWindow(now);
+  const { data, error } = await supabase
+    .from("partidos")
+    .select("id,fecha_utc,estado,goles_local,goles_visitante,equipo_local:equipos!partidos_equipo_local_id_fkey(nombre),equipo_visitante:equipos!partidos_equipo_visitante_id_fkey(nombre),competicion:competiciones!partidos_competid_id_fkey(nombre)")
+    .gte("fecha_utc", window.start)
+    .lte("fecha_utc", window.end)
+    .order("fecha_utc", { ascending: true })
+    .limit(500);
+
+  if (error) throw new Error("Resultados hoy: " + error.message);
+  const rows = data ?? [];
+  if (!rows.length) {
+    await telegram("sendMessage", { chat_id: chatId, text: "No hay partidos registrados para hoy.", reply_markup: KEYBOARD });
+    return;
+  }
+
+  const grouped = new Map<string, any[]>();
+  for (const m of rows) {
+    const comp = (m.competicion as any)?.[0]?.nombre ?? (m.competicion as any)?.nombre ?? "Otras competiciones";
+    if (!grouped.has(comp)) grouped.set(comp, []);
+    grouped.get(comp)!.push(m);
+  }
+
+  const leagues = [...grouped.keys()].sort((a, b) => a.localeCompare(b, "es"));
+  const leagueKeyboard: string[][] = [["🏟️ Todas las ligas", "✅ Ya jugados"]];
+  for (let i = 0; i < leagues.length; i += 2) {
+    leagueKeyboard.push(leagues.slice(i, i + 2).map((l) => `🏟️ ${l}`));
+  }
+  leagueKeyboard.push(["↩️ Menú"]);
+
+  if (!selectedLeague) {
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      parse_mode: "HTML",
+      text: `🏟️ <b>JORNADA DE HOY (${madridDate(now).split("-").reverse().join("/")})</b>\nSelecciona una liga para ver sus partidos y resultados:`,
+      reply_markup: { keyboard: leagueKeyboard, resize_keyboard: true },
+    });
+    return;
+  }
+
+  const targetLeagues = selectedLeague === "ALL" ? leagues : leagues.filter((l) => l === selectedLeague);
+  if (!targetLeagues.length) {
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      text: "No hay partidos de esa liga para hoy. Elige otra del teclado:",
+      reply_markup: { keyboard: leagueKeyboard, resize_keyboard: true },
+    });
+    return;
+  }
+
+  const liveStates = new Set(["IN_PLAY", "PAUSED", "LIVE", "HALFTIME", "1H", "2H", "HT"]);
+  const finishedStates = new Set(["FINISHED", "FT", "AET", "PEN"]);
+
+  const sections: string[] = [];
+  for (const league of targetLeagues) {
+    const lines = [`🏆 <b>${esc(league)}</b>`];
+    for (const m of grouped.get(league) ?? []) {
+      const home = esc((m.equipo_local as any)?.[0]?.nombre ?? (m.equipo_local as any)?.nombre ?? "Local");
+      const away = esc((m.equipo_visitante as any)?.[0]?.nombre ?? (m.equipo_visitante as any)?.nombre ?? "Visitante");
+      const st = String(m.estado ?? "").toUpperCase();
+      const hasScore = m.goles_local != null && m.goles_visitante != null;
+      const time = fmtTime(new Date(m.fecha_utc)).split(" ")[1] ?? "";
+
+      if (finishedStates.has(st) && hasScore) {
+        lines.push(`✅ <b>${home} ${m.goles_local} - ${m.goles_visitante} ${away}</b> <i>(Final)</i>`);
+      } else if (liveStates.has(st) && hasScore) {
+        lines.push(`🔴 <b>${home} ${m.goles_local} - ${m.goles_visitante} ${away}</b> <i>(En juego)</i>`);
+      } else if (hasScore) {
+        lines.push(`⚽ <b>${home} ${m.goles_local} - ${m.goles_visitante} ${away}</b>`);
+      } else {
+        lines.push(`🕒 ${time} · ${home} — ${away}`);
+      }
+    }
+    sections.push(lines.join("\n"));
+  }
+
+  const header = `🏟️ <b>JORNADA DE HOY (${madridDate(now).split("-").reverse().join("/")})</b>\n\n`;
+  let chunk = header;
+  const messages: string[] = [];
+  for (const sec of sections) {
+    if ((chunk + sec + "\n\n").length > 3800) {
+      messages.push(chunk.trimEnd());
+      chunk = sec + "\n\n";
+    } else {
+      chunk += sec + "\n\n";
+    }
+  }
+  if (chunk.trim()) messages.push(chunk.trimEnd());
+
+  for (let i = 0; i < messages.length; i++) {
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      parse_mode: "HTML",
+      text: messages[i],
+      reply_markup: i === messages.length - 1 ? { keyboard: leagueKeyboard, resize_keyboard: true } : undefined,
+    });
+  }
+}
+
+async function sendPlayedResults(chatId: number | string, selectedLeague?: string): Promise<void> {
+  const now = new Date();
+  const from = new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000).toISOString();
+  const { data, error } = await supabase
+    .from("partidos")
+    .select("id,fecha_utc,estado,goles_local,goles_visitante,equipo_local:equipos!partidos_equipo_local_id_fkey(nombre),equipo_visitante:equipos!partidos_equipo_visitante_id_fkey(nombre),competicion:competiciones!partidos_competid_id_fkey(nombre)")
+    .gte("fecha_utc", from)
+    .lte("fecha_utc", now.toISOString())
+    .not("goles_local", "is", null)
+    .not("goles_visitante", "is", null)
+    .order("fecha_utc", { ascending: true })
+    .limit(500);
+
+  if (error) throw new Error("Resultados jugados: " + error.message);
+  const rows = data ?? [];
+  if (!rows.length) {
+    await telegram("sendMessage", { chat_id: chatId, text: "No hay partidos finalizados registrados en los últimos 3 días.", reply_markup: KEYBOARD });
+    return;
+  }
+
+  const grouped = new Map<string, any[]>();
+  for (const m of rows) {
+    const comp = (m.competicion as any)?.[0]?.nombre ?? (m.competicion as any)?.nombre ?? "Otras competiciones";
+    if (!grouped.has(comp)) grouped.set(comp, []);
+    grouped.get(comp)!.push(m);
+  }
+
+  const leagues = [...grouped.keys()].sort((a, b) => a.localeCompare(b, "es"));
+  const leagueKeyboard: string[][] = [["✅ Todas las ligas", "🏟️ RESULTADOS HOY"]];
+  for (let i = 0; i < leagues.length; i += 2) {
+    leagueKeyboard.push(leagues.slice(i, i + 2).map((l) => `✅ ${l}`));
+  }
+  leagueKeyboard.push(["↩️ Menú"]);
+
+  if (!selectedLeague) {
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      parse_mode: "HTML",
+      text: "✅ <b>RESULTADOS YA JUGADOS (ÚLTIMOS 3 DÍAS)</b>\nSelecciona una liga para ver los marcadores:",
+      reply_markup: { keyboard: leagueKeyboard, resize_keyboard: true },
+    });
+    return;
+  }
+
+  const targetLeagues = selectedLeague === "ALL" ? leagues : leagues.filter((l) => l === selectedLeague);
+  if (!targetLeagues.length) {
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      text: "No hay resultados recientes de esa liga. Elige otra del teclado:",
+      reply_markup: { keyboard: leagueKeyboard, resize_keyboard: true },
+    });
+    return;
+  }
+
+  const leagueIcon = (name: string): string => {
+    const n = name.toLowerCase();
+    if (n.includes("laliga") || n.includes("esp") || n.includes("segunda")) return "🇪🇸";
+    if (n.includes("premier") || n.includes("championship") || n.includes("fa cup")) return "🏴󠁧󠁢󠁥󠁮󠁧󠁿";
+    if (n.includes("serie a") || n.includes("italia")) return "🇮🇹";
+    if (n.includes("bundesliga")) return "🇩🇪";
+    if (n.includes("ligue")) return "🇫🇷";
+    if (n.includes("primeira") || n.includes("portugal")) return "🇵🇹";
+    if (n.includes("eredivisie")) return "🇳🇱";
+    if (n.includes("champions") || n.includes("europa") || n.includes("conference")) return "🇪🇺";
+    return "🏆";
+  };
+
+  const shortClub = (name: string): string => {
+    return name
+      .replace(/\b(FC|CF|UD|CD|SD|SS|SV|AFC|CFC|BC|AC|AS|US|SC|1909|1913|1899|1904)\b/g, "")
+      .replace(/^Club\s+/i, "")
+      .replace(/\s+de Madrid$/i, "")
+      .replace(/\s+de Santander$/i, "")
+      .replace(/\s+Balompié$/i, "")
+      .replace(/^Deportivo\s+/i, "")
+      .replace(/^Real Racing Club$/i, "Racing")
+      .replace(/Internazionale Milano/i, "Inter")
+      .replace(/Calcio/gi, "")
+      .replace(/\s{2,}/g, " ")
+      .trim();
+  };
+
+  const sections: string[] = [];
+  for (const league of targetLeagues) {
+    const lines = [`${leagueIcon(league)} <b>${esc(league.toUpperCase())}</b>`];
+    for (const m of grouped.get(league) ?? []) {
+      const homeRaw = shortClub((m.equipo_local as any)?.[0]?.nombre ?? (m.equipo_local as any)?.nombre ?? "Local");
+      const awayRaw = shortClub((m.equipo_visitante as any)?.[0]?.nombre ?? (m.equipo_visitante as any)?.nombre ?? "Visitante");
+      const dateStr = fmtTime(new Date(m.fecha_utc)).split(" ")[0] ?? "";
+      const hg = Number(m.goles_local);
+      const ag = Number(m.goles_visitante);
+      const homeTxt = hg > ag ? `<b>${esc(homeRaw)}</b>` : esc(homeRaw);
+      const awayTxt = ag > hg ? `<b>${esc(awayRaw)}</b>` : esc(awayRaw);
+      lines.push(`<code>${dateStr}</code>  ${homeTxt} <code>${hg}-${ag}</code> ${awayTxt}`);
+    }
+    sections.push(lines.join("\n"));
+  }
+
+  const header = "✅ <b>RESULTADOS YA JUGADOS (ÚLTIMOS 3 DÍAS)</b>\n\n";
+  let chunk = header;
+  const messages: string[] = [];
+  for (const sec of sections) {
+    if ((chunk + sec + "\n\n").length > 3800) {
+      messages.push(chunk.trimEnd());
+      chunk = sec + "\n\n";
+    } else {
+      chunk += sec + "\n\n";
+    }
+  }
+  if (chunk.trim()) messages.push(chunk.trimEnd());
+
+  for (let i = 0; i < messages.length; i++) {
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      parse_mode: "HTML",
+      text: messages[i],
+      reply_markup: i === messages.length - 1 ? { keyboard: leagueKeyboard, resize_keyboard: true } : undefined,
+    });
+  }
+}
+
+function formatRachaIcons(racha: string): string {
+  return String(racha ?? "")
+    .split("")
+    .map((c) => (c === "G" ? "🟢" : c === "E" ? "🟡" : c === "P" ? "🔴" : ""))
+    .join("");
+}
+
+function shortStandingsClub(name: string): string {
+  return name
+    .replace(/\b(FC|CF|UD|CD|SD|SS|SV|AFC|CFC|BC|AC|AS|US|SC|1909|1913|1899|1904)\b/g, "")
+    .replace(/^Club\s+/i, "")
+    .replace(/\s+de Madrid$/i, "")
+    .replace(/\s+de Santander$/i, "")
+    .replace(/\s+Balompié$/i, "")
+    .replace(/^Deportivo\s+/i, "")
+    .replace(/^Real Racing Club$/i, "Racing")
+    .replace(/Internazionale Milano/i, "Inter")
+    .replace(/Calcio/gi, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+async function fetchStandingsMap() {
+  const map = new Map();
+  const { data, error } = await supabase.rpc("get_league_standings_and_form");
+  if (error || !Array.isArray(data)) return map;
+  for (const row of data) {
+    map.set(`${String(row.league_name).toLowerCase()}|${String(row.team_name).toLowerCase()}`, row);
+  }
+  return map;
+}
+
+function standingLine(standingsMap: any, m: any): string[] {
+  const comp = String(m.competicion?.nombre ?? "").toLowerCase();
+  const hName = String(m.equipo_local?.nombre ?? "");
+  const aName = String(m.equipo_visitante?.nombre ?? "");
+  const hs = standingsMap.get(`${comp}|${hName.toLowerCase()}`);
+  const as = standingsMap.get(`${comp}|${aName.toLowerCase()}`);
+  if (!hs && !as) return [];
+  const hTxt = hs ? `#${hs.pos} (${formatRachaIcons(hs.racha) || "—"})` : "—";
+  const aTxt = as ? `#${as.pos} (${formatRachaIcons(as.racha) || "—"})` : "—";
+  return [`📊 Tabla y racha: ${hTxt} vs ${aTxt}`];
+}
+
+async function sendStandings(chatId: number | string, selectedLeague?: string) {
+  const { data, error } = await supabase.rpc("get_league_standings_and_form");
+  if (error) throw new Error("Clasificación: " + error.message);
+  const rows = Array.isArray(data) ? data : [];
+  if (!rows.length) {
+    await telegram("sendMessage", { chat_id: chatId, text: "No hay suficientes partidos jugados esta temporada para calcular la clasificación.", reply_markup: KEYBOARD });
+    return;
+  }
+
+  const grouped = new Map();
+  for (const r of rows) {
+    const comp = String(r.league_name ?? "Otras");
+    if (!grouped.has(comp)) grouped.set(comp, []);
+    grouped.get(comp).push(r);
+  }
+
+  const leagues = [...grouped.keys()].sort((a: string, b: string) => a.localeCompare(b, "es"));
+  const leagueKeyboard: string[][] = [];
+  for (let i = 0; i < leagues.length; i += 2) {
+    leagueKeyboard.push(leagues.slice(i, i + 2).map((l: string) => `📊 ${l}`));
+  }
+  leagueKeyboard.push(["↩️ Menú"]);
+
+  if (!selectedLeague) {
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      parse_mode: "HTML",
+      text: "📊 <b>CLASIFICACIÓN Y RACHAS</b>\nSelecciona una liga para ver la tabla actual:",
+      reply_markup: { keyboard: leagueKeyboard, resize_keyboard: true },
+    });
+    return;
+  }
+
+  const list = grouped.get(selectedLeague);
+  if (!list || !list.length) {
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      text: "No se encontró esa liga. Elige una del teclado:",
+      reply_markup: { keyboard: leagueKeyboard, resize_keyboard: true },
+    });
+    return;
+  }
+
+  const leagueIcon = (name: string): string => {
+    const n = name.toLowerCase();
+    if (n.includes("laliga") || n.includes("esp") || n.includes("segunda")) return "🇪🇸";
+    if (n.includes("premier") || n.includes("championship")) return "🏴󠁧󠁢󠁥󠁮󠁧󠁿";
+    if (n.includes("serie a") || n.includes("italia")) return "🇮🇹";
+    if (n.includes("bundesliga")) return "🇩🇪";
+    if (n.includes("ligue")) return "🇫🇷";
+    if (n.includes("primeira") || n.includes("portugal")) return "🇵🇹";
+    if (n.includes("eredivisie")) return "🇳🇱";
+    return "🏆";
+  };
+
+  const lines = [
+    `${leagueIcon(selectedLeague)} <b>CLASIFICACIÓN · ${esc(selectedLeague.toUpperCase())}</b>`,
+    `<i>Pts · (G-E-P) · Últimos 5</i>\n`,
+  ];
+
+  for (const r of list) {
+    const pos = String(r.pos).padStart(2, "0");
+    const club = esc(shortStandingsClub(String(r.team_name ?? "")));
+    const form = formatRachaIcons(String(r.racha ?? ""));
+    lines.push(`<code>${pos}.</code> <b>${club}</b> · <b>${r.pts}</b> pts <i>(${r.pg}-${r.pe}-${r.pp})</i> ${form}`);
+  }
+
+  await telegram("sendMessage", {
+    chat_id: chatId,
+    parse_mode: "HTML",
+    text: lines.join("\n"),
+    reply_markup: { keyboard: leagueKeyboard, resize_keyboard: true },
+  });
+}
+
+async function sendUpcomingFixtures(chatId: number | string): Promise<void> {
+  const now = new Date();
+  const window = getUpcomingWindow(now);
+  const rows: any[] = [];
+  for (let offset = 0; ; offset += 1000) {
+    const { data, error } = await supabase.from("partidos")
+      .select("fecha_utc,equipo_local:equipos!partidos_equipo_local_id_fkey(nombre),equipo_visitante:equipos!partidos_equipo_visitante_id_fkey(nombre),competicion:competiciones!partidos_competid_id_fkey(nombre)")
+      .gte("fecha_utc", window.start).lt("fecha_utc", window.end)
+      .in("estado", ["SCHEDULED", "POSTPONED"])
+      .order("fecha_utc", { ascending: true }).range(offset, offset + 999);
+    if (error) throw new Error("Calendario: " + error.message);
+    rows.push(...(data ?? []));
+    if ((data ?? []).length < 1000) break;
+  }
+  if (!rows.length) {
+    await telegram("sendMessage", { chat_id: chatId, text: buildNoUpcomingCanchaMessage() });
+    return;
+  }
+  for (const message of formatUpcomingFixturesMessages(rows, now, UPCOMING_LOOKAHEAD_DAYS)) {
+    await telegram("sendMessage", { chat_id: chatId, parse_mode: "HTML", text: message });
   }
 }
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return new Response("OK", { status: 200 });
-
   const cronSecretHeader = req.headers.get("x-cron-secret");
   if (CRON_SECRET && cronSecretHeader === CRON_SECRET) {
     try {
       const settlement = await settleModelPredictions();
-      console.info("prediction_log_cron_settlement", settlement);
-      return new Response(JSON.stringify({ ok: true, source: "cron", settlement }), {
-        headers: { "Content-Type": "application/json" },
-      });
-    } catch (e) {
-      console.error("prediction_log_cron_settlement_failed", e instanceof Error ? e.stack ?? e.message : String(e));
-      return new Response(JSON.stringify({ ok: false, error: e instanceof Error ? e.message : String(e) }), { status: 500 });
+      return new Response(JSON.stringify({ ok: true, source: "cron", settlement }), { headers: { "Content-Type": "application/json" } });
+    } catch (error) {
+      console.error("legacy_prediction_settlement_failed", error instanceof Error ? error.message : String(error));
+      return new Response(JSON.stringify({ ok: false, error: error instanceof Error ? error.message : String(error) }), { status: 500 });
     }
   }
-
   const secretHeader = req.headers.get("x-telegram-bot-api-secret-token");
-  if (TELEGRAM_WEBHOOK_SECRET && secretHeader !== TELEGRAM_WEBHOOK_SECRET) {
-    console.warn("telegram_webhook_auth_failed", { headerPresent: Boolean(secretHeader), headerLength: secretHeader?.length ?? 0, configuredLength: TELEGRAM_WEBHOOK_SECRET.length });
-    return new Response("Unauthorized", { status: 401 });
-  }
-
+  if (!TELEGRAM_WEBHOOK_SECRET || secretHeader !== TELEGRAM_WEBHOOK_SECRET) return new Response("Unauthorized", { status: 401 });
   let update: any;
   try { update = await req.json(); } catch { return new Response("Bad Request", { status: 400 }); }
-
-  try {
-    // Esperar a que termine el procesamiento: no devolver 200 mientras el trabajo
-    // de fondo pueda ser descartado por el runtime (EarlyDrop).
-    await handleUpdate(update);
-  } catch (err) {
-    console.error("telegram_update_failed", err instanceof Error ? err.stack ?? err.message : String(err));
-  }
-
-  // Telegram necesita un 200 para confirmar el webhook; los errores quedan
-  // registrados y los fallos de envío se detectan dentro de telegram().
+  try { await handleUpdate(update); }
+  catch (err) { console.error("telegram_update_failed", err instanceof Error ? err.stack ?? err.message : String(err)); }
   return new Response(JSON.stringify({ ok: true }), { headers: { "Content-Type": "application/json" } });
 });
+
