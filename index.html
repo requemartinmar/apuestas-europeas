@@ -335,6 +335,218 @@
     @media(max-width:760px){.fixture-team-main{gap:6px}.team-crest,.team-crest-fallback{width:27px;height:27px;flex-basis:27px}.team-form i{width:16px;height:16px;font-size:8px}.fixture-team{gap:5px}}
 
   </style>
+<style id="oddster-theme">
+  :root {
+    --od-bg: #0b0e14;
+    --od-surface: #12161f;
+    --od-surface-2: #181e29;
+    --od-border: #202837;
+    --od-text: #eef2f8;
+    --od-muted: #8a97ab;
+    --od-accent: #10b981;
+    --od-accent-soft: rgba(16, 185, 129, 0.14);
+  }
+
+  body {
+    background: var(--od-bg) !important;
+    color: var(--od-text) !important;
+    padding-bottom: 76px !important;
+  }
+
+  .shell {
+    max-width: 1120px !important;
+    margin: 0 auto !important;
+  }
+
+  /* Cabecera limpia sin login ni avatar */
+  .topbar {
+    background: rgba(11, 14, 20, 0.92) !important;
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--od-border) !important;
+    position: sticky;
+    top: 0;
+    z-index: 40;
+  }
+  .topbar .avatar {
+    display: none !important;
+  }
+  .brand {
+    letter-spacing: -0.02em;
+    font-weight: 800 !important;
+  }
+  .brand-mark {
+    color: var(--od-accent) !important;
+  }
+
+  /* Navegación superior tipo app (4 pestañas) */
+  .product-nav {
+    display: flex !important;
+    gap: 8px !important;
+    padding: 10px 0 !important;
+    border-bottom: 1px solid var(--od-border) !important;
+    margin-bottom: 16px !important;
+    overflow-x: auto;
+  }
+  .product-nav-link {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 16px !important;
+    border-radius: 999px !important;
+    background: var(--od-surface) !important;
+    border: 1px solid var(--od-border) !important;
+    color: var(--od-muted) !important;
+    font-weight: 600 !important;
+    font-size: 0.88rem !important;
+    text-decoration: none !important;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    white-space: nowrap;
+  }
+  .product-nav-link:hover {
+    color: var(--od-text) !important;
+    border-color: #324056 !important;
+  }
+  .product-nav-link.is-active {
+    background: var(--od-accent-soft) !important;
+    border-color: var(--od-accent) !important;
+    color: #34d399 !important;
+  }
+
+  /* Barra inferior fija en móvil */
+  .oddster-bottom-nav {
+    display: none;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 50;
+    background: rgba(18, 22, 31, 0.96);
+    backdrop-filter: blur(12px);
+    border-top: 1px solid var(--od-border);
+    padding: 6px 8px env(safe-area-inset-bottom, 8px);
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+  }
+  .oddster-bottom-nav button {
+    background: transparent;
+    border: none;
+    color: var(--od-muted);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding: 6px 4px;
+    border-radius: 10px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .oddster-bottom-nav button .ico {
+    font-size: 1.1rem;
+    line-height: 1;
+  }
+  .oddster-bottom-nav button.is-active {
+    color: #34d399;
+    background: var(--od-accent-soft);
+  }
+
+  @media (max-width: 768px) {
+    .product-nav { display: none !important; }
+    .oddster-bottom-nav { display: grid !important; }
+  }
+
+  /* Tarjetas sobrias estilo Oddster */
+  .grid {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 16px !important;
+  }
+  .card {
+    background: var(--od-surface) !important;
+    border: 1px solid var(--od-border) !important;
+    border-radius: 14px !important;
+    box-shadow: none !important;
+  }
+  .oddster-hidden {
+    display: none !important;
+  }
+
+  /* Botones rápidos Ayer · Hoy · Mañana */
+  .oddster-day-pills {
+    display: inline-flex;
+    gap: 6px;
+    margin-right: 8px;
+  }
+  .oddster-day-pill {
+    background: var(--od-surface-2);
+    border: 1px solid var(--od-border);
+    color: var(--od-muted);
+    border-radius: 999px;
+    padding: 5px 12px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .oddster-day-pill:hover {
+    color: var(--od-text);
+    border-color: #35455e;
+  }
+  .oddster-day-pill.is-active {
+    background: var(--od-accent-soft);
+    border-color: var(--od-accent);
+    color: #34d399;
+  }
+
+  /* Sección Ligas (Clasificación y rachas) */
+  .league-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 12px 0 16px;
+  }
+  .league-pill {
+    background: var(--od-surface-2);
+    border: 1px solid var(--od-border);
+    color: var(--od-muted);
+    border-radius: 999px;
+    padding: 6px 14px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .league-pill.is-active {
+    background: var(--od-accent-soft);
+    border-color: var(--od-accent);
+    color: #34d399;
+  }
+  .standings-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.88rem;
+  }
+  .standings-table th {
+    text-align: left;
+    color: var(--od-muted);
+    font-weight: 600;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--od-border);
+  }
+  .standings-table td {
+    padding: 10px;
+    border-bottom: 1px solid rgba(32, 40, 55, 0.65);
+  }
+  .standings-table tr:hover td {
+    background: rgba(255, 255, 255, 0.02);
+  }
+  .form-badge {
+    letter-spacing: 2px;
+    white-space: nowrap;
+  }
+</style>
 </head>
 <body>
   <div class="shell">
@@ -1226,5 +1438,212 @@
 
     loadMatches();
   </script>
+<script id="oddster-ui-script">
+(function () {
+  const TABS = [
+    { id: "matches", label: "Partidos", icon: "⚽" },
+    { id: "predictions", label: "Pronósticos", icon: "🎯" },
+    { id: "stats", label: "Estadísticas", icon: "📊" },
+    { id: "leagues", label: "Ligas", icon: "🏆" }
+  ];
+
+  // Crear tarjeta de Ligas (Clasificación y rachas) dentro de .grid
+  const grid = document.querySelector(".grid");
+  let leaguesCard = document.getElementById("leagues-card");
+  if (grid && !leaguesCard) {
+    leaguesCard = document.createElement("section");
+    leaguesCard.id = "leagues-card";
+    leaguesCard.className = "card wide oddster-hidden";
+    leaguesCard.innerHTML = `
+      <div class="card-title">
+        <div>
+          <h2>🏆 Clasificación y rachas</h2>
+          <span class="subtle">Tabla actual de la temporada y últimos 5 partidos (🟢 G · 🟡 E · 🔴 P)</span>
+        </div>
+        <span class="not-ready" id="leagues-status">Listo</span>
+      </div>
+      <div id="leagues-pills" class="league-pills"></div>
+      <div class="table-wrap">
+        <table class="standings-table">
+          <thead>
+            <tr>
+              <th>#</th><th>Equipo</th><th>PJ</th><th>G-E-P</th><th>DG</th><th>Pts</th><th>Racha</th>
+            </tr>
+          </thead>
+          <tbody id="leagues-tbody">
+            <tr><td colspan="7" style="text-align:center;color:#8a97ab;padding:20px">Cargando clasificación…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    `;
+    grid.appendChild(leaguesCard);
+  }
+
+  // Reemplazar navegación superior con las 4 pestañas
+  const topNav = document.querySelector(".product-nav");
+  if (topNav) {
+    topNav.innerHTML = TABS.map((t, i) =>
+      `<button type="button" class="product-nav-link ${i === 0 ? "is-active" : ""}" data-tab="${t.id}"><span>${t.icon}</span> ${t.label}</button>`
+    ).join("");
+  }
+
+  // Crear barra inferior fija para móvil
+  let bottomNav = document.querySelector(".oddster-bottom-nav");
+  if (!bottomNav) {
+    bottomNav = document.createElement("nav");
+    bottomNav.className = "oddster-bottom-nav";
+    bottomNav.setAttribute("aria-label", "Navegación móvil");
+    bottomNav.innerHTML = TABS.map((t, i) =>
+      `<button type="button" class="${i === 0 ? "is-active" : ""}" data-tab="${t.id}"><span class="ico">${t.icon}</span><span>${t.label}</span></button>`
+    ).join("");
+    document.body.appendChild(bottomNav);
+  }
+
+  // Inyectar botones rápidos Ayer · Hoy · Mañana
+  const dayControl = document.querySelector(".day-control");
+  const dateInput = document.getElementById("match-date");
+  if (dayControl && dateInput && !document.querySelector(".oddster-day-pills")) {
+    const pillsWrap = document.createElement("div");
+    pillsWrap.className = "oddster-day-pills";
+    const defs = [
+      { label: "Ayer", offset: -1 },
+      { label: "Hoy", offset: 0 },
+      { label: "Mañana", offset: 1 }
+    ];
+    const fmtDate = (offset) => {
+      const d = new Date();
+      d.setDate(d.getDate() + offset);
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    };
+    const syncPills = () => {
+      const cur = dateInput.value;
+      pillsWrap.querySelectorAll(".oddster-day-pill").forEach((btn) => {
+        btn.classList.toggle("is-active", fmtDate(Number(btn.dataset.offset)) === cur);
+      });
+    };
+    defs.forEach((d) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "oddster-day-pill";
+      btn.dataset.offset = String(d.offset);
+      btn.textContent = d.label;
+      btn.addEventListener("click", () => {
+        dateInput.value = fmtDate(d.offset);
+        dateInput.dispatchEvent(new Event("change", { bubbles: true }));
+        syncPills();
+      });
+      pillsWrap.appendChild(btn);
+    });
+    dayControl.prepend(pillsWrap);
+    const oldToday = document.getElementById("day-today");
+    if (oldToday) oldToday.style.display = "none";
+    dateInput.addEventListener("change", syncPills);
+    setTimeout(syncPills, 150);
+  }
+
+  // Cargar clasificación desde Supabase RPC al abrir Ligas
+  let standingsCache = null;
+  let activeLeague = null;
+
+  const rachaToEmoji = (r) =>
+    String(r || "").split("").map((c) => (c === "G" ? "🟢" : c === "E" ? "🟡" : c === "P" ? "🔴" : "")).join("");
+
+  function renderLeagueTable(leagueName) {
+    activeLeague = leagueName;
+    const pills = document.getElementById("leagues-pills");
+    const tbody = document.getElementById("leagues-tbody");
+    if (!pills || !tbody || !standingsCache) return;
+
+    pills.querySelectorAll(".league-pill").forEach((b) => {
+      b.classList.toggle("is-active", b.dataset.league === leagueName);
+    });
+
+    const rows = standingsCache.get(leagueName) || [];
+    if (!rows.length) {
+      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#8a97ab;padding:20px">Sin datos para esta liga.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = rows.map((r) => `
+      <tr>
+        <td><b>${r.pos}</b></td>
+        <td><b>${String(r.team_name || "").replace(/</g, "&lt;")}</b></td>
+        <td>${r.pj}</td>
+        <td style="color:#8a97ab">${r.pg}-${r.pe}-${r.pp}</td>
+        <td>${r.dg > 0 ? "+" + r.dg : r.dg}</td>
+        <td><b style="color:#34d399">${r.pts}</b></td>
+        <td class="form-badge">${rachaToEmoji(r.racha) || "—"}</td>
+      </tr>
+    `).join("");
+  }
+
+  async function loadLeaguesOnce() {
+    if (standingsCache || typeof db === "undefined") return;
+    const status = document.getElementById("leagues-status");
+    const pills = document.getElementById("leagues-pills");
+    const tbody = document.getElementById("leagues-tbody");
+    try {
+      if (status) status.textContent = "Cargando…";
+      const { data, error } = await db.rpc("get_league_standings_and_form");
+      if (error) throw error;
+      const grouped = new Map();
+      for (const r of (data || [])) {
+        const comp = String(r.league_name || "Otras");
+        if (!grouped.has(comp)) grouped.set(comp, []);
+        grouped.get(comp).push(r);
+      }
+      standingsCache = grouped;
+      const leagues = [...grouped.keys()].sort((a, b) => a.localeCompare(b, "es"));
+      if (status) status.textContent = `${leagues.length} ligas`;
+      if (!leagues.length) {
+        if (tbody) tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#8a97ab;padding:20px">No hay partidos finalizados suficientes.</td></tr>';
+        return;
+      }
+      if (pills) {
+        pills.innerHTML = leagues.map((l) =>
+          `<button type="button" class="league-pill" data-league="${l.replace(/"/g, "&quot;")}">${l}</button>`
+        ).join("");
+        pills.querySelectorAll(".league-pill").forEach((btn) => {
+          btn.addEventListener("click", () => renderLeagueTable(btn.dataset.league));
+        });
+      }
+      renderLeagueTable(leagues[0]);
+    } catch (err) {
+      if (status) status.textContent = "Error";
+      if (tbody) tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#f87171;padding:20px">Error al cargar clasificación: ${err.message || err}</td></tr>`;
+    }
+  }
+
+  // Control de pestañas
+  function setActiveTab(tabId) {
+    document.querySelectorAll("[data-tab]").forEach((el) => {
+      el.classList.toggle("is-active", el.dataset.tab === tabId);
+    });
+
+    const allCards = Array.from(document.querySelectorAll(".grid > .card"));
+    allCards.forEach((card) => {
+      const id = card.id || "";
+      let show = false;
+      if (tabId === "matches") show = (id === "calendar");
+      else if (tabId === "predictions") show = (id === "predictions-card" || id === "comparison-card");
+      else if (tabId === "stats") show = (id === "stats-card" || id === "personal-card" || id === "saved-card");
+      else if (tabId === "leagues") show = (id === "leagues-card");
+      card.classList.toggle("oddster-hidden", !show);
+    });
+
+    if (tabId === "leagues") loadLeaguesOnce();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  document.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-tab]");
+    if (btn) setActiveTab(btn.dataset.tab);
+  });
+
+  setActiveTab("matches");
+})();
+</script>
 </body>
 </html>
