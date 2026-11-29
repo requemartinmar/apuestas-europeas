@@ -1056,19 +1056,21 @@
         if(request!==predictionRequest)return;
         const aliasMap=new Map((aliases??[]).map(a=>[String(a.equipo_id),a]));
         const leagueCodes=[...new Set((aliases??[]).map(a=>a.hist_league).filter(Boolean))];
+        const teamNames=[...new Set((aliases??[]).map(a=>a.hist_team).filter(Boolean))];
         const latestDate=localDate(new Date(Date.now()+24*60*60*1000));
-        const historyResults=await Promise.all(leagueCodes.map(async code=>{
-          const {data,error}=await db.from('historical_matches')
-            .select('league_code,match_date,home_team,away_team,home_goals,away_goals,home_shots_on_target,away_shots_on_target,home_corners,away_corners,home_yellow,away_yellow,home_red,away_red')
-            .eq('league_code',code).lt('match_date',latestDate).order('match_date',{ascending:false}).limit(1500);
-          if(error)throw error;
-          return [code,data??[]];
-        }));
-        if(request!==predictionRequest)return;
-        const historyByLeague=new Map(historyResults);
+        const historyByLeague=new Map();
         const leagueBaseline=new Map();
-        for(const [code,rows] of historyByLeague){
-          leagueBaseline.set(code,{home:average(rows.map(r=>r.home_goals))??1.45,away:average(rows.map(r=>r.away_goals))??1.2});
+        if(leagueCodes.length&&teamNames.length){
+          const {data:rpcData,error:rpcErr}=await db.rpc('get_historical_model_inputs',{p_league_codes:leagueCodes,p_teams:teamNames,p_before_date:latestDate});
+          if(rpcErr)throw rpcErr;
+          if(request!==predictionRequest)return;
+          for(const b of (rpcData?.baselines??[])){
+            leagueBaseline.set(b.league_code,{home:Number(b.home_avg)||1.45,away:Number(b.away_avg)||1.2});
+          }
+          for(const row of (rpcData?.matches??[])){
+            if(!historyByLeague.has(row.league_code))historyByLeague.set(row.league_code,[]);
+            historyByLeague.get(row.league_code).push(row);
+          }
         }
         const analysedAll=providerMatches.map(m=>({m,model:matchModel(m,historyByLeague,aliasMap,leagueBaseline)}));
         const analysedById=new Map(analysedAll.map(x=>[String(x.m.id),x]));
