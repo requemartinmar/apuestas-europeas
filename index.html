@@ -609,6 +609,50 @@
   .form-badge { letter-spacing: 2px; white-space: nowrap; }
   .oddster-hidden { display: none !important; }
 </style>
+<style id="oddster-status-css">
+  .oddster-status-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0 0 12px;
+  }
+  .oddster-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--od-surface-2, #181e29);
+    border: 1px solid var(--od-border, #222a38);
+    color: var(--od-muted, #8b98ac);
+    border-radius: 999px;
+    padding: 5px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .oddster-status-pill:hover {
+    color: var(--od-text, #f1f5f9);
+    border-color: #35455e;
+  }
+  .oddster-status-pill.is-active {
+    background: var(--od-accent-soft, rgba(16, 185, 129, 0.14));
+    border-color: var(--od-accent, #10b981);
+    color: #34d399;
+  }
+  .oddster-status-pill .cnt {
+    font-size: 11px;
+    opacity: 0.85;
+  }
+  .oddster-filter-empty {
+    text-align: center;
+    color: var(--od-muted, #8b98ac);
+    font-size: 12px;
+    padding: 20px 12px;
+    border: 1px dashed var(--od-border, #222a38);
+    border-radius: 12px;
+    margin-top: 4px;
+  }
+</style>
 </head>
 <body>
   <div class="shell">
@@ -1804,6 +1848,91 @@
       </div>
       <div class="match-detail-grid">${standingHtml}${statsHtml}</div>`;
   };
+})();
+</script>
+<script id="oddster-status-filters">
+(function () {
+  const fixturesEl = document.getElementById("fixtures");
+  const calendarEl = document.getElementById("calendar");
+  if (!fixturesEl || !calendarEl) return;
+
+  let activeFilter = "all";
+  let bar = document.getElementById("oddster-status-pills");
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.id = "oddster-status-pills";
+    bar.className = "oddster-status-pills";
+    fixturesEl.parentNode.insertBefore(bar, fixturesEl);
+  }
+
+  let emptyNote = document.getElementById("oddster-filter-empty");
+  if (!emptyNote) {
+    emptyNote = document.createElement("div");
+    emptyNote.id = "oddster-filter-empty";
+    emptyNote.className = "oddster-filter-empty oddster-hidden";
+    fixturesEl.parentNode.insertBefore(emptyNote, fixturesEl.nextSibling);
+  }
+
+  function classifyCard(card) {
+    const id = card.dataset.match;
+    const match = (typeof state !== "undefined" && Array.isArray(state.rows))
+      ? state.rows.find((r) => String(r.id) === String(id))
+      : null;
+
+    if (match) {
+      const st = String(match.estado || "").toUpperCase();
+      if (st === "LIVE" || st === "IN_PLAY" || st === "PAUSED") return "live";
+      if (st === "FINISHED" || match.local_record) return "finished";
+      return "upcoming";
+    }
+    const txt = (card.querySelector(".fixture-score small")?.textContent || "").toLowerCase();
+    if (txt.includes("directo")) return "live";
+    if (txt.includes("finalizado") || txt.includes("personal")) return "finished";
+    return "upcoming";
+  }
+
+  function applyStatusFilter() {
+    const cards = Array.from(fixturesEl.querySelectorAll(".fixture[data-match]"));
+    const counts = { all: cards.length, live: 0, finished: 0, upcoming: 0 };
+
+    cards.forEach((card) => {
+      const cat = classifyCard(card);
+      counts[cat]++;
+      const visible = activeFilter === "all" || cat === activeFilter;
+      card.classList.toggle("oddster-hidden", !visible);
+    });
+
+    const defs = [
+      { id: "all", label: "Todos" },
+      { id: "live", label: "En juego" },
+      { id: "finished", label: "Finalizados" },
+      { id: "upcoming", label: "Próximos" }
+    ];
+
+    bar.innerHTML = defs.map((d) =>
+      `<button type="button" class="oddster-status-pill ${activeFilter === d.id ? "is-active" : ""}" data-status-filter="${d.id}">${d.label} <span class="cnt">(${counts[d.id]})</span></button>`
+    ).join("");
+
+    const shown = activeFilter === "all" ? counts.all : counts[activeFilter];
+    if (cards.length > 0 && shown === 0) {
+      emptyNote.textContent = "No hay partidos en este estado para la fecha y liga seleccionadas.";
+      emptyNote.classList.remove("oddster-hidden");
+    } else {
+      emptyNote.classList.add("oddster-hidden");
+    }
+  }
+
+  bar.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-status-filter]");
+    if (!btn) return;
+    activeFilter = btn.dataset.statusFilter;
+    applyStatusFilter();
+  });
+
+  // Reaplicar automáticamente cada vez que cambie la fecha o la liga y se repinte #fixtures
+  const observer = new MutationObserver(() => applyStatusFilter());
+  observer.observe(fixturesEl, { childList: true });
+  applyStatusFilter();
 })();
 </script>
 </body>
