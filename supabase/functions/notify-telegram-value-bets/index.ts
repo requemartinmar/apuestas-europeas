@@ -366,7 +366,7 @@ Deno.serve(async (req) => {
 
     topSignals.forEach((s, idx) => {
       const minProfitableOdds = 100 / s.modelPct;
-      const eurosPer1000 = (s.stakePct * 10).toFixed(2).replace(".", ",");
+      const eurosPer10 = (s.stakePct * 0.1).toFixed(2).replace(".", ",");
       const refTag = s.hasPinnacle ? " · ref. Pinnacle" : "";
       const sameMatchNote = (matchCounts.get(s.matchId) ?? 0) > 1
         ? `\n• ⚠️ <i>Hay varias señales en este partido: reparte el stake entre ellas.</i>`
@@ -377,7 +377,7 @@ Deno.serve(async (req) => {
         `• Qué apostar: <b>${escHtml(s.label)}</b>`,
         `• Mejor cuota: <b>${escHtml(s.bookmaker)} @ ${s.odds.toFixed(2)}</b> (entrar solo si paga ≥ <b>${minProfitableOdds.toFixed(2)}</b>)`,
         `• Por qué hay valor: Mercado <b>${s.fairPct.toFixed(1)}%</b> vs Tu modelo <b>${s.modelPct.toFixed(1)}%</b> → <b>+${s.edgePct.toFixed(1)}% a tu favor</b>${refTag}`,
-        `• Cuánto apostar: <b>${s.stakePct.toFixed(2)}%</b> de tu saldo (<b>${eurosPer1000} €</b> por cada 1.000 €)${sameMatchNote}`,
+        `• Cuánto apostar: <b>${s.stakePct.toFixed(2)}%</b> de tu saldo (<b>${eurosPer10} €</b> por cada 10 €)${sameMatchNote}`,
         ``
       );
     });
