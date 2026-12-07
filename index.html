@@ -960,7 +960,17 @@
     async function openMatchDetail(id){
       const m=state.rows.find(x=>String(x.id)===String(id))??state.manual.find(x=>String(x.id)===String(id));
       if(!m)return;
-      const home=m.equipo_local?.nombre??m.home_name??'Local',away=m.equipo_visitante?.nombre??m.away_name??'Visitante';
+            let home=m.equipo_local?.nombre??m.home_name??m.raw_payload?.homeTeam?.name??m.raw_payload?.homeTeam?.shortName??'';
+      let away=m.equipo_visitante?.nombre??m.away_name??m.raw_payload?.awayTeam?.name??m.raw_payload?.awayTeam?.shortName??'';
+      if((!home||!away)&&!m.local_record&&(m.equipo_local_id||m.equipo_visitante_id)){
+        const teamIds=[m.equipo_local_id,m.equipo_visitante_id].filter(Boolean);
+        const {data:teamRows}=await db.from('equipos').select('id,nombre').in('id',teamIds);
+        const tMap=new Map((teamRows??[]).map(t=>[String(t.id),t.nombre]));
+        if(!home && m.equipo_local_id)home=tMap.get(String(m.equipo_local_id))??'';
+        if(!away && m.equipo_visitante_id)away=tMap.get(String(m.equipo_visitante_id))??'';
+      }
+      home=home||'Local';
+      away=away||'Visitante';
       const modal=$('#match-detail-modal');modal.hidden=false;$('#match-detail-title').textContent=home+' – '+away;
       $('#match-detail-meta').textContent=(m.competition_name??competitionsById(m.competid_id))+' · '+dateLabel(m.fecha_utc)+' · '+(m.estado==='FINISHED'?'Finalizado':'Partido');
       $('#match-detail-body').innerHTML='<p class="match-muted">Cargando estadísticas y acontecimientos…</p>';
