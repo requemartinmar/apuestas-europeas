@@ -20,7 +20,7 @@ const KEYBOARD = {
     ["📅 RESUMEN DIARIO CANCHA", "🎯 APUESTAS TOP CANCHA"],
     ["📅 PRÓXIMOS PARTIDOS", "🔎 BUSCAR PARTIDO"],
     ["🏟️ RESULTADOS HOY", "📊 CLASIFICACIÓN"],
-      ["📊 HISTORIAL"],
+      ["⚡ VALUE BETS", "📊 HISTORIAL"],
   ].map((row) => row.map((text) => ({ text }))),
   resize_keyboard: true,
 };
@@ -1069,7 +1069,7 @@ async function handleUpdate(update: any) {
       text: "Borrado cancelado. La apuesta sigue intacta.",
       reply_markup: {
         keyboard: [["🏟️ RESULTADOS HOY", "📊 CLASIFICACIÓN"],
-      ["📊 HISTORIAL"], ["↩️ Menú"]],
+      ["⚡ VALUE BETS", "📊 HISTORIAL"], ["↩️ Menú"]],
         resize_keyboard: true,
       },
     });
@@ -1096,7 +1096,7 @@ async function handleUpdate(update: any) {
       parse_mode: "HTML",
       reply_markup: {
         keyboard: [["🏟️ RESULTADOS HOY", "📊 CLASIFICACIÓN"],
-      ["📊 HISTORIAL"], ["↩️ Menú"]],
+      ["⚡ VALUE BETS", "📊 HISTORIAL"], ["↩️ Menú"]],
         resize_keyboard: true,
       },
     });
@@ -1943,6 +1943,34 @@ async function handleUpdate(update: any) {
   if (text === "/top3" || text === "🏆 TOP 3 CANCHA" || text === "🏆 Top 3 Cancha") { await cancha(chatId, "top3"); return; }
   if (text === "📅 RESUMEN DIARIO CANCHA") { await cancha(chatId, "daily"); return; }
   if (text === "🎯 APUESTAS TOP CANCHA") { await cancha(chatId, "bettingtop"); return; }
+  if (text === "/value" || text === "⚡ VALUE BETS" || text === "⚡ Value Bets") {
+    const fnUrl = `${SUPABASE_URL.replace(/\/$/, "")}/functions/v1/notify-telegram-value-bets`;
+    const res = await fetch(fnUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+        ...(CRON_SECRET ? { "x-cron-secret": CRON_SECRET } : {}),
+      },
+      body: JSON.stringify({ chat_id: chatId, min_edge_pct: 5.0, hours_ahead: 168, dry_run: false }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      await telegram("sendMessage", {
+        chat_id: chatId,
+        text: `⚠️ No se pudo consultar Value Bets: ${esc(data?.error ?? res.status)}`,
+        reply_markup: KEYBOARD,
+      });
+    } else if (!data?.sent) {
+      await telegram("sendMessage", {
+        chat_id: chatId,
+        text: `⚡ <b>VALUE BETS · CANCHA 2.0</b>\nAhora mismo no hay señales que superen el umbral de <b>+5,0% Edge</b> respecto a Pinnacle.`,
+        parse_mode: "HTML",
+        reply_markup: KEYBOARD,
+      });
+    }
+    return;
+  }
   if (text === "📅 PRÓXIMOS PARTIDOS") { await sendUpcomingFixtures(chatId); return; }
   if (text === "🏟️ RESULTADOS HOY" || text === "/resultados" || text === "/jornada") { await sendTodayResults(chatId); return; }
   if (text === "📊 CLASIFICACIÓN" || text === "/clasificacion" || text === "/tabla") { await sendStandings(chatId); return; }

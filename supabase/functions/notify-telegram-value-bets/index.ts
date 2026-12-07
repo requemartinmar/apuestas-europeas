@@ -2,8 +2,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-const TELEGRAM_BOT_TOKEN = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "";
-const DEFAULT_CHAT_ID = Deno.env.get("TELEGRAM_CHAT_ID") ?? "";
+const TELEGRAM_BOT_TOKEN = (Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "").trim().replace(/^["']|["']$/g, "");
+const DEFAULT_CHAT_ID = (Deno.env.get("TELEGRAM_CHAT_ID") ?? "").trim().replace(/^["']|["']$/g, "");
 const CRON_SECRET = Deno.env.get("CRON_SECRET") ?? "";
 
 const corsHeaders = {
@@ -218,7 +218,7 @@ Deno.serve(async (req) => {
     const minEdge = minEdgePct / 100;
     const minOdds = Number(body?.min_odds ?? 1.45);
     const maxOdds = Number(body?.max_odds ?? 5.0);
-    const hoursAhead = Number(body?.hours_ahead ?? 72);
+    const hoursAhead = Number(body?.hours_ahead ?? 168);
     const requirePinnacle = Boolean(body?.require_pinnacle ?? false);
     const dryRun = Boolean(body?.dry_run ?? false);
     const targetChatId = String(body?.chat_id ?? DEFAULT_CHAT_ID).trim();
