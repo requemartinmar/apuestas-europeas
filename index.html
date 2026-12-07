@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="es">
 <head>
   <meta charset="utf-8">
@@ -158,12 +158,13 @@
     <nav class="product-nav" aria-label="Navegación principal">
       <a class="product-nav-link is-active" href="#calendar"><span>▦</span> Partidos</a>
       <a class="product-nav-link" href="#predictions-card"><span>✦</span> Top 3 / Análisis</a>
+      <a class="product-nav-link" href="#value-pinnacle-card"><span>⚡</span> Value Pinnacle</a>
       <a class="product-nav-link" href="#stats-card"><span>▤</span> Stats</a>
       <a class="product-nav-link" href="#leaguebar"><span>◉</span> Ligas</a>
       <a class="product-nav-link" href="#personal-card"><span>◎</span> Cuenta</a>
     </nav>
     <div class="layout">
-      <aside class="side"><div class="side-label">ESPACIO PERSONAL</div><a class="nav active" href="#calendar"><span class="ico">▦</span> Calendario diario</a><a class="nav" href="#stats-card"><span class="ico">▤</span> Estadísticas</a><a class="nav" href="#personal-card"><span class="ico">✎</span> Añadir datos</a><a class="nav" href="#saved-card"><span class="ico">◷</span> Mis registros</a><div class="side-note"><b>Datos verificables</b>Las estadísticas ausentes se dejan en blanco. Tus apuntes manuales se guardan en este navegador.</div></aside>
+      <aside class="side"><div class="side-label">ESPACIO PERSONAL</div><a class="nav active" href="#calendar"><span class="ico">▦</span> Calendario diario</a><a class="nav" href="#value-pinnacle-card"><span class="ico">⚡</span> Value Pinnacle</a><a class="nav" href="#stats-card"><span class="ico">▤</span> Estadísticas</a><a class="nav" href="#personal-card"><span class="ico">✎</span> Añadir datos</a><a class="nav" href="#saved-card"><span class="ico">◷</span> Mis registros</a><div class="side-note"><b>Datos verificables</b>Las estadísticas ausentes se dejan en blanco. Tus apuntes manuales se guardan en este navegador.</div></aside>
       <main class="main">
         <div class="demo-banner" id="demo-banner" role="status">DEMOSTRACIÓN: estos equipos, marcador y estadísticas son ficticios. No proceden de Supabase ni de una fuente deportiva.</div>
         <div class="heading"><div><div class="eyebrow">Centro de análisis</div><h1>Fútbol europeo</h1><p>Partidos del día, resultados y estadísticas de las competiciones seguidas.</p></div><div class="date">TEMPORADA ACTUAL<br><strong id="season-label" style="color:#dce7f5;font-size:13px">2026/27</strong></div></div>
@@ -293,6 +294,140 @@
         }
       };
     }
+    function removeOverroundJS(oddsList) {
+  if (!Array.isArray(oddsList) || !oddsList.length) return null;
+  if (oddsList.some((o) => !Number.isFinite(o) || o <= 1.0)) return null;
+  const inv = oddsList.map((o) => 1 / o);
+  const sum = inv.reduce((a, b) => a + b, 0);
+  return sum > 0 ? inv.map((x) => x / sum) : null;
+}
+
+function fractionalKellyJS(pModel, odds, fraction = 0.25, maxPct = 3.0) {
+  if (!Number.isFinite(pModel) || !Number.isFinite(odds) || odds <= 1.0 || pModel <= 0 || pModel >= 1) {
+    return 0;
+  }
+  const b = odds - 1;
+  const fFull = Math.max(0, (pModel * b - (1 - pModel)) / b);
+  return Math.min(maxPct, Math.max(0, Math.round(fFull * fraction * 10000) / 100));
+}
+
+function automaticEdgeBetPicks(model, matchQuotes, opts = {}) {
+  const minEdge = opts.minEdge ?? 0.03;
+  const minOdds = opts.minOdds ?? 1.45;
+  const maxOdds = opts.maxOdds ?? 4.50;
+  if (!model || !Array.isArray(matchQuotes) || !matchQuotes.length) return [];
+
+  const probs = {
+    "1": Number(model.metrics?.home_win_pct ?? 0) / 100,
+    "X": Number(model.metrics?.draw_pct ?? 0) / 100,
+    "2": Number(model.metrics?.away_win_pct ?? 0) / 100,
+    "OVER_1_5": Number(model.metrics?.over_1_5_pct ?? 0) / 100,
+    "UNDER_1_5": 1 - Number(model.metrics?.over_1_5_pct ?? 0) / 100,
+    "OVER_2_5": Number(model.metrics?.over_2_5_pct ?? 0) / 100,
+    "UNDER_2_5": 1 - Number(model.metrics?.over_2_5_pct ?? 0) / 100,
+    "BTTS_YES": Number(model.metrics?.btts_pct ?? 0) / 100,
+    "BTTS_NO": 1 - Number(model.metrics?.btts_pct ?? 0) / 100,
+  };
+
+  const labels = {
+    "1": "Victoria Local (1)",
+    "X": "Empate (X)",
+    "2": "Victoria Visitante (2)",
+    "OVER_1_5": "Más de 1,5 goles",
+    "UNDER_1_5": "Menos de 1,5 goles",
+    "OVER_2_5": "Más de 2,5 goles",
+    "UNDER_2_5": "Menos de 2,5 goles",
+    "BTTS_YES": "Ambos marcan · Sí",
+    "BTTS_NO": "Ambos marcan · No",
+  };
+
+  const norm = (v) => String(v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  const classify = (q) => {
+    const m = norm(q.mercado);
+    const s = norm(q.seleccion);
+    const line = q.linea != null ? Number(q.linea) : null;
+    if (m.includes("1x2") || m.includes("h2h") || m.includes("winner")) {
+      if (s === "1" || s === "home" || s === "local") return { market: "1X2", outcome: "1" };
+      if (s === "x" || s === "draw" || s === "empate") return { market: "1X2", outcome: "X" };
+      if (s === "2" || s === "away" || s === "visitante") return { market: "1X2", outcome: "2" };
+    }
+    if (m.includes("total") || m.includes("over_under") || m.includes("goals") || m.includes("goles")) {
+      const l = line ?? (s.includes("2.5") ? 2.5 : s.includes("1.5") ? 1.5 : null);
+      if (l === 2.5 && (s.startsWith("over") || s.startsWith("mas"))) return { market: "OU_2_5", outcome: "OVER_2_5" };
+      if (l === 2.5 && (s.startsWith("under") || s.startsWith("menos"))) return { market: "OU_2_5", outcome: "UNDER_2_5" };
+      if (l === 1.5 && (s.startsWith("over") || s.startsWith("mas"))) return { market: "OU_1_5", outcome: "OVER_1_5" };
+      if (l === 1.5 && (s.startsWith("under") || s.startsWith("menos"))) return { market: "OU_1_5", outcome: "UNDER_1_5" };
+    }
+    if (m.includes("btts") || m.includes("both_teams") || m.includes("ambos")) {
+      if (s === "yes" || s === "si" || s === "sí") return { market: "BTTS", outcome: "BTTS_YES" };
+      if (s === "no") return { market: "BTTS", outcome: "BTTS_NO" };
+    }
+    return null;
+  };
+
+  const reqOutcomes = {
+    "1X2": ["1", "X", "2"],
+    "OU_1_5": ["OVER_1_5", "UNDER_1_5"],
+    "OU_2_5": ["OVER_2_5", "UNDER_2_5"],
+    "BTTS": ["BTTS_YES", "BTTS_NO"],
+  };
+
+  const latest = new Map();
+  for (const q of matchQuotes) {
+    const cls = classify(q);
+    if (!cls) continue;
+    const bm = norm(q.casa_apuestas || "unknown");
+    const k = `${bm}|${cls.market}|${cls.outcome}`;
+    const prev = latest.get(k);
+    const ts = q.capturado_en ? Date.parse(q.capturado_en) : 0;
+    const prevTs = prev?.q.capturado_en ? Date.parse(prev.q.capturado_en) : -1;
+    if (!prev || ts >= prevTs) latest.set(k, { q, bm, ...cls });
+  }
+
+  const groups = new Map();
+  for (const item of latest.values()) {
+    const gk = `${item.bm}|${item.market}`;
+    if (!groups.has(gk)) groups.set(gk, new Map());
+    groups.get(gk).set(item.outcome, item.q);
+  }
+
+  const best = new Map();
+  for (const [gk, map] of groups.entries()) {
+    const [bm, market] = gk.split("|");
+    const req = reqOutcomes[market];
+    if (!req || !req.every((o) => map.has(o))) continue;
+    const nv = removeOverroundJS(req.map((o) => Number(map.get(o).cuota)));
+    if (!nv) continue;
+
+    req.forEach((outcome, i) => {
+      const odds = Number(map.get(outcome).cuota);
+      if (odds < minOdds || odds > maxOdds) return;
+      const pMod = probs[outcome];
+      const pMkt = nv[i];
+      const edge = pMod - pMkt;
+      if (edge < minEdge) return;
+      const stakePct = fractionalKellyJS(pMod, odds, 0.25, 3.0);
+      if (stakePct <= 0) return;
+
+      const candidate = {
+        outcome,
+        label: labels[outcome],
+        bookmaker: bm,
+        odds,
+        probPct: Math.round(pMod * 1000) / 10,
+        marketNoVigPct: Math.round(pMkt * 1000) / 10,
+        edgePct: Math.round(edge * 1000) / 10,
+        stakePct,
+      };
+      const prev = best.get(outcome);
+      if (!prev || candidate.edgePct > prev.edgePct) best.set(outcome, candidate);
+    });
+  }
+
+  return [...best.values()].sort((a, b) => b.edgePct - a.edgePct);
+}
+
+
     async function loadPredictions(matches){
       const request=++predictionRequest,root=$('#predicciones'),badge=$('#predictions-status'),topRoot=$('#top3-list');
       if(!matches?.length){root.innerHTML='<div class="pr-empty">No hay partidos en esta fecha para analizar.</div>';badge.textContent='Sin partidos';topRoot.innerHTML='<div class="top3-empty">No hay encuentros en esta fecha.</div>';$('#top3-status').textContent='Sin partidos';return}
@@ -323,15 +458,34 @@
         const analysed=matches.map(m=>({m,model:matchModel(m,historyByLeague,aliasMap,leagueBaseline)}));
         const future=analysed.filter(x=>!x.m.local_record&&x.model&&x.m.fecha_utc&&new Date(x.m.fecha_utc).getTime()>Date.now()).sort((a,b)=>b.model.score-a.model.score);
         const ranked=future.slice(0,3);
+        const futureIds=future.map(x=>Number(x.m?.id)).filter(id=>Number.isFinite(id));
+        let topQuotesByMatch=new Map();
+        if(futureIds.length){
+          const {data:qRows}=await db.from('cuotas_mercado').select('partido_id,casa_apuestas,mercado,seleccion,cuota,hora_captura').in('partido_id',futureIds).order('hora_captura',{ascending:false}).limit(2500);
+          if(request!==predictionRequest)return;
+          for(const qr of (qRows??[])){
+            const pid=Number(qr.partido_id);
+            if(!topQuotesByMatch.has(pid))topQuotesByMatch.set(pid,[]);
+            topQuotesByMatch.get(pid).push({...qr,capturado_en:qr.hora_captura});
+          }
+        }
+        window.__vpContext={future,quotesByMatch:topQuotesByMatch};
+        if(typeof renderValuePinnacle==='function')renderValuePinnacle();
         if(!ranked.length){
           topRoot.innerHTML='<div class="top3-empty">No hay próximos partidos con histórico individual suficiente. LaLiga, Premier League, Bundesliga y Serie A disponen de datos por equipo; otras competiciones necesitan su propio histórico y equivalencias.</div>';
           $('#top3-status').textContent='Sin muestra suficiente';
         }else{
           topRoot.innerHTML='<div class="top3-grid">'+ranked.map((x,i)=>{
             const m=x.m,p=x.model,home=m.equipo_local?.nombre??m.home_name??'Local',away=m.equipo_visitante?.nombre??m.away_name??'Visitante';
-            return '<article class="top3-card"><div class="rank">#'+(i+1)+' · MODELO POR EQUIPOS</div><h3>'+esc(home)+' <span class="pr-muted">vs</span> '+esc(away)+'</h3><div class="meta">'+esc(m.competition_name??competitionsById(m.competid_id))+' · '+esc(dateLabel(m.fecha_utc))+'<br>'+p.home.n+' partidos de '+esc(home)+' · '+p.away.n+' de '+esc(away)+'</div><div class="top3-score">'+Math.round(p.score)+'<small> / 100 · índice de goles</small></div><div class="top3-stats"><div><span>Marcador modal</span><b>'+p.scoreline+'</b></div><div><span>Goles esperados</span><b>'+predictionNumber(p.metrics.expected_goals)+'</b></div><div><span>Ambos marcan</span><b>'+predictionNumber(p.metrics.btts_pct,true)+'</b></div></div></article>';
+            const mQuotes=topQuotesByMatch.get(Number(m.id))??[];
+            const edgePicks=(typeof automaticEdgeBetPicks==='function')?automaticEdgeBetPicks(p,mQuotes):[];
+            const bestEdge=edgePicks[0]??null;
+            const edgeBadge=bestEdge?'<div class="meta" style="color:#34d399;margin-top:6px">Edge: <b>+'+bestEdge.edgePct.toFixed(1)+'%</b> en '+esc(bestEdge.label)+' @ '+bestEdge.odds.toFixed(2)+' · Stake ¼ Kelly: <b>'+bestEdge.stakePct.toFixed(2)+'%</b></div>':'';
+            return '<article class="top3-card"><div class="rank">#'+(i+1)+' · MODELO POR EQUIPOS</div><h3>'+esc(home)+' <span class="pr-muted">vs</span> '+esc(away)+'</h3><div class="meta">'+esc(m.competition_name??competitionsById(m.competid_id))+' · '+esc(dateLabel(m.fecha_utc))+'<br>'+p.home.n+' partidos de '+esc(home)+' · '+p.away.n+' de '+esc(away)+'</div><div class="top3-score">'+Math.round(p.score)+'<small> / 100 · índice de goles</small></div>'+edgeBadge+'<div class="top3-stats"><div><span>Marcador modal</span><b>'+p.scoreline+'</b></div><div><span>Goles esperados</span><b>'+predictionNumber(p.metrics.expected_goals)+'</b></div><div><span>Ambos marcan</span><b>'+predictionNumber(p.metrics.btts_pct,true)+'</b></div></div></article>';
           }).join('')+'</div>';
           $('#top3-status').textContent=ranked.length+' analizados';
+        }
+        }
         }
         root.innerHTML='<div class="pr-grid">'+analysed.map(x=>{
           const m=x.m,p=x.model,home=m.equipo_local?.nombre??m.home_name??'Local',away=m.equipo_visitante?.nombre??m.away_name??'Visitante';
@@ -363,7 +517,74 @@
     $('#match-picker').addEventListener('change',pickMatch);$('#save-entry').addEventListener('click',saveEntry);$('#clear-entry').addEventListener('click',clearForm);$('#saved-records').addEventListener('click',e=>{const b=e.target.closest('.delete-entry');if(!b)return;state.manual=state.manual.filter(m=>m.id!==b.dataset.id);saveStored();render()});
     const navLinks=[...document.querySelectorAll('.product-nav-link')];
     navLinks.forEach(link=>link.addEventListener('click',()=>{navLinks.forEach(x=>x.classList.remove('is-active'));link.classList.add('is-active')}));
+    function renderValuePinnacle(){
+      const tbody=$('#value-pinnacle-body'),status=$('#value-pinnacle-status');
+      if(!tbody||!status)return;
+      const ctx=window.__vpContext;
+      if(!ctx||!Array.isArray(ctx.future)||!ctx.future.length){
+        tbody.innerHTML='<tr><td colspan="7" style="text-align:center;color:#77889f;padding:22px">No hay próximos partidos analizados en esta jornada.</td></tr>';
+        status.textContent='Sin partidos';
+        return;
+      }
+      const minEdge=(Number($('#vp-min-edge')?.value)||3)/100;
+      const maxOdds=Number($('#vp-max-odds')?.value)||4.5;
+      const onlyPin=Boolean($('#vp-only-pinnacle')?.checked);
+      const rows=[];
+      for(const x of ctx.future){
+        const m=x.m,p=x.model;
+        const allQ=ctx.quotesByMatch.get(Number(m.id))??[];
+        if(!allQ.length)continue;
+        const pinQuotes=allQ.filter(q=>String(q.casa_apuestas||'').toLowerCase().includes('pinnacle'));
+        const pinPicks=(typeof automaticEdgeBetPicks==='function'&&pinQuotes.length)?automaticEdgeBetPicks(p,pinQuotes,{minEdge:-1,minOdds:1.01,maxOdds:99}):[];
+        const pinByOutcome=new Map(pinPicks.map(pk=>[pk.outcome,pk]));
+        const sourceQ=onlyPin?pinQuotes:allQ;
+        const picks=(typeof automaticEdgeBetPicks==='function')?automaticEdgeBetPicks(p,sourceQ,{minEdge,minOdds:1.45,maxOdds}):[];
+        for(const pk of picks){
+          const pinRef=pinByOutcome.get(pk.outcome);
+          const fairProb=pinRef?pinRef.marketNoVigPct:pk.marketNoVigPct;
+          const fairOdds=fairProb>0?(100/fairProb):null;
+          const edgeVsFair=Math.round((pk.probPct-fairProb)*10)/10;
+          if(onlyPin&&!pinRef)continue;
+          rows.push({
+            home:m.equipo_local?.nombre??m.home_name??'Local',
+            away:m.equipo_visitante?.nombre??m.away_name??'Visitante',
+            comp:m.competition_name??competitionsById(m.competid_id),
+            date:dateLabel(m.fecha_utc),
+            pk,
+            fairProb,
+            fairOdds,
+            edgeVsFair,
+            hasPin:Boolean(pinRef)
+          });
+        }
+      }
+      rows.sort((a,b)=>b.edgeVsFair-a.edgeVsFair);
+      if(!rows.length){
+        tbody.innerHTML='<tr><td colspan="7" style="text-align:center;color:#77889f;padding:22px">Ningún mercado supera el '+ (minEdge*100).toFixed(1) +'% de edge con las cuotas actuales en Supabase.</td></tr>';
+        status.textContent='0 señales';
+        return;
+      }
+      status.textContent=rows.length+' value bets';
+      tbody.innerHTML=rows.map(r=>'<tr>'
+        +'<td><strong>'+esc(r.home)+' vs '+esc(r.away)+'</strong><br><span class="subtle">'+esc(r.comp)+' · '+esc(r.date)+'</span></td>'
+        +'<td>'+esc(r.pk.label)+'</td>'
+        +'<td><span style="text-transform:capitalize">'+esc(r.pk.bookmaker)+'</span> · <strong class="pr-value">'+r.pk.odds.toFixed(2)+'</strong></td>'
+        +'<td>'+(r.fairOdds?r.fairOdds.toFixed(2)+' <span class="subtle">('+r.fairProb.toFixed(1)+'%)</span>':'—')+(r.hasPin?' <span style="color:#34d399;font-size:10px">PIN</span>':'')+'</td>'
+        +'<td>'+r.pk.probPct.toFixed(1)+'%</td>'
+        +'<td style="color:#34d399;font-weight:700">+'+r.edgeVsFair.toFixed(1)+'%</td>'
+        +'<td><strong>'+r.pk.stakePct.toFixed(2)+'%</strong></td>'
+        +'</tr>').join('');
+    }
+    ['vp-min-edge','vp-max-odds','vp-only-pinnacle'].forEach(id=>{
+      const el=document.getElementById(id);
+      if(el)el.addEventListener('input',renderValuePinnacle);
+    });
     loadMatches();
   </script>
 </body>
 </html>
+
+
+
+
+
