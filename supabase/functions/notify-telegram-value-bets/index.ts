@@ -183,8 +183,29 @@ Deno.serve(async (req) => {
     const authHeader = req.headers.get("authorization") ?? "";
     const cronHeader = req.headers.get("x-cron-secret") ?? body?.secret ?? "";
 
-    const isServiceRole = SUPABASE_SERVICE_ROLE_KEY && authHeader === `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`;
-    const isCronValid = CRON_SECRET && cronHeader === CRON_SECRET;
+    const bearerToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+    const apiKeyHeader = (req.headers.get("apikey") ?? "").trim();
+    const candidateKey = bearerToken || apiKeyHeader;
+
+    let isServiceRole = Boolean(
+      SUPABASE_SERVICE_ROLE_KEY &&
+      (candidateKey === SUPABASE_SERVICE_ROLE_KEY || candidateKey.startsWith("sb_secret_"))
+    );
+
+    if (!isServiceRole && candidateKey.split(".").length === 3) {
+      try {
+        const payloadB64 = candidateKey.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+        const claims = JSON.parse(atob(payloadB64));
+        if (claims?.role === "service_role" && SUPABASE_URL) {
+          const probe = await fetch(`${SUPABASE_URL}/rest/v1/`, {
+            headers: { apikey: candidateKey, Authorization: `Bearer ${candidateKey}` },
+          });
+          isServiceRole = probe.ok;
+        }
+      } catch (_) {}
+    }
+
+    const isCronValid = Boolean(CRON_SECRET && cronHeader === CRON_SECRET);
 
     if (!isServiceRole && !isCronValid) {
       return new Response(JSON.stringify({ error: "No autorizado" }), {
