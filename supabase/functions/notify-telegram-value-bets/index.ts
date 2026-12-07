@@ -38,13 +38,13 @@ type ValueSignal = {
 };
 
 const LABELS: Record<string, string> = {
-  "1": "Victoria Local (1)",
+  "1": "Gana Local (1)",
   "X": "Empate (X)",
-  "2": "Victoria Visitante (2)",
+  "2": "Gana Visitante (2)",
   "OVER_2_5": "Más de 2,5 goles",
   "UNDER_2_5": "Menos de 2,5 goles",
-  "BTTS_YES": "Ambos marcan · Sí",
-  "BTTS_NO": "Ambos marcan · No",
+  "BTTS_YES": "Ambos marcan: SÍ",
+  "BTTS_NO": "Ambos marcan: NO",
 };
 
 function escHtml(v: unknown): string {
@@ -353,24 +353,36 @@ Deno.serve(async (req) => {
     }
 
     const topSignals = signals.slice(0, 8);
+    const matchCounts = new Map<number, number>();
+    for (const s of topSignals) {
+      matchCounts.set(s.matchId, (matchCounts.get(s.matchId) ?? 0) + 1);
+    }
+
     const lines = [
-      `⚡ <b>ALERTA VALUE BETS · CANCHA 2.0</b>`,
-      `<i>Umbral: Edge ≥ +${minEdgePct.toFixed(1)}% vs. Pinnacle De-vigged</i>`,
+      `⚡ <b>OPORTUNIDADES DE VALOR · CANCHA</b>`,
+      `<i>Solo avisos con al menos +${minEdgePct.toFixed(1)}% de ventaja sobre el mercado</i>`,
       ``,
     ];
 
     topSignals.forEach((s, idx) => {
-      const pinTag = s.hasPinnacle ? " · <code>PIN</code>" : "";
+      const minProfitableOdds = 100 / s.modelPct;
+      const eurosPer1000 = (s.stakePct * 10).toFixed(2).replace(".", ",");
+      const refTag = s.hasPinnacle ? " · ref. Pinnacle" : "";
+      const sameMatchNote = (matchCounts.get(s.matchId) ?? 0) > 1
+        ? `\n• ⚠️ <i>Hay varias señales en este partido: reparte el stake entre ellas.</i>`
+        : "";
+
       lines.push(
         `<b>${idx + 1}. ${escHtml(s.home)} vs ${escHtml(s.away)}</b> (${formatMadridDate(s.kickoffAt)})`,
-        `• Mercado: <b>${escHtml(s.label)}</b>`,
-        `• Casa: <b>${escHtml(s.bookmaker)} @ ${s.odds.toFixed(2)}</b> (Fair: ${s.fairOdds.toFixed(2)} · ${s.fairPct.toFixed(1)}%${pinTag})`,
-        `• Modelo Poisson: <b>${s.modelPct.toFixed(1)}%</b> → Edge: <b>+${s.edgePct.toFixed(1)}%</b> · Stake ¼ Kelly: <b>${s.stakePct.toFixed(2)}%</b>`,
+        `• Qué apostar: <b>${escHtml(s.label)}</b>`,
+        `• Mejor cuota: <b>${escHtml(s.bookmaker)} @ ${s.odds.toFixed(2)}</b> (entrar solo si paga ≥ <b>${minProfitableOdds.toFixed(2)}</b>)`,
+        `• Por qué hay valor: Mercado <b>${s.fairPct.toFixed(1)}%</b> vs Tu modelo <b>${s.modelPct.toFixed(1)}%</b> → <b>+${s.edgePct.toFixed(1)}% a tu favor</b>${refTag}`,
+        `• Cuánto apostar: <b>${s.stakePct.toFixed(2)}%</b> de tu saldo (<b>${eurosPer1000} €</b> por cada 1.000 €)${sameMatchNote}`,
         ``
       );
     });
 
-    lines.push(`📊 <a href="https://apuestas-europeas.vercel.app">Abrir panel Value Pinnacle en CANCHA</a>`);
+    lines.push(`📊 <a href="https://apuestas-europeas.vercel.app">Ver todas las cuotas en CANCHA</a>`);
     const messageText = lines.join("\n");
 
     if (dryRun) {
