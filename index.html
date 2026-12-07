@@ -1976,6 +1976,7 @@ const leagues = [...grouped.keys()].sort((a, b) => {
       if (tabId === "matches") show = (id === "calendar");
       else if (tabId === "predictions") show = (id === "predictions-card" || id === "comparison-card" || card.tagName === "DETAILS");
       else if (tabId === "stats") show = (id === "comp-aciertos-card" || id === "top-averages-card" || id === "stats-card" || id === "personal-card" || id === "saved-card");
+      else if (tabId === "value") show = (id === "value-pinnacle-card");
       else if (tabId === "leagues") show = (id === "leagues-card");
       card.classList.toggle("oddster-hidden", !show);
     });
@@ -2463,6 +2464,294 @@ const leagues = [...grouped.keys()].sort((a, b) => {
   document.getElementById("comp-refresh-btn")?.addEventListener("click", loadComparativa);
   document.addEventListener("click", () => setTimeout(syncVisibility, 60));
   loadComparativa();
+})();
+</script>
+<script id="oddster-value-pinnacle">
+(function () {
+  const grid = document.querySelector(".grid");
+  if (!grid || document.getElementById("value-pinnacle-card")) return;
+
+  const card = document.createElement("section");
+  card.id = "value-pinnacle-card";
+  card.className = "card wide oddster-hidden";
+  card.innerHTML = `
+    <div class="card-title">
+      <div>
+        <h2>⚡ Value Bets vs. Pinnacle (De-vigged)</h2>
+        <span class="subtle">Comparativa en tiempo real entre el modelo Poisson, el benchmark sharp de Pinnacle sin margen y las mejores cuotas disponibles</span>
+      </div>
+      <span class="not-ready" id="vp-status">Esperando datos</span>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:14px">
+      <label style="font-size:12px;color:#9fb0c7;display:flex;align-items:center;gap:6px">
+        Edge mín. (%):
+        <input id="vp-min-edge" type="number" value="3.0" step="0.5" min="0" max="50" style="width:68px;background:#101924;border:1px solid #26364b;color:#f3f7fc;border-radius:6px;padding:4px 6px">
+      </label>
+      <label style="font-size:12px;color:#9fb0c7;display:flex;align-items:center;gap:6px">
+        Cuota máx.:
+        <input id="vp-max-odds" type="number" value="4.50" step="0.1" min="1.2" max="20" style="width:74px;background:#101924;border:1px solid #26364b;color:#f3f7fc;border-radius:6px;padding:4px 6px">
+      </label>
+      <label style="font-size:12px;color:#9fb0c7;display:flex;align-items:center;gap:6px;cursor:pointer">
+        <input id="vp-only-pinnacle" type="checkbox">
+        Exigir referencia directa de Pinnacle
+      </label>
+      <button type="button" class="action-btn" id="vp-refresh-btn" style="margin-left:auto">Recalcular</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>PARTIDO / LIGA</th>
+            <th>MERCADO</th>
+            <th>CASA · CUOTA</th>
+            <th>FAIR (DE-VIGGED)</th>
+            <th>PROB. MODELO</th>
+            <th>EDGE</th>
+            <th>STAKE ¼ KELLY</th>
+          </tr>
+        </thead>
+        <tbody id="vp-tbody">
+          <tr><td colspan="7" style="text-align:center;color:#77889f;padding:22px">Analizando modelos y cuotas de mercado…</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="muted-note">Probabilidad justa calculada eliminando el overround (vigorish) de cada mercado completo. Cuando Pinnacle está presente se toma como precio justo sharp (etiqueta PIN). Stake sugerido: ¼ Kelly con tope del 3,0%.</p>
+  `;
+  grid.appendChild(card);
+
+  const escH = (v) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+  function removeOverround(oddsList) {
+    if (!Array.isArray(oddsList) || !oddsList.length) return null;
+    if (oddsList.some((o) => !Number.isFinite(o) || o <= 1.0)) return null;
+    const inv = oddsList.map((o) => 1 / o);
+    const sum = inv.reduce((a, b) => a + b, 0);
+    return sum > 0 ? inv.map((x) => x / sum) : null;
+  }
+
+  function quarterKelly(pModel, odds, maxPct = 3.0) {
+    if (!Number.isFinite(pModel) || !Number.isFinite(odds) || odds <= 1.0 || pModel <= 0 || pModel >= 1) return 0;
+    const b = odds - 1;
+    const fFull = Math.max(0, (pModel * b - (1 - pModel)) / b);
+    return Math.min(maxPct, Math.max(0, Math.round(fFull * 0.25 * 10000) / 100));
+  }
+
+  const LABELS = {
+    "1": "Victoria Local (1)",
+    "X": "Empate (X)",
+    "2": "Victoria Visitante (2)",
+    "OVER_2_5": "Más de 2,5 goles",
+    "UNDER_2_5": "Menos de 2,5 goles",
+    "BTTS_YES": "Ambos marcan · Sí",
+    "BTTS_NO": "Ambos marcan · No"
+  };
+
+  function extractMarketsFromBookmaker(bmData) {
+    const out = {};
+    if (!bmData || typeof bmData !== "object") return out;
+    const ml = bmData.ml || {};
+    const o1 = Number(ml["1"] ?? ml.home ?? ml.Home);
+    const ox = Number(ml["X"] ?? ml.x ?? ml.draw ?? ml.Draw);
+    const o2 = Number(ml["2"] ?? ml.away ?? ml.Away);
+    if (o1 > 1 && ox > 1 && o2 > 1) {
+      const nv = removeOverround([o1, ox, o2]);
+      if (nv) {
+        out["1"] = { odds: o1, fairProb: nv[0] };
+        out["X"] = { odds: ox, fairProb: nv[1] };
+        out["2"] = { odds: o2, fairProb: nv[2] };
+      }
+    }
+    const t25 = bmData.totals25 || {};
+    const ov = Number(t25.over ?? t25.Over);
+    const un = Number(t25.under ?? t25.Under);
+    if (ov > 1 && un > 1) {
+      const nv = removeOverround([ov, un]);
+      if (nv) {
+        out["OVER_2_5"] = { odds: ov, fairProb: nv[0] };
+        out["UNDER_2_5"] = { odds: un, fairProb: nv[1] };
+      }
+    }
+    const btts = bmData.btts || {};
+    const by = Number(btts.yes ?? btts.Yes ?? btts.si);
+    const bn = Number(btts.no ?? btts.No);
+    if (by > 1 && bn > 1) {
+      const nv = removeOverround([by, bn]);
+      if (nv) {
+        out["BTTS_YES"] = { odds: by, fairProb: nv[0] };
+        out["BTTS_NO"] = { odds: bn, fairProb: nv[1] };
+      }
+    }
+    return out;
+  }
+
+  let dbQuotesCache = new Map();
+  let lastDbFetch = 0;
+
+  async function hydrateFromSupabase(matchIds) {
+    if (typeof db === "undefined" || !matchIds.length) return;
+    if (Date.now() - lastDbFetch < 60000 && dbQuotesCache.size) return;
+    lastDbFetch = Date.now();
+    try {
+      const { data } = await db
+        .from("cuotas_mercado")
+        .select("partido_id,casa_apuestas,mercado,seleccion,cuota,hora_captura")
+        .in("partido_id", matchIds)
+        .order("hora_captura", { ascending: false })
+        .limit(2500);
+      const map = new Map();
+      for (const r of (data || [])) {
+        const pid = String(r.partido_id);
+        if (!map.has(pid)) map.set(pid, {});
+        const bmName = String(r.casa_apuestas || "Mercado").trim();
+        if (!map.get(pid)[bmName]) map.get(pid)[bmName] = { ml: {}, totals25: {}, btts: {} };
+        const m = String(r.mercado || "").toLowerCase();
+        const s = String(r.seleccion || "").toLowerCase();
+        const c = Number(r.cuota);
+        if (!(c > 1)) continue;
+        if (m.includes("1x2") || m.includes("h2h") || m.includes("winner")) {
+          if ((s === "1" || s === "home" || s === "local") && !map.get(pid)[bmName].ml["1"]) map.get(pid)[bmName].ml["1"] = c;
+          if ((s === "x" || s === "draw" || s === "empate") && !map.get(pid)[bmName].ml["X"]) map.get(pid)[bmName].ml["X"] = c;
+          if ((s === "2" || s === "away" || s === "visitante") && !map.get(pid)[bmName].ml["2"]) map.get(pid)[bmName].ml["2"] = c;
+        } else if (m.includes("2.5") || m.includes("total") || m.includes("goals")) {
+          if ((s.startsWith("over") || s.startsWith("mas")) && !map.get(pid)[bmName].totals25.over) map.get(pid)[bmName].totals25.over = c;
+          if ((s.startsWith("under") || s.startsWith("menos")) && !map.get(pid)[bmName].totals25.under) map.get(pid)[bmName].totals25.under = c;
+        } else if (m.includes("btts") || m.includes("ambos")) {
+          if ((s === "yes" || s === "si" || s === "sí") && !map.get(pid)[bmName].btts.yes) map.get(pid)[bmName].btts.yes = c;
+          if (s === "no" && !map.get(pid)[bmName].btts.no) map.get(pid)[bmName].btts.no = c;
+        }
+      }
+      dbQuotesCache = map;
+    } catch (_) {}
+  }
+
+  async function renderVP() {
+    const tbody = document.getElementById("vp-tbody");
+    const status = document.getElementById("vp-status");
+    if (!tbody || !status) return;
+
+    const modelsMap = window.__canchaModels;
+    if (!modelsMap || !modelsMap.size) {
+      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#77889f;padding:22px">Esperando cálculo de modelos de la jornada…</td></tr>';
+      status.textContent = "Calculando";
+      return;
+    }
+
+    const upcoming = [...modelsMap.values()].filter(
+      (x) => x.model && x.m && x.m.fecha_utc && new Date(x.m.fecha_utc).getTime() > Date.now()
+    );
+    const matchIds = upcoming.map((x) => Number(x.m.id)).filter(Number.isFinite);
+    await hydrateFromSupabase(matchIds);
+
+    const cacheById = new Map();
+    if (typeof bookmakerOddsCache !== "undefined" && bookmakerOddsCache?.data?.matches) {
+      for (const item of bookmakerOddsCache.data.matches) {
+        cacheById.set(String(item.id), item.bookmakers || {});
+      }
+    }
+
+    const minEdge = (Number(document.getElementById("vp-min-edge")?.value) || 3) / 100;
+    const maxOdds = Number(document.getElementById("vp-max-odds")?.value) || 4.5;
+    const onlyPin = Boolean(document.getElementById("vp-only-pinnacle")?.checked);
+
+    const rows = [];
+    for (const x of upcoming) {
+      const m = x.m;
+      const p = x.model;
+      const pid = String(m.id);
+      const bms = { ...(dbQuotesCache.get(pid) || {}), ...(cacheById.get(pid) || {}) };
+      const bmEntries = Object.entries(bms);
+      if (!bmEntries.length) continue;
+
+      const probs = {
+        "1": Number(p.metrics?.home_win_pct ?? 0) / 100,
+        "X": Number(p.metrics?.draw_pct ?? 0) / 100,
+        "2": Number(p.metrics?.away_win_pct ?? 0) / 100,
+        "OVER_2_5": Number(p.metrics?.over_2_5_pct ?? 0) / 100,
+        "UNDER_2_5": 1 - Number(p.metrics?.over_2_5_pct ?? 0) / 100,
+        "BTTS_YES": Number(p.metrics?.btts_pct ?? 0) / 100,
+        "BTTS_NO": 1 - Number(p.metrics?.btts_pct ?? 0) / 100
+      };
+
+      const parsedByBm = bmEntries.map(([name, data]) => ({
+        name,
+        isPin: name.toLowerCase().includes("pinnacle"),
+        markets: extractMarketsFromBookmaker(data)
+      }));
+
+      const pinBm = parsedByBm.find((b) => b.isPin);
+
+      for (const outcome of Object.keys(LABELS)) {
+        const pMod = probs[outcome];
+        if (!(pMod > 0 && pMod < 1)) continue;
+
+        let bestOffer = null;
+        for (const bm of parsedByBm) {
+          const mk = bm.markets[outcome];
+          if (!mk || mk.odds < 1.45 || mk.odds > maxOdds) continue;
+          if (!bestOffer || mk.odds > bestOffer.odds) {
+            bestOffer = { bookmaker: bm.name, odds: mk.odds, ownFair: mk.fairProb };
+          }
+        }
+        if (!bestOffer) continue;
+
+        const pinMk = pinBm?.markets?.[outcome];
+        if (onlyPin && !pinMk) continue;
+
+        const fairProb = pinMk ? pinMk.fairProb : bestOffer.ownFair;
+        const edge = pMod - fairProb;
+        if (edge < minEdge) continue;
+
+        const stakePct = quarterKelly(pMod, bestOffer.odds, 3.0);
+        if (stakePct <= 0) continue;
+
+        rows.push({
+          home: m.equipo_local?.nombre ?? m.home_name ?? "Local",
+          away: m.equipo_visitante?.nombre ?? m.away_name ?? "Visitante",
+          comp: m.competition_name ?? "",
+          date: typeof dateLabel === "function" ? dateLabel(m.fecha_utc) : String(m.fecha_utc).slice(0, 16),
+          label: LABELS[outcome],
+          bookmaker: bestOffer.bookmaker,
+          odds: bestOffer.odds,
+          fairOdds: 1 / fairProb,
+          fairPct: Math.round(fairProb * 1000) / 10,
+          modelPct: Math.round(pMod * 1000) / 10,
+          edgePct: Math.round(edge * 1000) / 10,
+          stakePct,
+          hasPin: Boolean(pinMk)
+        });
+      }
+    }
+
+    rows.sort((a, b) => b.edgePct - a.edgePct);
+    if (!rows.length) {
+      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#77889f;padding:22px">Ningún mercado supera el ${(minEdge * 100).toFixed(1)}% de edge con las cuotas disponibles.</td></tr>`;
+      status.textContent = "0 señales";
+      return;
+    }
+
+    status.textContent = `${rows.length} value bets`;
+    tbody.innerHTML = rows.map((r) => `
+      <tr>
+        <td><strong>${escH(r.home)} vs ${escH(r.away)}</strong><br><span class="subtle">${escH(r.comp)} · ${escH(r.date)}</span></td>
+        <td>${escH(r.label)}</td>
+        <td>${escH(r.bookmaker)} · <strong class="pr-value">${r.odds.toFixed(2)}</strong></td>
+        <td>${r.fairOdds.toFixed(2)} <span class="subtle">(${r.fairPct.toFixed(1)}%)</span>${r.hasPin ? ' <span style="color:#34d399;font-size:10px;font-weight:700">PIN</span>' : ''}</td>
+        <td>${r.modelPct.toFixed(1)}%</td>
+        <td style="color:#34d399;font-weight:700">+${r.edgePct.toFixed(1)}%</td>
+        <td><strong>${r.stakePct.toFixed(2)}%</strong></td>
+      </tr>
+    `).join("");
+  }
+
+  window.addEventListener("cancha:models-updated", renderVP);
+  document.getElementById("vp-refresh-btn")?.addEventListener("click", () => {
+    lastDbFetch = 0;
+    renderVP();
+  });
+  ["vp-min-edge", "vp-max-odds", "vp-only-pinnacle"].forEach((id) => {
+    document.getElementById(id)?.addEventListener("input", renderVP);
+  });
+  setTimeout(renderVP, 1500);
 })();
 </script>
 </body>
