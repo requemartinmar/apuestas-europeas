@@ -65,8 +65,10 @@ Deno.serve(async (request) => {
     .insert({ status: "running" }).select("id").single();
   if (runError || !run) return reply({ error: "could_not_start_run", detail: runError?.message }, 500);
 
+  const body = await request.json().catch(() => ({}));
+  const daysBack = Math.min(Math.max(Number(body?.days_back) || 10, 1), 21);
   const now = new Date();
-  const fromDate = new Date(now.getTime() - 3 * 86400000);
+  const fromDate = new Date(now.getTime() - daysBack * 86400000);
   const from = madridDate(fromDate);
   const to = madridDate(now);
   const season = seasonStartYear(now);
@@ -93,9 +95,9 @@ Deno.serve(async (request) => {
           fixturesChecked++;
 
           const { data: existing, error: existingError } = await db.from("player_match_stats")
-            .select("player_id,data_quality").eq("provider", "api-football").eq("fixture_id", fixtureId);
+            .select("player_id,data_quality,fouls_committed").eq("provider", "api-football").eq("fixture_id", fixtureId);
           if (existingError) throw new Error("DB lookup fixture " + fixtureId + ": " + existingError.message);
-          if (existing?.length && existing.every((row: any) => row.data_quality === "verified")) continue;
+          if (existing?.length && existing.every((row: any) => row.data_quality === "verified" && row.fouls_committed !== null)) continue;
 
           const playerData = await apiGet("/fixtures/players?fixture=" + fixtureId);
           const teams = Array.isArray(playerData.response) ? playerData.response : [];
@@ -110,8 +112,19 @@ Deno.serve(async (request) => {
               if (!playerId || !playerName || !stat) continue;
               const games = stat.games ?? {};
               const shots = stat.shots ?? {};
+              const goals = stat.goals ?? {};
+              const passes = stat.passes ?? {};
+              const tackles = stat.tackles ?? {};
+              const duels = stat.duels ?? {};
+              const dribbles = stat.dribbles ?? {};
+              const fouls = stat.fouls ?? {};
+              const cards = stat.cards ?? {};
+              const penalty = stat.penalty ?? {};
               const shotsTotal = asInt(shots.total);
               const shotsOn = asInt(shots.on);
+              const ratingNum = games.rating != null && Number.isFinite(Number(games.rating)) ? Number(games.rating) : null;
+              const passAccNum = passes.accuracy != null && Number.isFinite(Number(String(passes.accuracy).replace("%", "")))
+                ? Number(String(passes.accuracy).replace("%", "")) : null;
               rows.push({
                 provider: "api-football",
                 fixture_id: fixtureId,
@@ -127,8 +140,33 @@ Deno.serve(async (request) => {
                 minutes_played: asInt(games.minutes),
                 is_substitute: typeof games.substitute === "boolean" ? games.substitute : null,
                 position: typeof games.position === "string" ? games.position : null,
+                rating: ratingNum,
+                offsides: asInt(stat.offsides),
                 shots_total: shotsTotal,
                 shots_on_target: shotsOn,
+                goals: asInt(goals.total),
+                assists: asInt(goals.assists),
+                saves: asInt(goals.saves),
+                passes_total: asInt(passes.total),
+                passes_key: asInt(passes.key),
+                pass_accuracy: passAccNum,
+                tackles_total: asInt(tackles.total),
+                tackles_blocks: asInt(tackles.blocks),
+                interceptions: asInt(tackles.interceptions),
+                duels_total: asInt(duels.total),
+                duels_won: asInt(duels.won),
+                dribbles_attempts: asInt(dribbles.attempts),
+                dribbles_success: asInt(dribbles.success),
+                dribbles_past: asInt(dribbles.past),
+                fouls_drawn: asInt(fouls.drawn),
+                fouls_committed: asInt(fouls.committed),
+                yellow_cards: asInt(cards.yellow),
+                red_cards: asInt(cards.red),
+                penalty_won: asInt(penalty.won),
+                penalty_committed: asInt(penalty.commited ?? penalty.committed),
+                penalty_scored: asInt(penalty.scored),
+                penalty_missed: asInt(penalty.missed),
+                penalty_saved: asInt(penalty.saved),
                 data_quality: shotsTotal !== null && shotsOn !== null ? "verified" : "partial",
                 source_status: status,
                 raw_payload: playerBlock,

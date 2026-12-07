@@ -980,10 +980,28 @@
           const seenPlayers=new Set();
           lineups=(recentLineups??[]).filter(p=>{const key=String(p.equipo_id??p.equipo)+':'+String(p.jugador_id);if(seenPlayers.has(key))return false;seenPlayers.add(key);return true;});
         }
-        const playerIds=[...new Set(lineups.map(p=>Number(p.jugador_id)).filter(Number.isFinite))];
-        if(playerIds.length){
-          const {data}=await db.from('player_match_stats').select('fixture_id,player_id,player_name,team_id,team_name,match_date,minutes_played,is_substitute,position,shots_total,shots_on_target,goals,assists,saves,rating,offsides,passes_total,passes_key,pass_accuracy,tackles_total,tackles_blocks,interceptions,duels_total,duels_won,dribbles_attempts,dribbles_success,dribbles_past,fouls_drawn,fouls_committed,yellow_cards,red_cards,penalty_won,penalty_committed,penalty_scored,penalty_missed,penalty_saved,xg,npxg').in('player_id',playerIds).order('match_date',{ascending:false}).limit(500);
+        const normTxt=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9\s]/g,' ').replace(/\s+/g,' ').trim();
+        const teamAliases=name=>{
+          const n=normTxt(name);
+          if(!n)return [];
+          const clean=n.replace(/\b(fc|cf|cd|ud|rcd|ca|real|club|de|futbol|balompie|ac|as|ssc|vfb|borussia|sporting|atletico)\b/g,' ').replace(/\s+/g,' ').trim();
+          return [...new Set([name,n,clean].filter(x=>x&&x.length>=3))];
+        };
+        const teamTokens=[...new Set([...teamAliases(home),...teamAliases(away)])];
+        const orFilter=teamTokens.map(t=>`team_name.ilike.%${t.replace(/[%_,]/g,'')}%`).join(',');
+        if(orFilter){
+          const {data}=await db.from('player_match_stats').select('fixture_id,player_id,player_name,team_id,team_name,match_date,minutes_played,is_substitute,position,shots_total,shots_on_target,goals,assists,saves,rating,offsides,passes_total,passes_key,pass_accuracy,tackles_total,tackles_blocks,interceptions,duels_total,duels_won,dribbles_attempts,dribbles_success,dribbles_past,fouls_drawn,fouls_committed,yellow_cards,red_cards,penalty_won,penalty_committed,penalty_scored,penalty_missed,penalty_saved,xg,npxg').or(orFilter).order('match_date',{ascending:false}).limit(600);
           playerStats=data??[];
+        }
+        if(!lineups.length && playerStats.length){
+          const seen=new Set();
+          lineups=playerStats.filter(r=>{
+            const k=normTxt(r.team_name)+':'+String(r.player_id||normTxt(r.player_name));
+            if(seen.has(k))return false;seen.add(k);return true;
+          }).map(r=>({
+            equipo:r.team_name,equipo_id:r.team_id,jugador:r.player_name,jugador_id:r.player_id,
+            posicion:r.position,titular:r.is_substitute===false,dorsal:null,formacion:null,fuente_url:null
+          }));
         }
       }
       const goals=events.filter(e=>String(e.tipo??'').toLowerCase()==='goal'&&e.jugador&&!/missed|cancel|disallowed/i.test(String(e.detalle??'')+' '+String(e.comentario??'')));
@@ -1032,26 +1050,48 @@
         'yellow_cards','red_cards','penalty_won','penalty_committed','penalty_scored','penalty_missed',
         'penalty_saved','xg','npxg','rating'
       ];
+      const normName=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9\s]/g,' ').replace(/\s+/g,' ').trim();
+      const sameTeam=(a,b)=>{
+        const na=normName(a),nb=normName(b);
+        if(!na||!nb)return false;
+        if(na===nb||na.includes(nb)||nb.includes(na))return true;
+        const ca=na.replace(/\b(fc|cf|cd|ud|rcd|ca|real|club|de|futbol|balompie|ac|as|ssc|vfb|borussia|sporting|atletico)\b/g,' ').replace(/\s+/g,' ').trim();
+        const cb=nb.replace(/\b(fc|cf|cd|ud|rcd|ca|real|club|de|futbol|balompie|ac|as|ssc|vfb|borussia|sporting|atletico)\b/g,' ').replace(/\s+/g,' ').trim();
+        return Boolean(ca&&cb&&(ca===cb||ca.includes(cb)||cb.includes(ca)));
+      };
+      const samePlayer=(p,r)=>{
+        if(Number(p.jugador_id)>0 && String(p.jugador_id)===String(r.player_id))return true;
+        if(!sameTeam(p.equipo,r.team_name))return false;
+        const np=normName(p.jugador),nr=normName(r.player_name);
+        if(!np||!nr)return false;
+        if(np===nr)return true;
+        const tp=np.split(' '),tr=nr.split(' ');
+        const lastP=tp[tp.length-1],lastR=tr[tr.length-1];
+        if(lastP.length>=4 && lastP===lastR){
+          if(tp.length===1||tr.length===1)return true;
+          if(tp[0][0]===tr[0][0])return true;
+        }
+        return false;
+      };
+      const sameMatchDate=(r)=>Math.abs(new Date(r.match_date).getTime()-kickoff)<36*3600000;
       const hasPlayerActivity=p=>{
-        const candidates=playerStats.filter(r=>String(r.player_id)===String(p.jugador_id)&&
-          (m.estado==='FINISHED'?Number(r.fixture_id)===Number(p.fixture_id):new Date(r.match_date).getTime()<kickoff));
+        const candidates=playerStats.filter(r=>samePlayer(p,r)&&
+          (m.estado==='FINISHED'?sameMatchDate(r):new Date(r.match_date).getTime()<kickoff));
         return candidates.some(r=>activityMetricKeys.some(key=>r[key]!=null&&Number(r[key])>0));
       };
-      // La alineación se conserva en la base de datos, pero el informe solo incluye
-      // futbolistas con alguna estadística individual positiva y confirmada.
       lineups=lineups.filter(hasPlayerActivity);
       const playerTableHtml=(teamRows)=>{
         const rows=teamRows.map(p=>{
           const kickoff=new Date(m.fecha_utc??0).getTime();
-          const current=m.estado==='FINISHED'?playerStats.find(r=>String(r.player_id)===String(p.jugador_id)&&Number(r.fixture_id)===Number(p.fixture_id)):null;
-          const prior=playerStats.filter(r=>String(r.player_id)===String(p.jugador_id)&&new Date(r.match_date).getTime()<kickoff&&Number(r.minutes_played??0)>0).sort((a,b)=>new Date(b.match_date)-new Date(a.match_date)).slice(0,5);
+          const current=m.estado==='FINISHED'?playerStats.find(r=>samePlayer(p,r)&&sameMatchDate(r)):null;
+          const prior=playerStats.filter(r=>samePlayer(p,r)&&new Date(r.match_date).getTime()<kickoff&&Number(r.minutes_played??0)>0).sort((a,b)=>new Date(b.match_date)-new Date(a.match_date)).slice(0,5);
           const values=Object.fromEntries(playerMetricDefs.map(([key])=>{
             if(m.estado==='FINISHED')return [key,current?.[key]!=null?Number(current[key]):null];
             if(current?.[key]!=null)return [key,Number(current[key])];
             const samples=prior.map(r=>r[key]).filter(v=>v!=null).map(Number).filter(Number.isFinite);
             return [key,samples.length?samples.reduce((x,y)=>x+y,0)/samples.length:null];
           }));
-          const priorAll=playerStats.filter(r=>String(r.player_id)===String(p.jugador_id)&&new Date(r.match_date).getTime()<kickoff&&Number(r.minutes_played??0)>0).sort((a,b)=>new Date(b.match_date)-new Date(a.match_date));
+          const priorAll=playerStats.filter(r=>samePlayer(p,r)&&new Date(r.match_date).getTime()<kickoff&&Number(r.minutes_played??0)>0).sort((a,b)=>new Date(b.match_date)-new Date(a.match_date));
           const consecutiveStarts=priorAll.findIndex(r=>r.is_substitute===true);
           const startRun=consecutiveStarts<0?priorAll.length:consecutiveStarts;
           const scoringRun=prior.findIndex(r=>Number(r.goals??0)<1);
