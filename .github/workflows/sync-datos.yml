@@ -1,0 +1,38 @@
+name: Sincronizar Partidos y Estadisticas
+
+on:
+  schedule:
+    # Ejecuta a las 07:30 UTC (08:30/09:30 hora peninsular) y a las 23:15 UTC (tras jornadas europeas/ligueras)
+    - cron: "30 7 * * *"
+    - cron: "15 23 * * *"
+  workflow_dispatch:
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sincronizar calendario y marcadores (football-data.org)
+        env:
+          SUPABASE_URL: https://ieqwkcznmbvewtavbpbn.supabase.co
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          SYNC_FUNCTION_SECRET: ${{ secrets.SYNC_FUNCTION_SECRET }}
+        run: |
+          curl -fsS -X POST "$SUPABASE_URL/functions/v1/sync-football-data" \
+            -H "apikey: $SUPABASE_ANON_KEY" \
+            -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            -H "x-sync-secret: $SYNC_FUNCTION_SECRET" \
+            -H "Content-Type: application/json" \
+            -d '{"days_back": 3, "days_ahead": 7}'
+
+      - name: Sincronizar estadisticas postpartido (open-matchday)
+        env:
+          SUPABASE_URL: https://ieqwkcznmbvewtavbpbn.supabase.co
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          SYNC_FUNCTION_SECRET: ${{ secrets.SYNC_FUNCTION_SECRET }}
+        run: |
+          curl -fsS -X POST "$SUPABASE_URL/functions/v1/sync-open-matchday-stats" \
+            -H "apikey: $SUPABASE_ANON_KEY" \
+            -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            -H "x-sync-secret: $SYNC_FUNCTION_SECRET" \
+            -H "Content-Type: application/json" \
+            -d '{"days_back": 14}'
