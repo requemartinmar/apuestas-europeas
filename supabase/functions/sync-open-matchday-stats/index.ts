@@ -15,6 +15,29 @@ const COMPETITION_FOLDERS: Array<{ id: string; folder: string; name: string }> =
   { id: "848", folder: "UEFA_1_conference-league", name: "UEFA Conference League" },
 ];
 
+/** Equivalencias canonicas para abreviaturas habituales en CSV externos */
+const CANONICAL_ALIASES: Record<string, string[]> = {
+  "man city": ["manchester city"],
+  "man utd": ["manchester united"],
+  "nott m forest": ["nottingham forest"],
+  "spurs": ["tottenham hotspur", "tottenham"],
+  "atleti": ["atletico madrid", "club atletico de madrid", "atletico de madrid"],
+  "atletico de madrid": ["club atletico de madrid", "atletico madrid"],
+  "b dortmund": ["borussia dortmund"],
+  "paris": ["paris saint germain", "psg"],
+  "inter": ["internazionale", "inter milan", "internazionale milano"],
+  "internazionale": ["inter", "inter milan", "internazionale milano"],
+  "s bratislava": ["slovan bratislava"],
+  "shakhtar": ["shakhtar donetsk"],
+  "r racing club": ["racing santander", "real racing club", "racing de santander"],
+  "rc deportivo": ["deportivo la coruna", "deportivo de la coruna"],
+  "deportivo": ["deportivo la coruna", "deportivo de la coruna"],
+  "celta": ["celta vigo", "celta de vigo"],
+  "sporting cp": ["sporting lisbon", "sporting clube de portugal"],
+  "aek athens": ["aek atinas", "aek"],
+  "club brugge": ["club brujas", "brujas"],
+};
+
 const env = (key: string) => Deno.env.get(key)?.trim() ?? "";
 
 const reply = (body: unknown, status = 200) =>
@@ -28,7 +51,7 @@ function normalizeTeamName(value: unknown): string {
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
-    .replace(/\b(fc|cf|sc|ac|as|ssc|rc|rcd|ud|cd|sd|ca|fk|sk|bk|sv|vfb|vfl|tsg|fsv|rb|1\.)\b/g, " ")
+    .replace(/\b(fc|cf|sc|ac|as|ssc|acf|ss|us|uc|rc|rcd|ud|cd|sd|ca|fk|sk|bk|sv|vfb|vfl|tsg|fsv|rb|1\.|1909|1907|1913|1899|1898|1904)\b/g, " ")
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 }
@@ -41,7 +64,6 @@ function parseNullableInt(raw: string | undefined): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-/** Parser RFC 4180 sencillo con soporte para campos entre comillas y comas internas. */
 function parseCsvRows(csvText: string): Array<Record<string, string>> {
   const clean = csvText.replace(/^\uFEFF/, "");
   const rows: string[][] = [];
@@ -158,11 +180,16 @@ Deno.serve(async (req) => {
     const { data: aliasRows } = await db.from("equipo_alias").select("equipo_id,hist_team");
 
     const normToEquipoIds = new Map<string, Set<string>>();
+    const allNormalizedEntries: Array<{ norm: string; id: string }> = [];
+
     const registerAlias = (norm: string, id: unknown) => {
       if (!norm || id == null) return;
       const key = String(id);
       if (!normToEquipoIds.has(norm)) normToEquipoIds.set(norm, new Set());
-      normToEquipoIds.get(norm)!.add(key);
+      if (!normToEquipoIds.get(norm)!.has(key)) {
+        normToEquipoIds.get(norm)!.add(key);
+        allNormalizedEntries.push({ norm, id: key });
+      }
     };
 
     for (const eq of equiposRows ?? []) {
@@ -173,8 +200,38 @@ Deno.serve(async (req) => {
       registerAlias(normalizeTeamName(al.hist_team), al.equipo_id);
     }
 
-    const cutoffIso = new Date(Date.now() - daysBack * 24 * 60 * 60 * 1000).toISOString();
+    const resolveCandidates = (rawName: string): Set<string> => {
+      const norm = normalizeTeamName(rawName);
+      const result = new Set<string>();
+      if (!norm) return result;
 
+      const variants = [norm, ...(CANONICAL_ALIASES[norm] ?? [])];
+      for (const v of variants) {
+        for (const id of normToEquipoIds.get(v) ?? []) {
+          result.add(id);
+        }
+      }
+      if (result.size > 0) return result;
+
+      // Fallback por subcadena/palabra completa cuando un nombre es prefijo o parte de otro (>= 5 chars)
+      for (const v of variants) {
+        if (v.length < 5) continue;
+        for (const entry of allNormalizedEntries) {
+          if (
+            entry.norm === v ||
+            entry.norm.startsWith(`${v} `) ||
+            entry.norm.endsWith(` ${v}`) ||
+            entry.norm.includes(` ${v} `) ||
+            v.startsWith(`${entry.norm} `)
+          ) {
+            result.add(entry.id);
+          }
+        }
+      }
+      return result;
+    };
+
+    const cutoffIso = new Date(Date.now() - daysBack * 24 * 60 * 60 * 1000).toISOString();
     const summary: Array<Record<string, unknown>> = [];
 
     for (const comp of targets) {
@@ -223,15 +280,13 @@ Deno.serve(async (req) => {
       let unmatched = 0;
 
       for (const r of csvRows) {
-        const homeNorm = normalizeTeamName(r.home);
-        const awayNorm = normalizeTeamName(r.away);
-        const homeCandidates = normToEquipoIds.get(homeNorm);
-        const awayCandidates = normToEquipoIds.get(awayNorm);
+        const homeCandidates = resolveCandidates(r.home);
+        const awayCandidates = resolveCandidates(r.away);
 
         const candidateMatch = (partidosRows ?? []).find((p) => {
           if (dayDiffAbs(p.fecha_utc, r.date) > 1.5) return false;
-          const hOk = homeCandidates?.has(String(p.equipo_local_id)) ?? false;
-          const aOk = awayCandidates?.has(String(p.equipo_visitante_id)) ?? false;
+          const hOk = homeCandidates.has(String(p.equipo_local_id));
+          const aOk = awayCandidates.has(String(p.equipo_visitante_id));
           return hOk && aOk;
         });
 
