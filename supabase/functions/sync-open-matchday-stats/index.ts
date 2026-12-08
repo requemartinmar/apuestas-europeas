@@ -34,7 +34,8 @@ const CANONICAL_ALIASES: Record<string, string[]> = {
   "deportivo": ["deportivo la coruna", "deportivo de la coruna"],
   "celta": ["celta vigo", "celta de vigo"],
   "sporting cp": ["sporting lisbon", "sporting clube de portugal"],
-  "aek athens": ["aek atinas", "aek"],
+  "aek athens": ["pae aek", "aek atinas", "aek"],
+  "lens": ["racing club de lens", "rc lens"],
   "club brugge": ["club brujas", "brujas"],
 };
 
