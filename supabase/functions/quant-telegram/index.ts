@@ -817,11 +817,11 @@ if(mode==="menu"){
   const seen=new Set<string>();
   const bestPlayers=chosen.flatMap((x:any)=>x.playerMarkets?.candidates??[])
    .filter((p:any)=>p.n>=5&&p.minutes>=300&&p.hitPct>=65)
-   .sort((a:any,b:any)=>b.hitPct-a.hitPct||b.n-a.n||b.avg-a.avg)
+   .sort((a:any,b:any)=>(a.sourcePriority??1)-(b.sourcePriority??1)||b.hitPct-a.hitPct||b.n-a.n||b.avg-a.avg)
    .filter((p:any)=>{if(seen.has(p.playerKey))return false;seen.add(p.playerKey);return true;})
    .slice(0,3);
   msg+="\n\n🎯 <b>MEJORES TIPS INDIVIDUALES</b>\n"+(bestPlayers.length
-   ?bestPlayers.map((p:any)=>"• <b>"+esc(p.name)+"</b> ("+esc(p.team)+") · "+esc(p.market)+" · "+p.avg.toFixed(2)+"/partido · "+p.hitPct.toFixed(0)+"% ("+p.n+" partidos)").join("\n")
+   ?bestPlayers.map((p:any)=>"• <b>"+esc(p.name)+"</b> ("+esc(p.team)+") · "+esc(p.market)+" · "+p.avg.toFixed(2)+"/partido · "+p.hitPct.toFixed(0)+"% ("+p.n+" partidos) · "+esc(p.sourceLabel)).join("\n")
    :"No hay pronósticos individuales con muestra verificada suficiente (mínimo 5 partidos, 300 minutos y 65% de acierto).");
  }
  const heading=mode==="top3"?`🏆 <b>TOP 3 CANCHA · ${firstDay}</b>`:mode==="search"?`🔎 <b>CANCHA · BÚSQUEDA (${CANCHA_LOOKAHEAD_DAYS} DÍAS)</b>`:`⚽ <b>CANCHA · PRÓXIMA JORNADA (${firstDay})</b>`;
@@ -837,12 +837,16 @@ if(mode==="menu"){
   }
  }
  const blocks:string[]=[];
-
  const separator="\n\n━━━━━━━━━━━━━━\n\n";
  const entries=msg.split(separator);
- for(let i=0;i<entries.length;i+=3){
-  blocks.push(entries.slice(i,i+3).join(separator));
+ let current="";
+ const maxTelegramBody=3300;
+ for(const entry of entries){
+  const next=current?current+separator+entry:entry;
+  if(current&&next.length>maxTelegramBody){blocks.push(current);current=entry;}
+  else current=next;
  }
+ if(current)blocks.push(current);
  for(let i=0;i<blocks.length;i++){
   await telegram("sendMessage",{
    chat_id:chatId,
