@@ -395,12 +395,10 @@ if(mode==="menu"){
   const {data:oddsRows}=mIds.length?await supabase.from("cuotas_mercado").select("partido_id,casa_apuestas,mercado,seleccion,cuota,hora_captura").in("partido_id",mIds).order("hora_captura",{ascending:false}).limit(1500):{data:[]};
   const oddsByMatch=new Map<number,any[]>();
   for(const o of oddsRows??[]){const pid=Number(o.partido_id);if(!oddsByMatch.has(pid))oddsByMatch.set(pid,[]);oddsByMatch.get(pid)!.push(o);}
-  const since30d=new Date(Date.now()-30*86400000).toISOString();
   const {data:pStats}=await supabase.from("player_match_stats")
    .select("provider,fixture_id,league_id,season,data_quality,source_status,player_id,player_name,team_name,match_date,minutes_played,is_substitute,goals,shots_total,shots_on_target,yellow_cards,red_cards,fouls_committed,raw_payload")
-   .gte("match_date",since30d)
    .order("match_date",{ascending:false})
-   .limit(2000);
+   .limit(5000);
   const numIds=ids.map((x:string)=>Number(x)).filter((n:number)=>Number.isFinite(n));
   const [finH,finA]=numIds.length?await Promise.all([
    supabase.from("partidos").select("fecha_utc,equipo_local_id,equipo_visitante_id,goles_local,goles_visitante").eq("estado","FINISHED").not("goles_local","is",null).not("goles_visitante","is",null).in("equipo_local_id",numIds).order("fecha_utc",{ascending:false}).limit(500),
@@ -569,9 +567,9 @@ if(mode==="menu"){
     ...hotPlayers(String(ah?.hist_team??m.equipo_local?.nombre??""),String(m.equipo_local?.nombre??"Local")),
     ...hotPlayers(String(aa?.hist_team??m.equipo_visitante?.nombre??""),String(m.equipo_visitante?.nombre??"Visitante")),
    ];
-   const buildPlayerMarkets=(teamRawName:string,dispLabel:string)=>{
-    const tn=normalizeName(teamRawName);
-    const validRows=(pStats??[]).filter((r:any)=>
+   const isChampions=/champions/i.test(String(m.competicion?.nombre??""));
+   const buildPlayerMarkets=(teamRawName:string,dispLabel:string,sourceRows:any[],sourceLabel:string,sourcePriority:number)=>{
+    const validRows=sourceRows.filter((r:any)=>
      teamKey(String(r.team_name??""))===teamKey(teamRawName) &&
      String(r.data_quality??"").toLowerCase()==="verified" &&
      String(r.source_status??"").toUpperCase()==="FT" &&
@@ -606,10 +604,10 @@ if(mode==="menu"){
      return {...p,games,n,minutes,starts,total,goalsHit:hits("goals",1),shotsHit:hits("shots",2),cardsHit:hits("cards",1),foulsHit:hits("fouls",2)};
     }).filter((p:any)=>p.n>=5&&p.minutes>=300);
     const specs=[
-     {key:"goals",title:"⚽ GOLEADORES",hit:"goalsHit",line:"marcó en",avgLabel:"goles/partido"},
-     {key:"shots",title:"🎯 TIROS Y TIROS A PUERTA",hit:"shotsHit",line:"hizo 2+ tiros en",avgLabel:"tiros/partido"},
-     {key:"cards",title:"🟨 TARJETAS",hit:"cardsHit",line:"vio 1+ tarjeta en",avgLabel:"tarjetas/partido"},
-     {key:"fouls",title:"🚩 FALTAS",hit:"foulsHit",line:"cometió 2+ faltas en",avgLabel:"faltas/partido"}
+     {key:"goals",title:"⚽ GOLEADORES",hit:"goalsHit",avgLabel:"goles/partido"},
+     {key:"shots",title:"🎯 TIROS Y TIROS A PUERTA",hit:"shotsHit",avgLabel:"tiros/partido"},
+     {key:"cards",title:"🟨 TARJETAS",hit:"cardsHit",avgLabel:"tarjetas/partido"},
+     {key:"fouls",title:"🚩 FALTAS",hit:"foulsHit",avgLabel:"faltas/partido"}
     ];
     const sections=specs.map((sp:any)=>{
      const ranked=rows.map((p:any)=>({...p,avg:p.total[sp.key]/p.n,per90:p.minutes?p.total[sp.key]*90/p.minutes:0,hitPct:p[sp.hit]/p.n*100}))
@@ -622,19 +620,31 @@ if(mode==="menu"){
       const confidence=p.n>=8?"muestra amplia":"muestra limitada";
       return "• <b>"+esc(p.name)+"</b> ("+esc(p.team)+"): "+p.avg.toFixed(2)+" "+sp.avgLabel+" · "+per90.toFixed(2)+"/90"+extra+" · "+p.hitPct.toFixed(0)+"% ("+p[sp.hit]+"/"+p.n+") · "+p.minutes+" min · "+p.starts+" titularidades · últ.5: "+last5+" · "+confidence;
      });
-     return {title:sp.title,lines, candidates:ranked.map((p:any)=>({name:p.name,team:p.team,market:sp.title,avg:p.avg,hitPct:p.hitPct,n:p.n,minutes:p.minutes,playerKey:normalizeName(p.name)+"|"+sp.key}))};
+     return {title:sp.title,lines,candidates:ranked.map((p:any)=>({name:p.name,team:p.team,market:sp.title,avg:p.avg,hitPct:p.hitPct,n:p.n,minutes:p.minutes,sourceLabel,sourcePriority,playerKey:teamKey(p.team)+"|"+normalizeName(p.name)}))};
     });
-    return {sections,candidates:sections.flatMap((s:any)=>s.candidates)};
+    return {sections,candidates:sections.flatMap((x:any)=>x.candidates)};
    };
-   const homePlayerMarkets=buildPlayerMarkets(String(m.equipo_local?.nombre??""),String(m.equipo_local?.nombre??"Local"));
-   const awayPlayerMarkets=buildPlayerMarkets(String(m.equipo_visitante?.nombre??""),String(m.equipo_visitante?.nombre??"Visitante"));
-   const playerMarkets={sections:["⚽ GOLEADORES","🎯 TIROS Y TIROS A PUERTA","🟨 TARJETAS","🚩 FALTAS"].map((title:string)=>{
-    const hsec=homePlayerMarkets.sections.find((x:any)=>x.title===title),asec=awayPlayerMarkets.sections.find((x:any)=>x.title===title);
-    const hlines=(hsec?.lines??[]).map((line:string)=>"🏠 "+line);
-    const alines=(asec?.lines??[]).map((line:string)=>"✈️ "+line);
-    const empty=(homePlayerMarkets.sections.find((x:any)=>x.title===title)?.lines?.length??0)+(awayPlayerMarkets.sections.find((x:any)=>x.title===title)?.lines?.length??0)===0;
-    return {title,lines:empty?["<i>Sin muestra suficiente: se requieren al menos 5 partidos verificados y 300 minutos por jugador.</i>"]:[...hlines,...alines]};
-   }),candidates:[...homePlayerMarkets.candidates,...awayPlayerMarkets.candidates]};
+   const globalRows=pStats??[];
+   const championsRows=globalRows.filter((r:any)=>Number(r.league_id)===2);
+   const homeGlobal=buildPlayerMarkets(String(m.equipo_local?.nombre??""),String(m.equipo_local?.nombre??"Local"),globalRows,"GLOBAL · TODAS LAS COMPETICIONES",1);
+   const awayGlobal=buildPlayerMarkets(String(m.equipo_visitante?.nombre??""),String(m.equipo_visitante?.nombre??"Visitante"),globalRows,"GLOBAL · TODAS LAS COMPETICIONES",1);
+   const homeChampions=isChampions?buildPlayerMarkets(String(m.equipo_local?.nombre??""),String(m.equipo_local?.nombre??"Local"),championsRows,"CHAMPIONS",0):{sections:[],candidates:[]};
+   const awayChampions=isChampions?buildPlayerMarkets(String(m.equipo_visitante?.nombre??""),String(m.equipo_visitante?.nombre??"Visitante"),championsRows,"CHAMPIONS",0):{sections:[],candidates:[]};
+   const categoryTitles=["⚽ GOLEADORES","🎯 TIROS Y TIROS A PUERTA","🟨 TARJETAS","🚩 FALTAS"];
+   const sources=isChampions?[
+    {label:"CHAMPIONS",home:homeChampions,away:awayChampions},
+    {label:"GLOBAL · TODAS LAS COMPETICIONES",home:homeGlobal,away:awayGlobal}
+   ]:[{label:"GLOBAL · TODAS LAS COMPETICIONES",home:homeGlobal,away:awayGlobal}];
+   const playerMarkets={
+    sections:sources.flatMap((source:any)=>categoryTitles.map((title:string)=>{
+     const hsec=source.home.sections.find((x:any)=>x.title===title),asec=source.away.sections.find((x:any)=>x.title===title);
+     const hlines=(hsec?.lines??[]).map((line:string)=>"🏠 "+line);
+     const alines=(asec?.lines??[]).map((line:string)=>"✈️ "+line);
+     const empty=hlines.length+alines.length===0;
+     return {title:title+" · "+source.label,lines:empty?["<i>Sin muestra suficiente: mínimo 5 partidos verificados y 300 minutos por jugador.</i>"]:[...hlines,...alines]};
+    })),
+    candidates:[...homeChampions.candidates,...awayChampions.candidates,...homeGlobal.candidates,...awayGlobal.candidates]
+   };
    const ph=pois(lh),pa=pois(la);
    let o15=0,o25=0,bt=0,w=0,d=0,l=0;
    let bestH={p:-1,h:1,a:0},bestD={p:-1,h:1,a:1},bestA={p:-1,h:0,a:1};
