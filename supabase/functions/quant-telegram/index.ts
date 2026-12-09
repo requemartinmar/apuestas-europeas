@@ -578,7 +578,7 @@ if(mode==="menu"){
     );
     const players=new Map<string,any>();
     for(const r of validRows){
-     const key=r.player_id!=null?String(r.player_id):normalizeName(String(r.player_name));
+     const key=normalizeName(String(r.player_name));
      if(!players.has(key))players.set(key,{name:String(r.player_name),team:dispLabel,fixtures:new Map()});
      const p=players.get(key),fid=String(r.fixture_id);
      const existing=p.fixtures.get(fid);
