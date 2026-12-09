@@ -41,7 +41,7 @@ function esc(value: unknown): string {
 export function formatUpcomingFixturesMessages(
   data: UpcomingFixture[],
   now: Date,
-  lookaheadDays = 1,
+  lookaheadDays = 21,
   maxMessageChars = 3500,
 ): string[] {
   if (!Number.isFinite(now.getTime())) {
@@ -149,10 +149,9 @@ export function formatUpcomingFixturesMessages(
     }
   }
 
-  const rangeLabel = lookaheadDays === 1 ? "MAÑANA" : lookaheadDays + " DÍAS";
   const header =
-    "📅 <b>PRÓXIMOS PARTIDOS · " + rangeLabel +
-    "</b>\nCalendario verificado; sin probabilidades cuando no hay histórico suficiente.\n\n";
+    "📅 <b>PRÓXIMOS PARTIDOS · " + lookaheadDays +
+    " DÍAS</b>\nCalendario verificado; sin probabilidades cuando no hay histórico suficiente.\n\n";
 
   const chunks: string[] = [];
   let current = "";
