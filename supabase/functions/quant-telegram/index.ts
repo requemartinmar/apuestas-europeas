@@ -397,7 +397,7 @@ if(mode==="menu"){
   for(const o of oddsRows??[]){const pid=Number(o.partido_id);if(!oddsByMatch.has(pid))oddsByMatch.set(pid,[]);oddsByMatch.get(pid)!.push(o);}
   const since30d=new Date(Date.now()-30*86400000).toISOString();
   const {data:pStats}=await supabase.from("player_match_stats")
-   .select("provider,fixture_id,league_id,season,data_quality,source_status,player_id,player_name,team_name,match_date,minutes_played,goals,shots_total,shots_on_target,yellow_cards,red_cards,fouls_committed,raw_payload")
+   .select("provider,fixture_id,league_id,season,data_quality,source_status,player_id,player_name,team_name,match_date,minutes_played,is_substitute,goals,shots_total,shots_on_target,yellow_cards,red_cards,fouls_committed,raw_payload")
    .gte("match_date",since30d)
    .order("match_date",{ascending:false})
    .limit(2000);
@@ -572,7 +572,7 @@ if(mode==="menu"){
    const buildPlayerMarkets=(teamRawName:string,dispLabel:string)=>{
     const tn=normalizeName(teamRawName);
     const validRows=(pStats??[]).filter((r:any)=>
-     normalizeName(String(r.team_name??""))===tn &&
+     teamKey(String(r.team_name??""))===teamKey(teamRawName) &&
      String(r.data_quality??"").toLowerCase()==="verified" &&
      String(r.source_status??"").toUpperCase()==="FT" &&
      r.fixture_id!=null && String(r.player_name??"").trim()!=="" &&
@@ -588,7 +588,7 @@ if(mode==="menu"){
      if(existing && existing.provider==="api-football" && provider!=="api-football")continue;
      const raw=r.raw_payload?.statistics?.[0]??{};
      p.fixtures.set(fid,{
-      provider,minutes:Number(r.minutes_played??0),
+      provider,minutes:Number(r.minutes_played??0),starts:r.is_substitute===false||r.is_substitute===0,
       goals:Number(r.goals??raw.goals?.total??0),
       shots:Number(r.shots_total??raw.shots?.total??0),
       sot:Number(r.shots_on_target??raw.shots?.on??0),
@@ -599,12 +599,12 @@ if(mode==="menu"){
     }
     const rows=[...players.values()].map((p:any)=>{
      const games=[...p.fixtures.values()].sort((a:any,b:any)=>String(b.date).localeCompare(String(a.date)));
-     const n=games.length,minutes=games.reduce((v:number,g:any)=>v+g.minutes,0);
+     const n=games.length,minutes=games.reduce((v:number,g:any)=>v+g.minutes,0),starts=games.filter((g:any)=>g.starts).length;
      const sum=(k:string)=>games.reduce((v:number,g:any)=>v+Number(g[k]??0),0);
      const total={goals:sum("goals"),shots:sum("shots"),sot:sum("sot"),cards:sum("cards"),fouls:sum("fouls")};
      const hits=(k:string,line:number)=>games.filter((g:any)=>Number(g[k]??0)>=line).length;
-     return {...p,games,n,minutes,total,goalsHit:hits("goals",1),shotsHit:hits("shots",2),cardsHit:hits("cards",1),foulsHit:hits("fouls",2)};
-    }).filter((p:any)=>p.n>=4&&p.minutes>=240);
+     return {...p,games,n,minutes,starts,total,goalsHit:hits("goals",1),shotsHit:hits("shots",2),cardsHit:hits("cards",1),foulsHit:hits("fouls",2)};
+    }).filter((p:any)=>p.n>=5&&p.minutes>=300);
     const specs=[
      {key:"goals",title:"⚽ GOLEADORES",hit:"goalsHit",line:"marcó en",avgLabel:"goles/partido"},
      {key:"shots",title:"🎯 TIROS Y TIROS A PUERTA",hit:"shotsHit",line:"hizo 2+ tiros en",avgLabel:"tiros/partido"},
@@ -617,7 +617,10 @@ if(mode==="menu"){
       .sort((a:any,b:any)=>b.hitPct-a.hitPct||b.avg-a.avg).slice(0,3);
      const lines=ranked.map((p:any)=>{
       const extra=sp.key==="shots"?" · "+(p.total.sot/p.n).toFixed(2)+" a puerta/p":"";
-      return "• <b>"+esc(p.name)+"</b> ("+esc(p.team)+"): "+p.avg.toFixed(2)+" "+sp.avgLabel+extra+" · "+p.hitPct.toFixed(0)+"% ("+p[sp.hit]+"/"+p.n+") · "+p.minutes+" min";
+      const per90=p.minutes?p.total[sp.key]*90/p.minutes:0;
+      const last5=p.games.slice(0,5).map((g:any)=>Number(g[sp.key]??0)).join("-");
+      const confidence=p.n>=8?"muestra amplia":"muestra limitada";
+      return "• <b>"+esc(p.name)+"</b> ("+esc(p.team)+"): "+p.avg.toFixed(2)+" "+sp.avgLabel+" · "+per90.toFixed(2)+"/90"+extra+" · "+p.hitPct.toFixed(0)+"% ("+p[sp.hit]+"/"+p.n+") · "+p.minutes+" min · "+p.starts+" titularidades · últ.5: "+last5+" · "+confidence;
      });
      return {title:sp.title,lines, candidates:ranked.map((p:any)=>({name:p.name,team:p.team,market:sp.title,avg:p.avg,hitPct:p.hitPct,n:p.n,minutes:p.minutes,playerKey:normalizeName(p.name)+"|"+sp.key}))};
     });
@@ -630,7 +633,7 @@ if(mode==="menu"){
     const hlines=(hsec?.lines??[]).map((line:string)=>"🏠 "+line);
     const alines=(asec?.lines??[]).map((line:string)=>"✈️ "+line);
     const empty=(homePlayerMarkets.sections.find((x:any)=>x.title===title)?.lines?.length??0)+(awayPlayerMarkets.sections.find((x:any)=>x.title===title)?.lines?.length??0)===0;
-    return {title,lines:empty?["<i>Sin muestra suficiente: se requieren al menos 4 partidos verificados y 240 minutos por jugador.</i>"]:[...hlines,...alines]};
+    return {title,lines:empty?["<i>Sin muestra suficiente: se requieren al menos 5 partidos verificados y 300 minutos por jugador.</i>"]:[...hlines,...alines]};
    }),candidates:[...homePlayerMarkets.candidates,...awayPlayerMarkets.candidates]};
    const ph=pois(lh),pa=pois(la);
    let o15=0,o25=0,bt=0,w=0,d=0,l=0;
@@ -803,13 +806,13 @@ if(mode==="menu"){
  if(mode==="top3"){
   const seen=new Set<string>();
   const bestPlayers=chosen.flatMap((x:any)=>x.playerMarkets?.candidates??[])
-   .filter((p:any)=>p.n>=4&&p.minutes>=240&&p.hitPct>=65)
+   .filter((p:any)=>p.n>=5&&p.minutes>=300&&p.hitPct>=65)
    .sort((a:any,b:any)=>b.hitPct-a.hitPct||b.n-a.n||b.avg-a.avg)
    .filter((p:any)=>{if(seen.has(p.playerKey))return false;seen.add(p.playerKey);return true;})
    .slice(0,3);
   msg+="\\n\\n🎯 <b>MEJORES TIPS INDIVIDUALES</b>\\n"+(bestPlayers.length
    ?bestPlayers.map((p:any)=>"• <b>"+esc(p.name)+"</b> ("+esc(p.team)+") · "+esc(p.market)+" · "+p.avg.toFixed(2)+"/partido · "+p.hitPct.toFixed(0)+"% ("+p.n+" partidos)").join("\\n")
-   :"No hay pronósticos individuales con muestra verificada suficiente (mínimo 4 partidos, 240 minutos y 65% de acierto).");
+   :"No hay pronósticos individuales con muestra verificada suficiente (mínimo 5 partidos, 300 minutos y 65% de acierto).");
  }
  const heading=mode==="top3"?`🏆 <b>TOP 3 CANCHA · ${firstDay}</b>`:mode==="search"?`🔎 <b>CANCHA · BÚSQUEDA (${CANCHA_LOOKAHEAD_DAYS} DÍAS)</b>`:`⚽ <b>CANCHA · PRÓXIMA JORNADA (${firstDay})</b>`;
  const footer="\n\n<i>Datos históricos y estimaciones orientativas; no son garantías ni recomendaciones de apuesta.</i>";
