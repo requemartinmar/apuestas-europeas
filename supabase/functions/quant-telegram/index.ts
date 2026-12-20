@@ -12,15 +12,20 @@ const CRON_SECRET = Deno.env.get("CRON_SECRET") ?? "";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+const SUPABASE_ANON_KEY = "sb_publishable_b1DCBTU0VrJz0pAY4Gx3lg_2mpCB-ev";
+const supabasePublic = SUPABASE_ANON_KEY ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : supabase;
 const TZ = "Europe/Madrid";
 const MIN_GAMES_KNOWN = 5;
 const KEYBOARD = {
   keyboard: [
     ["⚽ CANCHA", "🏆 TOP 3 CANCHA"],
+    ["⭐ MI REAL MADRID"],
     ["📅 RESUMEN DIARIO CANCHA", "🎯 APUESTAS TOP CANCHA"],
     ["📅 PRÓXIMOS PARTIDOS", "🔎 BUSCAR PARTIDO"],
     ["🏟️ RESULTADOS HOY", "📊 CLASIFICACIÓN"],
-      ["⚡ VALUE BETS", "📊 HISTORIAL"],
+    ["📊 PROPS L5", "🚩 CÓRNERS L5"],
+      ["⚡ VALUE BETS", "🔥 JUGADORES"],
+      ["📊 HISTORIAL"],
   ].map((row) => row.map((text) => ({ text }))),
   resize_keyboard: true,
 };
@@ -325,15 +330,139 @@ async function telegram(method: string, payload: Record<string, unknown>) {
 function mean(v:any[]):number|null{const a=v.filter(x=>x!=null&&Number.isFinite(Number(x))).map(Number);return a.length?a.reduce((x,y)=>x+y,0)/a.length:null;}
 function pois(l:number):number[]{const p=[Math.exp(-l)];for(let i=1;i<=10;i++)p[i]=p[i-1]*l/i;return p;}
 function poissonOver(lambda:number,line:number):number{if(!Number.isFinite(lambda)||lambda<=0)return 0;const limit=Math.floor(line);let term=Math.exp(-lambda),cum=term;for(let k=1;k<=limit;k++){term*=lambda/k;cum+=term;}return Math.max(0,Math.min(1,1-cum));}
-async function cancha(chatId:number|string,mode:"menu"|"top3"|"search"|"daily"|"bettingtop",term=""){
+
+async function fetchCanchaOdds(matches:any[]):Promise<Map<string,any>> {
+  const valid=(matches??[]).filter((m:any)=>m?.id!=null&&m.fecha_utc&&new Date(m.fecha_utc).getTime()>Date.now());
+  const result=new Map<string,any>();
+  if(!valid.length)return result;
+  const requestMatches=valid.slice(0,20).map((m:any)=>({
+    id:Number(m.id),
+    home:String(m.equipo_local?.nombre??""),
+    away:String(m.equipo_visitante?.nombre??""),
+    kickoff:m.fecha_utc,
+    competitionId:m.competid_id??""
+  }));
+  const call=async(name:string)=>{
+    const anonKey=Deno.env.get("SUPABASE_ANON_KEY")??"";
+    const syncSecret=Deno.env.get("SYNC_FUNCTION_SECRET")??"";
+    const publicOddsKey=Deno.env.get("PUBLIC_ODDS_SYNC_KEY")??"";
+    const headers:Record<string,string>={
+      "Content-Type":"application/json",
+      "apikey":anonKey||SUPABASE_SERVICE_ROLE_KEY,
+      "Authorization":"Bearer "+SUPABASE_SERVICE_ROLE_KEY
+    };
+    if(name==="sync-bookmaker-odds"){
+      if(syncSecret)headers["x-sync-secret"]=syncSecret;
+      else if(publicOddsKey)headers["Authorization"]="Bearer "+publicOddsKey;
+    }
+    const response=await fetch(SUPABASE_URL.replace(/\\/$/,"")+"/functions/v1/"+name,{
+      method:"POST",headers,body:JSON.stringify({force:false,matches:requestMatches}),
+      signal:AbortSignal.timeout(25000)
+    });
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(name+" HTTP "+response.status+": "+String(data?.message??data?.status??"Error de proveedor"));
+    return data??{};
+  };
+  const [primary,secondary]=await Promise.allSettled([
+    call("sync-bookmaker-odds"),call("sync-the-odds-api")
+  ]);
+  const p=primary.status==="fulfilled"?primary.value:null;
+  const s=secondary.status==="fulfilled"?secondary.value:null;
+  for(const request of requestMatches){
+    const a=(p?.matches??[]).find((x:any)=>String(x.id)===String(request.id));
+    const b=(s?.matches??[]).find((x:any)=>String(x.id)===String(request.id));
+    const base=a?.matched?a:b?.matched?b:a??b;
+    if(!base?.matched)continue;
+    const merged={...base,bookmakers:{...(a?.bookmakers??{})}};
+    if(b?.matched){
+      for(const house of ["Betfair","Bet365"]){
+        const current=merged.bookmakers[house]??{};
+        const incoming=b.bookmakers?.[house]??{};
+        for(const section of ["ml","totals25","btts"]){
+          current[section]={...(current[section]??{})};
+          for(const [key,value] of Object.entries(incoming[section]??{})){
+            if(current[section][key]==null&&value!=null)current[section][key]=value;
+          }
+        }
+        current.markets=[...(current.markets??[])];
+        for(const market of incoming.markets??[]){
+          const same=current.markets.find((x:any)=>String(x.marketId)===String(market.marketId)&&String(x.marketName)===String(market.marketName)&&String(x.handicap??"")===String(market.handicap??""));
+          if(!same)current.markets.push(market);
+          else{
+            same.outcomes=same.outcomes??[];
+            for(const outcome of market.outcomes??[]){
+              if(!same.outcomes.some((x:any)=>String(x.outcomeName)===String(outcome.outcomeName)&&String(x.playerName??"")===String(outcome.playerName??"")))same.outcomes.push(outcome);
+            }
+          }
+        }
+        current.updatedAt=current.updatedAt??incoming.updatedAt;
+        current.capturedAt=current.capturedAt??incoming.capturedAt;
+        merged.bookmakers[house]=current;
+      }
+    }
+    result.set(String(request.id),merged);
+  }
+  return result;
+}
+function canchaOddsLines(match:any,pickMarket:string):string[] {
+  if(!match?.matched)return ["◉ <b>CUOTAS REALES · BETFAIR EXCHANGE / BET365</b>","Sin cuotas verificadas asociadas a este partido."];
+  const lines=["◉ <b>CUOTAS REALES · BETFAIR EXCHANGE / BET365</b>"];
+  const books=["Betfair","Bet365"];
+  const norm=(s:string)=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+  const findPrice=(book:any,market:string):number|null=>{
+    const m=norm(market);
+    let direct:any=null;
+    if(m.includes("mas de 1,5")||m.includes("mas de 1.5"))direct=book?.markets?.find((x:any)=>/over.?under|total|goles|goals/i.test(String(x.marketName))&&Math.abs(Number(x.handicap)-1.5)<.001)?.outcomes?.find((x:any)=>/^(over|mas)(?:\\s|$)/i.test(String(x.outcomeName)));
+    else if(m.includes("mas de 2,5")||m.includes("mas de 2.5"))direct=book?.totals25?.over??book?.markets?.find((x:any)=>/over.?under|total|goles|goals/i.test(String(x.marketName))&&Math.abs(Number(x.handicap)-2.5)<.001)?.outcomes?.find((x:any)=>/^(over|mas)$/i.test(String(x.outcomeName)));
+    else if(m.includes("ambos marcan"))direct=book?.btts?.yes;
+    else if(m.includes("victoria local"))direct=book?.ml?.home;
+    else if(m.includes("empate"))direct=book?.ml?.draw;
+    else if(m.includes("victoria visitante"))direct=book?.ml?.away;
+    const n=Number(typeof direct==="object"&&direct!==null?direct.price:direct);return Number.isFinite(n)&&n>1?n:null;
+  };
+  const offers=books.map(name=>({name,price:findPrice(match.bookmakers?.[name],pickMarket),stamp:match.bookmakers?.[name]?.updatedAt??match.bookmakers?.[name]?.capturedAt??match.capturedAt})).filter(x=>x.price!=null);
+  for(const name of books){
+    const book=match.bookmakers?.[name]??{};
+    const p=findPrice(book,pickMarket);
+    lines.push("• "+name+": "+(p!=null?"<b>"+p.toFixed(2)+"</b>":"—"));
+  }
+  if(offers.length){
+    const best=offers.slice().sort((a,b)=>(b.price??0)-(a.price??0))[0];
+    lines.push("⭐ Mejor precio para "+esc(pickMarket)+": <b>"+best.name+" "+best.price!.toFixed(2)+"</b>");
+    lines.push("Por 1 €: retorno "+best.price!.toFixed(2)+" € · beneficio "+(best.price!-1).toFixed(2)+" €");
+  }else lines.push("Cuota no disponible para el pronóstico principal.");
+  const combo=books.flatMap(name=>(match.bookmakers?.[name]?.markets??[]).flatMap((market:any)=>
+    /bet builder|same game (multi|parlay)|combinada|combinado/i.test(String(market.marketName??""))
+      ?(market.outcomes??[]).filter((o:any)=>o.active!==false&&Number(o.price)>1).map((o:any)=>({name,market:String(market.marketName),outcome:String(o.outcomeName??""),price:Number(o.price)}))
+      :[]
+  ));
+  if(combo.length){
+    const c=combo.sort((a,b)=>b.price-a.price)[0];
+    lines.push("🧩 <b>SUPERCOMBINADA VERIFICADA</b>: "+esc(c.name)+" · "+esc(c.market)+" · "+esc(c.outcome)+" · cuota <b>"+c.price.toFixed(2)+"</b>");
+    lines.push("Por 1 €: retorno "+c.price.toFixed(2)+" € · beneficio "+(c.price-1).toFixed(2)+" €");
+  }else{
+    lines.push("🧩 <b>SUPERCOMBINADA CANCHA</b>: no disponible. La casa no ha devuelto un precio exacto de Bet Builder; no se multiplican cuotas individuales.");
+  }
+  return lines;
+}
+async function cancha(chatId:number|string,mode:"menu"|"top3"|"search"|"detail"|"daily"|"bettingtop",term=""){
   const standingsMap = await fetchStandingsMap();
+  const pStats30d = await fetchRecentPlayerStats30d();
  const now=new Date(),window=getCanchaWindow(now);
  const queryStart=window.start;
  const queryEnd=window.end;
  const PAGE_SIZE=1000;
  const ms:any[]=[];let offset=0;let me:any=null;
  while(true){
-  const {data:page,error}=await supabase.from("partidos").select("id,fecha_utc,equipo_local_id,equipo_visitante_id,competid_id,jornada_nombre,equipo_local:equipos!partidos_equipo_local_id_fkey(nombre),equipo_visitante:equipos!partidos_equipo_visitante_id_fkey(nombre),competicion:competiciones!partidos_competid_id_fkey(nombre)").gte("fecha_utc",queryStart).lt("fecha_utc",queryEnd).in("estado",["SCHEDULED","POSTPONED"]).order("fecha_utc",{ascending:true}).range(offset,offset+PAGE_SIZE-1);
+  let fixtureQuery=supabase.from("partidos").select("id,fecha_utc,equipo_local_id,equipo_visitante_id,competid_id,jornada_nombre,equipo_local:equipos!partidos_equipo_local_id_fkey(nombre),equipo_visitante:equipos!partidos_equipo_visitante_id_fkey(nombre),competicion:competiciones!partidos_competid_id_fkey(nombre)");
+  if(mode==="detail"){
+   const matchId=Number(term);
+   if(!Number.isSafeInteger(matchId)||matchId<=0)throw new Error("Identificador de partido no válido.");
+   fixtureQuery=fixtureQuery.eq("id",matchId);
+  }else{
+   fixtureQuery=fixtureQuery.gte("fecha_utc",queryStart).lt("fecha_utc",queryEnd).in("estado",["SCHEDULED","POSTPONED"]);
+  }
+  const {data:page,error}=await fixtureQuery.order("fecha_utc",{ascending:true}).range(offset,offset+PAGE_SIZE-1);
   if(error){me=error;break;}
   const rows=page??[];ms.push(...rows);
   if(rows.length<PAGE_SIZE)break;
@@ -471,21 +600,23 @@ if(!ms.length){await telegram("sendMessage",{chat_id:chatId,text:mode==="daily"?
  }
  // CANCHA general y búsqueda: incluir todos los partidos,
  // tengan o no histórico suficiente.
- if(mode==="menu" || mode==="search"){
+ if(mode==="menu" || mode==="search" || mode==="detail"){
   const q=normalizeName(term);
 
-  const scope=mode==="search"
-   ? ms.filter((m:any)=>
-      normalizeName(m.equipo_local?.nombre??"").includes(q) ||
-      normalizeName(m.equipo_visitante?.nombre??"").includes(q)
-     )
-   : ms;
+  const scope=mode==="detail"
+   ? ms.filter((m:any)=>String(m.id)===String(term))
+   : mode==="search"
+    ? ms.filter((m:any)=>
+       normalizeName(m.equipo_local?.nombre??"").includes(q) ||
+       normalizeName(m.equipo_visitante?.nombre??"").includes(q)
+      )
+    : ms;
 
   if(!scope.length){
    await telegram("sendMessage",{
     chat_id:chatId,
-    text:mode==="search"
-     ?"No se encontraron partidos para ese equipo."
+    text:mode==="detail"?"No se encuentra el partido solicitado en el calendario."
+     :mode==="search"?"No se encontraron partidos para ese equipo."
      :"No hay partidos disponibles."
    });
    return;
@@ -494,6 +625,7 @@ if(!ms.length){await telegram("sendMessage",{chat_id:chatId,text:mode==="daily"?
   const predictions=new Map(
    out.map((x:any)=>[String(x.m.id),x])
   );
+  const oddsByMatch=mode==="detail"?await fetchCanchaOdds(scope):new Map<string,any>();
 
   const entries=scope.map((m:any)=>{
    const prediction:any=predictions.get(String(m.id));
@@ -512,7 +644,7 @@ if(!ms.length){await telegram("sendMessage",{chat_id:chatId,text:mode==="daily"?
 
    const x=prediction;
 
-   const content=[
+   const fullContent=[
     "⚽ <b>"+home+" — "+away+"</b>",
     "🎯 Marcador más probable: <b>"+x.best.h+" — "+x.best.a+"</b>",
     "🥅 Goles esperados: "+x.lh.toFixed(2)+" — "+x.la.toFixed(2),
@@ -534,13 +666,29 @@ if(!ms.length){await telegram("sendMessage",{chat_id:chatId,text:mode==="daily"?
     "Córners (local / visitante): "+fmt(x.h.corner)+" / "+fmt(x.a.corner),
     "Tarjetas (local / visitante): "+fmt(x.h.card)+" / "+fmt(x.a.card),
     "📚 Muestra: "+x.h.n+" partidos recientes del equipo local · "+x.a.n+" partidos recientes del equipo visitante",
-    "⭐ <b>Pronóstico más probable:</b> "+esc(x.pick.market)+" · <b>"+x.pick.prob.toFixed(1)+"%</b>"
+    "⭐ <b>Pronóstico más probable:</b> "+esc(x.pick.market)+" · <b>"+x.pick.prob.toFixed(1)+"%</b>",
+    "",
+    "🧠 <b>LECTURA DEL MODELO</b>",
+    ...(x.h.gf>x.a.gf?["El equipo local presenta mayor promedio goleador reciente."]:x.a.gf>x.h.gf?["El equipo visitante presenta mayor promedio goleador reciente."]:["Promedios goleadores recientes similares."]),
+    ...(x.h.ga>x.a.ga?["El local ha concedido más goles por partido en la muestra."]:x.a.ga>x.h.ga?["El visitante ha concedido más goles por partido en la muestra."]:[]),
+    ...(x.o15>=75?["El modelo estima una probabilidad alta de superar 1,5 goles."]:[]),
+    ...(() => { const playerRowsBeforeMatch=pStats30d.filter((row:any)=>new Date(row.match_date).getTime()<new Date(m.fecha_utc).getTime()); const t = buildTipsFromPlayerRows(playerRowsBeforeMatch, [String(amap.get(String(m?.equipo_local_id))?.hist_team ?? ""), String(m?.equipo_local?.nombre ?? "")], [String(amap.get(String(m?.equipo_visitante_id))?.hist_team ?? ""), String(m?.equipo_visitante?.nombre ?? "")], String(m?.equipo_local?.nombre ?? "Local"), String(m?.equipo_visitante?.nombre ?? "Visitante")); return t.length ? ["", "💡 <b>TIPS JUGADORES DEL PARTIDO</b>", ...t] : []; })(),
+    "",
+    ...canchaOddsLines(oddsByMatch.get(String(m.id)),x.pick.market)
+   ].join("\n");
+   const compactContent=[
+    "⚽ <b>"+home+" — "+away+"</b>",
+    "🎯 Marcador probable: <b>"+x.best.h+" — "+x.best.a+"</b> · Goles esperados: "+x.lh.toFixed(2)+" — "+x.la.toFixed(2),
+    "⭐ "+esc(x.pick.market)+": <b>"+x.pick.prob.toFixed(1)+"%</b>",
+    "📊 1X2: "+x.w.toFixed(1)+"% / "+x.d.toFixed(1)+"% / "+x.l.toFixed(1)+"%",
+    "📚 Histórico: "+x.h.n+" / "+x.a.n+" partidos",
+    "Pulsa «📊 Ficha completa» para ver mercados, medias y tips de jugadores."
    ].join("\n");
 
    return {
     competition:m.competicion?.nombre??"Competición",
     kickoff:m.fecha_utc,
-    content
+    content:mode==="detail"?fullContent:compactContent
    };
   });
 
@@ -551,6 +699,19 @@ if(!ms.length){await telegram("sendMessage",{chat_id:chatId,text:mode==="daily"?
     chat_id:chatId,
     text:message,
     parse_mode:"HTML"
+   });
+  }
+  if(mode!=="detail"){
+   const buttons=scope.slice(0,40).map((m:any)=>{
+    const home=String(m.equipo_local?.nombre??"Local");
+    const away=String(m.equipo_visitante?.nombre??"Visitante");
+    return [{text:("📊 "+home+" — "+away+" · Ficha completa").slice(0,64),callback_data:"cfx:"+m.id}];
+   });
+   if(buttons.length)await telegram("sendMessage",{
+    chat_id:chatId,
+    text:"📊 <b>ABRIR FICHA COMPLETA DEL PARTIDO</b>",
+    parse_mode:"HTML",
+    reply_markup:{inline_keyboard:buttons}
    });
   }
 
@@ -588,7 +749,8 @@ if(!ms.length){await telegram("sendMessage",{chat_id:chatId,text:mode==="daily"?
    "Córners (local / visitante): "+fmt(x.h.corner)+" / "+fmt(x.a.corner),
    "Tarjetas (local / visitante): "+fmt(x.h.card)+" / "+fmt(x.a.card),
    "📚 Muestra: "+x.h.n+" partidos recientes del equipo local · "+x.a.n+" partidos recientes del equipo visitante",
-   "⭐ <b>Pronóstico más probable:</b> "+esc(x.pick.market)+" · <b>"+x.pick.prob.toFixed(1)+"%</b>"
+   "⭐ <b>Pronóstico más probable:</b> "+esc(x.pick.market)+" · <b>"+x.pick.prob.toFixed(1)+"%</b>",
+...(() => { const t = buildTipsFromPlayerRows(pStats30d, [String(amap.get(String(m?.equipo_local_id))?.hist_team ?? ""), String(m?.equipo_local?.nombre ?? "")], [String(amap.get(String(m?.equipo_visitante_id))?.hist_team ?? ""), String(m?.equipo_visitante?.nombre ?? "")], String(m?.equipo_local?.nombre ?? "Local"), String(m?.equipo_visitante?.nombre ?? "Visitante")); return t.length ? ["", "💡 <b>TIPS JUGADORES DEL PARTIDO</b>", ...t] : []; })()
   ].join("\n");
  }).join("\n\n━━━━━━━━━━━━━━\n\n");
  const heading=`🏆 <b>TOP 3 CANCHA · ${CANCHA_LOOKAHEAD_DAYS} DÍAS</b>`;
@@ -805,7 +967,455 @@ async function settleModelPredictions(): Promise<PredictionSettlementSummary> {
 }
 
 
+async function buildHotPlayersSection(teamFilters: string[], maxPerTeam = 3, maxTotal = 12): Promise<string[]> {
+  const since30d = new Date(Date.now() - 30 * 86400000).toISOString();
+  const { data: pStats, error } = await supabase
+    .from("player_match_stats")
+    .select("*")
+    .gte("match_date", since30d)
+    .order("match_date", { ascending: false })
+    .limit(2000);
+
+  if (error || !pStats?.length) return [];
+
+  const normFilters = teamFilters.map((t) => normalizeName(t)).filter(Boolean);
+  const byPlayer = new Map<string, { name: string; team: string; rows: any[] }>();
+
+  for (const pr of pStats) {
+    const rawTeam = String(pr.team_name ?? pr.equipo_nombre ?? "");
+    const pn = normalizeName(rawTeam);
+    if (!pn) continue;
+
+    const matchedLabel = rawTeam.trim() || "Equipo";
+    if (normFilters.length > 0) {
+      const hit = normFilters.some((tf) => pn === tf || pn.includes(tf) || tf.includes(pn));
+      if (!hit) continue;
+    }
+
+    const nm = String(pr.player_name ?? pr.jugador_nombre ?? "").trim();
+    if (!nm) continue;
+    const key = `${pn}::${nm.toLowerCase()}`;
+    if (!byPlayer.has(key)) {
+      byPlayer.set(key, { name: nm, team: matchedLabel, rows: [] });
+    }
+    byPlayer.get(key)!.rows.push(pr);
+  }
+
+  const perTeamCount = new Map<string, number>();
+  const ranked = [...byPlayer.values()]
+    .map((p) => {
+      const rs = p.rows.slice(0, 5);
+      const goalsArr = rs.map((r: any) =>
+        Number(r.goals ?? r.goles ?? r.raw_payload?.statistics?.[0]?.goals?.total ?? 0)
+      );
+      const goals = goalsArr.reduce((a: number, b: number) => a + b, 0);
+      let gStreak = 0;
+      for (const g of goalsArr) {
+        if (g > 0) gStreak++;
+        else break;
+      }
+      const shots = rs.reduce(
+        (a: number, r: any) => a + Number(r.shots_total ?? r.remates_total ?? r.raw_payload?.statistics?.[0]?.shots?.total ?? 0),
+        0
+      );
+      const sot = rs.reduce(
+        (a: number, r: any) => a + Number(r.shots_on_target ?? r.remates_puerta ?? r.raw_payload?.statistics?.[0]?.shots?.on ?? 0),
+        0
+      );
+      const fouls = rs.reduce(
+        (a: number, r: any) => a + Number(r.fouls_committed ?? r.faltas ?? r.raw_payload?.statistics?.[0]?.fouls?.committed ?? 0),
+        0
+      );
+      const cards = rs.reduce(
+        (a: number, r: any) =>
+          a +
+          Number(r.yellow_cards ?? r.raw_payload?.statistics?.[0]?.cards?.yellow ?? 0) +
+          Number(r.red_cards ?? r.raw_payload?.statistics?.[0]?.cards?.red ?? 0),
+        0
+      );
+      const n = Math.max(1, rs.length);
+      const avgSh = (shots / n).toFixed(1);
+      const avgSot = (sot / n).toFixed(1);
+      const avgFl = (fouls / n).toFixed(1);
+      const qualify = goals >= 1 || shots / n >= 1.8 || fouls / n >= 1.5 || cards >= 1;
+      const score = goals * 100 + (shots / n) * 10 + (sot / n) * 8 + (fouls / n) * 2;
+      return { p, goals, gStreak, shots, sot, fouls, cards, n, avgSh, avgSot, avgFl, qualify, score };
+    })
+    .filter((item) => item.qualify)
+    .sort((a, b) => b.score - a.score);
+
+  const lines: string[] = [];
+  for (const item of ranked) {
+    if (lines.length >= maxTotal) break;
+    const tKey = normalizeName(item.p.team);
+    const curTeam = perTeamCount.get(tKey) ?? 0;
+    if (curTeam >= maxPerTeam) continue;
+
+    const tags: string[] = [];
+    if (item.goals >= 1) tags.push(`${item.goals}G${item.gStreak >= 2 ? ` 🔥${item.gStreak}` : ""}`);
+    if (item.shots > 0 || item.sot > 0) tags.push(`${item.shots} rem (${item.sot} a pta) · ${item.avgSh}/p (${item.avgSot}/p)`);
+    if (item.fouls / item.n >= 1.5 || item.cards >= 1) {
+      tags.push(`${item.fouls} flt (${item.avgFl}/p)${item.cards > 0 ? ` · ${item.cards}T` : ""}`);
+    }
+    if (!tags.length) continue;
+
+    lines.push(`• <b>${esc(item.p.name)}</b> (${esc(item.p.team)} · ${item.n}P): ${tags.join(" · ")}`);
+    perTeamCount.set(tKey, curTeam + 1);
+  }
+
+  return lines;
+}
+
+async function sendSportmonksPropsCommand(
+  chatId: number | string,
+  filterTerm = "",
+  orderCol: "avg_sot_l5" | "avg_shots_l5" | "avg_fouls_committed_l5" | "avg_yellow_cards_l5" = "avg_sot_l5",
+  editMessageId?: number,
+): Promise<void> {
+  let q = supabasePublic
+    .from("v_player_averages")
+    .select("*")
+    .gte("games_l5", 1)
+    .order(orderCol, { ascending: false, nullsFirst: false })
+    .limit(12);
+
+  const cleanFilter = filterTerm.replace(/^(?:📊\s*PROPS(?:\s*L5)?|🚩\s*C[ÓO]RNERS(?:\s*L5)?)\s*/i, "").trim(); if (cleanFilter) {
+    q = q.ilike("player_name", `%${cleanFilter}%`);
+  }
+
+  const { data, error } = await q;
+  const inlineKeyboard = [
+    [
+      { text: "🎯 SOT", callback_data: "sm_p:avg_sot_l5" },
+      { text: "👟 Tiros", callback_data: "sm_p:avg_shots_l5" },
+      { text: "🟨 Faltas", callback_data: "sm_p:avg_fouls_committed_l5" },
+      { text: "🃏 Tarj.", callback_data: "sm_p:avg_yellow_cards_l5" },
+    ],
+    [
+      { text: "🚩 Ver Córners L5", callback_data: "sm_t:avg_corners_l5" },
+    ],
+  ];
+
+  if (error) {
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      parse_mode: "HTML",
+      text: `⚠️ Error leyendo <code>v_player_averages</code>: ${esc(error.message)}`,
+      reply_markup: KEYBOARD,
+    });
+    return;
+  }
+
+  if (!data || !data.length) {
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      parse_mode: "HTML",
+      text: "📊 Sin datos de jugadores en Sportmonks para ese filtro.",
+      reply_markup: KEYBOARD,
+    });
+    return;
+  }
+
+  const metricLabel: Record<string, string> = {
+    avg_sot_l5: "SOT",
+    avg_shots_l5: "TIROS",
+    avg_fouls_committed_l5: "FALTAS",
+    avg_yellow_cards_l5: "AMARILLAS",
+  };
+
+  const lines = [
+    filterTerm.trim()
+      ? `📊 <b>SPORTMONKS PROPS (L5) · ${esc(filterTerm.trim())}</b>`
+      : `📊 <b>TOP PROPS SPORTMONKS (L5 · ${metricLabel[orderCol] ?? "SOT"} · MÍN. 45')</b>`,
+    "<i>SOT · Tiros · Faltas · Tarjetas (+0.5 aciertos L5)</i>\n",
+  ];
+
+  for (const p of data) {
+    const g5 = Number(p.games_l5) || 1;
+    lines.push(
+      `• <b>${esc(p.player_name)}</b> (${p.avg_minutes_l5}' · ${p.games_l5}P): ` +
+      `🎯 <b>${p.avg_sot_l5}</b> SOT (${p.hit_1plus_sot_l5}/${g5}) · ` +
+      `👟 ${p.avg_shots_l5} T · ` +
+      `🟨 <b>${p.avg_fouls_committed_l5}</b> flt (${p.hit_1plus_foul_l5}/${g5}) · ` +
+      `🃏 ${p.total_cards_l5 ?? 0} (${p.hit_1plus_card_l5 ?? 0}/${g5})`,
+    );
+  }
+
+  const text = lines.join("\n");
+  if (editMessageId) {
+    const edited = await telegram("editMessageText", {
+      chat_id: chatId,
+      message_id: editMessageId,
+      parse_mode: "HTML",
+      text,
+      reply_markup: { inline_keyboard: inlineKeyboard },
+    });
+    if (edited?.ok) return;
+  }
+
+  await telegram("sendMessage", {
+    chat_id: chatId,
+    parse_mode: "HTML",
+    text,
+    reply_markup: { inline_keyboard: inlineKeyboard },
+  });
+}
+
+async function sendSportmonksTeamsCommand(
+  chatId: number | string,
+  filterTerm = "",
+  orderCol: "avg_corners_l5" | "avg_shots_l5" | "avg_fouls_l5" = "avg_corners_l5",
+  editMessageId?: number,
+): Promise<void> {
+  let q = supabasePublic
+    .from("v_team_averages")
+    .select("*")
+    .order(orderCol, { ascending: false, nullsFirst: false })
+    .limit(12);
+
+  const cleanFilter = filterTerm.replace(/^(?:📊\s*PROPS(?:\s*L5)?|🚩\s*C[ÓO]RNERS(?:\s*L5)?)\s*/i, "").trim(); if (cleanFilter) {
+    q = q.ilike("team_name", `%${cleanFilter}%`);
+  }
+
+  const { data, error } = await q;
+  const inlineKeyboard = [
+    [
+      { text: "🚩 Córners", callback_data: "sm_t:avg_corners_l5" },
+      { text: "👟 Tiros", callback_data: "sm_t:avg_shots_l5" },
+      { text: "🟨 Faltas", callback_data: "sm_t:avg_fouls_l5" },
+    ],
+    [
+      { text: "📊 Ver Props L5", callback_data: "sm_p:avg_sot_l5" },
+    ],
+  ];
+
+  if (error) {
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      parse_mode: "HTML",
+      text: `⚠️ Error leyendo <code>v_team_averages</code>: ${esc(error.message)}`,
+      reply_markup: KEYBOARD,
+    });
+    return;
+  }
+
+  if (!data || !data.length) {
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      parse_mode: "HTML",
+      text: "🚩 Sin datos de equipos en Sportmonks para ese filtro.",
+      reply_markup: KEYBOARD,
+    });
+    return;
+  }
+
+  const metricLabel: Record<string, string> = {
+    avg_corners_l5: "CÓRNERS",
+    avg_shots_l5: "TIROS",
+    avg_fouls_l5: "FALTAS",
+  };
+
+  const lines = [
+    filterTerm.trim()
+      ? `🚩 <b>CÓRNERS Y TIROS SPORTMONKS (L5) · ${esc(filterTerm.trim())}</b>`
+      : `🚩 <b>TOP EQUIPOS SPORTMONKS (L5 · ${metricLabel[orderCol] ?? "CÓRNERS"})</b>`,
+    "<i>Córners · Tiros (A puerta) · Faltas · Posesión</i>\n",
+  ];
+
+  for (const t of data) {
+    const pos = t.avg_possession_l5 != null ? `${t.avg_possession_l5}%` : "-";
+    lines.push(
+      `• <b>${esc(t.team_name)}</b> (${t.games_l5}P): ` +
+      `🚩 <b>${t.avg_corners_l5}</b> córners (L10: ${t.avg_corners_l10}) · ` +
+      `👟 ${t.avg_shots_l5} T (${t.avg_sot_l5} SOT) · ` +
+      `🟨 ${t.avg_fouls_l5} flt · ${pos}`,
+    );
+  }
+
+  const text = lines.join("\n");
+  if (editMessageId) {
+    const edited = await telegram("editMessageText", {
+      chat_id: chatId,
+      message_id: editMessageId,
+      parse_mode: "HTML",
+      text,
+      reply_markup: { inline_keyboard: inlineKeyboard },
+    });
+    if (edited?.ok) return;
+  }
+
+  await telegram("sendMessage", {
+    chat_id: chatId,
+    parse_mode: "HTML",
+    text,
+    reply_markup: { inline_keyboard: inlineKeyboard },
+  });
+}
+async function sendHotPlayersCommand(chatId: number | string, filterTerm = ""): Promise<void> {
+  const filters = filterTerm ? [filterTerm] : [];
+  const lines = await buildHotPlayersSection(filters, filterTerm ? 6 : 2, filterTerm ? 15 : 16);
+  if (!lines.length) {
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      text: filterTerm
+        ? `No hay jugadores en racha (últ. 30d) para "${esc(filterTerm)}".`
+        : "No hay jugadores en racha (últ. 30d) registrados ahora mismo.",
+      parse_mode: "HTML",
+      reply_markup: KEYBOARD,
+    });
+    return;
+  }
+  const title = filterTerm
+    ? `🔥 <b>JUGADORES EN RACHA (ÚLT. 30D) · ${esc(filterTerm)}</b>`
+    : "🔥 <b>JUGADORES EN RACHA (ÚLT. 30D)</b>";
+  await telegram("sendMessage", {
+    chat_id: chatId,
+    text: `${title}\n\n${lines.join("\n")}`,
+    parse_mode: "HTML",
+    reply_markup: KEYBOARD,
+  });
+}
+
+async function fetchRecentPlayerStats30d(): Promise<any[]> {
+  const since30d = new Date(Date.now() - 30 * 86400000).toISOString();
+  const { data, error } = await supabase
+    .from("player_match_stats")
+    .select("*")
+    .gte("match_date", since30d)
+    .order("match_date", { ascending: false })
+    .limit(2000);
+  if (error || !data?.length) return [];
+  return data;
+}
+
+function buildTipsFromPlayerRows(
+  pStats: any[],
+  homeCandidates: string[],
+  awayCandidates: string[],
+  homeLabel: string,
+  awayLabel: string
+): string[] {
+  if (!pStats?.length) return [];
+
+  const cleanToken = (s: string) =>
+    normalizeName(s)
+      .replace(/\b(fc|cf|sc|sv|tsg|fsv|afc|cfc|ud|cd|rcd|rc|sd|ca|ac|as|ss|us|vfb|vfl|rb|bayer|1899|04|05|1)\b/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+
+  const buildTarget = (cands: string[], label: string) => {
+    const norms = [...new Set(cands.flatMap((c) => [normalizeName(c), cleanToken(c)]).filter((x) => x.length >= 3))];
+    return { norms, label };
+  };
+
+  const targets = [
+    buildTarget(homeCandidates, homeLabel),
+    buildTarget(awayCandidates, awayLabel),
+  ].filter((t) => t.norms.length > 0);
+
+  if (!targets.length) return [];
+
+  const byPlayer = new Map<string, { name: string; team: string; rows: any[] }>();
+  for (const pr of pStats) {
+    const rawT = String(pr.team_name ?? pr.equipo_nombre ?? "").trim();
+    const pn1 = normalizeName(rawT);
+    const pn2 = cleanToken(rawT);
+    if (!pn1 && !pn2) continue;
+
+    const matched = targets.find((t) =>
+      t.norms.some((tn) =>
+        (pn1 && (pn1 === tn || pn1.includes(tn) || tn.includes(pn1))) ||
+        (pn2 && (pn2 === tn || pn2.includes(tn) || tn.includes(pn2)))
+      )
+    );
+    if (!matched) continue;
+
+    const nm = String(pr.player_name ?? pr.jugador_nombre ?? "").trim();
+    if (!nm) continue;
+    const key = `${matched.label}::${nm.toLowerCase()}`;
+    if (!byPlayer.has(key)) byPlayer.set(key, { name: nm, team: matched.label, rows: [] });
+    byPlayer.get(key)!.rows.push(pr);
+  }
+
+  const perTeam = new Map<string, number>();
+  const ranked = [...byPlayer.values()]
+    .map((p) => {
+      const rs = p.rows.slice(0, 5);
+      const n = Math.max(1, rs.length);
+      const goalsArr = rs.map((r: any) => Number(r.goals ?? r.goles ?? r.raw_payload?.statistics?.[0]?.goals?.total ?? 0));
+      const goals = goalsArr.reduce((a: number, b: number) => a + b, 0);
+      let gStreak = 0;
+      for (const g of goalsArr) { if (g > 0) gStreak++; else break; }
+
+      const shots = rs.reduce((a: number, r: any) => a + Number(r.shots_total ?? r.remates_total ?? r.raw_payload?.statistics?.[0]?.shots?.total ?? 0), 0);
+      const sot = rs.reduce((a: number, r: any) => a + Number(r.shots_on_target ?? r.remates_puerta ?? r.raw_payload?.statistics?.[0]?.shots?.on ?? 0), 0);
+      const fouls = rs.reduce((a: number, r: any) => a + Number(r.fouls_committed ?? r.faltas ?? r.raw_payload?.statistics?.[0]?.fouls?.committed ?? 0), 0);
+      const cards = rs.reduce((a: number, r: any) =>
+        a + Number(r.yellow_cards ?? r.raw_payload?.statistics?.[0]?.cards?.yellow ?? 0) + Number(r.red_cards ?? r.raw_payload?.statistics?.[0]?.cards?.red ?? 0), 0);
+
+      const avgSh = shots / n;
+      const avgSot = sot / n;
+      const avgFl = fouls / n;
+      const qualify = goals >= 1 || avgSot >= 0.8 || avgSh >= 1.8 || avgFl >= 1.5 || cards >= 1;
+      const score = goals * 100 + avgSot * 15 + avgSh * 10 + avgFl * 3 + cards * 8;
+      return { p, goals, gStreak, shots, sot, fouls, cards, n, avgSh, avgSot, avgFl, qualify, score };
+    })
+    .filter((x) => x.qualify)
+    .sort((a, b) => b.score - a.score);
+
+  const out: string[] = [];
+  for (const item of ranked) {
+    if (out.length >= 4) break;
+    const cnt = perTeam.get(item.p.team) ?? 0;
+    if (cnt >= 2) continue;
+
+    let tipText = "";
+    if (item.goals >= 1) {
+      tipText = `⚽ <b>${esc(item.p.name)}</b> (${esc(item.p.team)} · ${item.n}P): Gol en racha (${item.goals}G${item.gStreak >= 2 ? ` 🔥${item.gStreak}` : ""} · ${item.avgSh.toFixed(1)} rem/p)`;
+    } else if (item.avgSot >= 0.8) {
+      tipText = `🎯 <b>${esc(item.p.name)}</b> (${esc(item.p.team)} · ${item.n}P): +0,5 remates a puerta (${item.sot} a pta · ${item.avgSot.toFixed(1)}/p)`;
+    } else if (item.avgSh >= 1.8) {
+      tipText = `👟 <b>${esc(item.p.name)}</b> (${esc(item.p.team)} · ${item.n}P): +1,5 remates totales (${item.shots} rem · ${item.avgSh.toFixed(1)}/p)`;
+    } else {
+      tipText = `🟨 <b>${esc(item.p.name)}</b> (${esc(item.p.team)} · ${item.n}P): Faltas / Tarjeta (${item.fouls} flt · ${item.avgFl.toFixed(1)}/p${item.cards > 0 ? ` · ${item.cards}T` : ""})`;
+    }
+    out.push(tipText);
+    perTeam.set(item.p.team, cnt + 1);
+  }
+  return out;
+}
+
 async function handleUpdate(update: any) {
+  if (update.callback_query) {
+    const cb = update.callback_query;
+    const cbChatId = cb.message?.chat?.id;
+    const cbMsgId = cb.message?.message_id;
+    const cbData = String(cb.data ?? "");
+    await telegram("answerCallbackQuery", { callback_query_id: cb.id }).catch(() => {});
+    if (cbChatId && cbData.startsWith("sm_p:")) {
+      const col = cbData.slice(5) as any;
+      await sendSportmonksPropsCommand(cbChatId, "", col, cbMsgId);
+      return;
+    }
+    if (cbChatId && cbData.startsWith("sm_t:")) {
+      const col = cbData.slice(5) as any;
+      await sendSportmonksTeamsCommand(cbChatId, "", col, cbMsgId);
+      return;
+    }
+    if (cbChatId && cbData.startsWith("cfx:")) {
+      const matchId=Number(cbData.slice(4));
+      if(Number.isSafeInteger(matchId)&&matchId>0)await cancha(cbChatId,"detail",String(matchId));
+      return;
+    }
+    if (cbChatId && cbData.startsWith("evt:")) {
+      const matchId = Number(cbData.slice(4));
+      if (Number.isSafeInteger(matchId) && matchId > 0) {
+        await sendMatchEvents(cbChatId, matchId);
+      }
+      return;
+    }
+    return;
+  }
   const msg = update.message;
   const chatId = msg?.chat?.id;
   const text = msg?.text?.trim();
@@ -1069,7 +1679,8 @@ async function handleUpdate(update: any) {
       text: "Borrado cancelado. La apuesta sigue intacta.",
       reply_markup: {
         keyboard: [["🏟️ RESULTADOS HOY", "📊 CLASIFICACIÓN"],
-      ["⚡ VALUE BETS", "📊 HISTORIAL"], ["↩️ Menú"]],
+      ["⚡ VALUE BETS", "🔥 JUGADORES"],
+      ["📊 HISTORIAL"], ["↩️ Menú"]],
         resize_keyboard: true,
       },
     });
@@ -1096,7 +1707,8 @@ async function handleUpdate(update: any) {
       parse_mode: "HTML",
       reply_markup: {
         keyboard: [["🏟️ RESULTADOS HOY", "📊 CLASIFICACIÓN"],
-      ["⚡ VALUE BETS", "📊 HISTORIAL"], ["↩️ Menú"]],
+      ["⚡ VALUE BETS", "🔥 JUGADORES"],
+      ["📊 HISTORIAL"], ["↩️ Menú"]],
         resize_keyboard: true,
       },
     });
@@ -1940,6 +2552,7 @@ async function handleUpdate(update: any) {
     return;
   }
   if (text === "/cancha" || text === "⚽ CANCHA" || text === "⚽ Cancha") { await cancha(chatId, "menu"); return; }
+  if (text === "⭐ MI REAL MADRID") { await cancha(chatId, "search", "Real Madrid"); return; }
   if (text === "/top3" || text === "🏆 TOP 3 CANCHA" || text === "🏆 Top 3 Cancha") { await cancha(chatId, "top3"); return; }
   if (text === "📅 RESUMEN DIARIO CANCHA") { await cancha(chatId, "daily"); return; }
   if (text === "🎯 APUESTAS TOP CANCHA") { await cancha(chatId, "bettingtop"); return; }
@@ -1974,22 +2587,190 @@ async function handleUpdate(update: any) {
   if (text === "📅 PRÓXIMOS PARTIDOS") { await sendUpcomingFixtures(chatId); return; }
   if (text === "🏟️ RESULTADOS HOY" || text === "/resultados" || text === "/jornada") { await sendTodayResults(chatId); return; }
   if (text === "📊 CLASIFICACIÓN" || text === "/clasificacion" || text === "/tabla") { await sendStandings(chatId); return; }
-  if (text.startsWith("📊 ") && text !== "📊 HISTORIAL" && text !== "📊 CLASIFICACIÓN") { await sendStandings(chatId, text.replace(/^📊\s*/, "").trim()); return; }
+  if (text.startsWith("📊 ") && text !== "📊 HISTORIAL" && text !== "📊 CLASIFICACIÓN" && text !== "📊 PROPS L5" && text !== "📊 Props L5") { await sendStandings(chatId, text.replace(/^📊\s*/, "").trim()); return; }
   if (text === "🏟️ Todas las ligas") { await sendTodayResults(chatId, "ALL"); return; }
   if (text.startsWith("🏟️ ")) { await sendTodayResults(chatId, text.replace(/^🏟️\s*/, "").trim()); return; }
   if (text === "✅ Ya jugados" || text === "/jugados") { await sendPlayedResults(chatId); return; }
   if (text === "✅ Todas las ligas") { await sendPlayedResults(chatId, "ALL"); return; }
   if (text.startsWith("✅ ")) { await sendPlayedResults(chatId, text.replace(/^✅\s*/, "").trim()); return; }
+  if (text.startsWith("/eventos")) {
+    const matchIdText = text.replace(/^\/eventos(?:@\w+)?\s*/i, "").trim();
+    const matchId = Number(matchIdText);
+    if (!/^\d+$/.test(matchIdText) || !Number.isSafeInteger(matchId) || matchId <= 0) {
+      await telegram("sendMessage", { chat_id: chatId, text: "Uso: /eventos ID_DEL_PARTIDO\nEjemplo: /eventos 8000000000560598" });
+      return;
+    }
+    await sendMatchEvents(chatId, matchId);
+    return;
+  }
   if (text === "🔎 BUSCAR PARTIDO" || text === "🔎 Buscar partido") {
     await telegram("sendMessage", { chat_id: chatId, text: "Escribe /buscar seguido del nombre de un equipo. Ejemplo: /buscar Real Madrid" });
     return;
   }
   if (text.startsWith("/buscar")) {
     const term = text.replace(/^\/buscar\s*/i, "").trim();
-    if (!term) { await telegram("sendMessage", { chat_id: chatId, text: "Indica el equipo. Ejemplo: /buscar Real Madrid" }); return; }
-    await cancha(chatId, "search", term);
+    if (!term) { await telegram("sendMessage", { chat_id: chatId, text: "Indica el equipo. Ejemplo: /buscar Real Madrid" }); return; }    await cancha(chatId, "search", term);
     return;
   }
+  if (text === "📊 PROPS L5" || text === "📊 Props L5" || text.startsWith("/props")) {
+    const qName = text.replace(/^(?:\/props|📊\s*PROPS(?:\s*L5)?)\s*/i, "").trim();
+    await sendSportmonksPropsCommand(chatId, qName);
+    return;
+  }
+  if (text === "🚩 CÓRNERS L5" || text === "🚩 Córners L5" || text.startsWith("/corners")) {
+    const qTeam = text.replace(/^(?:\/corners|🚩\s*C[ÓO]RNERS(?:\s*L5)?)\s*/i, "").trim();
+    await sendSportmonksTeamsCommand(chatId, qTeam);
+    return;
+  }  if (text === "🔥 JUGADORES" || text === "🔥 Jugadores" || text.startsWith("/jugadores")) {
+    const qTeam = text.replace(/^(?:\/jugadores|🔥\s*JUGADORES)\s*/i, "").trim();
+    await sendHotPlayersCommand(chatId, qTeam);
+    return;
+  }
+}
+
+async function sendMatchEvents(chatId: number | string, matchId: number): Promise<void> {
+  const { data: match, error: matchError } = await supabase
+    .from("partidos")
+    .select("id,fecha_utc,estado,goles_local,goles_visitante,eventos_estado,equipo_local:equipos!partidos_equipo_local_id_fkey(nombre),equipo_visitante:equipos!partidos_equipo_visitante_id_fkey(nombre),competicion:competiciones!partidos_competid_id_fkey(nombre)")
+    .eq("id", matchId)
+    .maybeSingle();
+
+  if (matchError) throw new Error("Eventos del partido: " + matchError.message);
+  if (!match) {
+    await telegram("sendMessage", { chat_id: chatId, text: "No encuentro ese partido en el calendario." });
+    return;
+  }
+
+  const competition = (match.competicion as any)?.[0]?.nombre ?? (match.competicion as any)?.nombre ?? "";
+  const compKey = String(competition).toLowerCase();
+  let officialProviders: string[] = [];
+  if (compKey.includes("champions")) officialProviders = ["UEFA"];
+  else if (compKey.includes("premier")) officialProviders = ["Premier League"];
+  else if (compKey.includes("bundesliga")) officialProviders = ["Bundesliga"];
+  else if (compKey.includes("laliga") || compKey.includes("la liga")) officialProviders = ["LaLiga"];
+  else if (compKey.includes("serie a")) officialProviders = ["Lega Serie A"];
+
+  const homeName = (match.equipo_local as any)?.[0]?.nombre ?? (match.equipo_local as any)?.nombre ?? "Local";
+  const awayName = (match.equipo_visitante as any)?.[0]?.nombre ?? (match.equipo_visitante as any)?.nombre ?? "Visitante";
+  const title = `⚽ <b>${esc(homeName)} ${match.goles_local ?? "–"}-${match.goles_visitante ?? "–"} ${esc(awayName)}</b>`;
+  const dateLabel = match.fecha_utc ? fmtTime(new Date(match.fecha_utc)) : "";
+  const finished = ["FINISHED", "FT", "AET", "PEN"].includes(String(match.estado ?? "").toUpperCase());
+
+  if (!finished || match.goles_local == null || match.goles_visitante == null) {
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      parse_mode: "HTML",
+      text: `${title}\n🏆 ${esc(competition)}\n🕒 ${esc(dateLabel)}\n\nLos eventos solo se muestran para partidos finalizados con marcador confirmado.`,
+      reply_markup: KEYBOARD,
+    });
+    return;
+  }
+
+  if (String(match.eventos_estado ?? "").toUpperCase() !== "AVAILABLE") {
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      parse_mode: "HTML",
+      text: `${title}\\n🏆 ${esc(competition)}\\n\\n⏳ Los eventos de este partido siguen pendientes de verificación con el acta oficial. No mostraré datos provisionales.`,
+      reply_markup: KEYBOARD,
+    });
+    return;
+  }
+
+  if (!officialProviders.length) {
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      parse_mode: "HTML",
+      text: `${title}\n🏆 ${esc(competition)}\n\nEsta competición no está habilitada para mostrar eventos oficiales en CANCHA.`,
+      reply_markup: KEYBOARD,
+    });
+    return;
+  }
+
+  const { data: rows, error: eventsError } = await supabase
+    .from("partido_eventos")
+    .select("id,proveedor,event_key,minuto,minuto_extra,equipo,lado_equipo,jugador,asistente,tipo,detalle,raw_payload")
+    .eq("partido_id", matchId)
+    .in("proveedor", officialProviders)
+    .order("minuto", { ascending: true })
+    .order("minuto_extra", { ascending: true });
+
+  if (eventsError) throw new Error("Lectura de partido_eventos: " + eventsError.message);
+
+  const allRows = rows ?? [];
+  const isGoal = (e: any) => {
+    const t = String(e.tipo ?? "").toLowerCase();
+    const d = String(e.detalle ?? "").toLowerCase();
+    return t.includes("goal") || t === "own_goal" || d.includes("goal") || d.includes("autogol") || d.includes("penalti");
+  };
+  const isCard = (e: any) => {
+    const t = String(e.tipo ?? "").toLowerCase();
+    const d = String(e.detalle ?? "").toLowerCase();
+    return t.includes("card") || t.includes("yellow") || t.includes("red") || d.includes("card") || d.includes("amarilla") || d.includes("roja");
+  };
+  const isComplete = (e: any) =>
+    String(e.event_key ?? "").trim().length > 0 &&
+    String(e.jugador ?? "").trim().length > 0 &&
+    e.minuto != null && Number.isInteger(Number(e.minuto)) &&
+    Number(e.minuto) >= 0 &&
+    ["local", "visitante"].includes(String(e.lado_equipo ?? "").toLowerCase()) &&
+    e.raw_payload != null &&
+    String(e.proveedor ?? "").trim().length > 0;
+
+  const goalRows = allRows.filter(isGoal);
+  const cardRows = allRows.filter(isCard);
+  const validGoals = goalRows.filter(isComplete);
+  const validCards = cardRows.filter(isComplete);
+  const expectedGoals = Number(match.goles_local) + Number(match.goles_visitante);
+  const goalsConsistent = validGoals.length === expectedGoals && goalRows.length === validGoals.length;
+  const lines: string[] = [
+    title,
+    `🏆 ${esc(competition)} · ${esc(dateLabel)}`,
+    "",
+  ];
+
+  if (goalsConsistent && validGoals.length) {
+    lines.push("⚽ <b>GOLES</b>");
+    for (const e of validGoals) {
+      const detail = String(e.detalle ?? "").toLowerCase();
+      const type = detail.includes("penalt") ? "Penalti" :
+        (detail.includes("own goal") || detail.includes("autogol") || String(e.tipo).toLowerCase() === "own_goal") ? "Autogol" : "Gol";
+      const minute = `${e.minuto}${e.minuto_extra != null && Number(e.minuto_extra) > 0 ? "+" + e.minuto_extra : ""}'`;
+      const team = String(e.lado_equipo).toLowerCase() === "local" ? homeName : awayName;
+      lines.push(`• ${esc(minute)} · ${esc(e.jugador)} — ${esc(team)} (${type})`);
+    }
+  } else if (expectedGoals > 0 || goalRows.length > 0) {
+    lines.push("⚠️ <b>Goles no mostrados:</b> los eventos disponibles no coinciden íntegramente con el marcador.");
+  }
+
+  if (validCards.length) {
+    if (lines[lines.length - 1] !== "") lines.push("");
+    lines.push("🟨 <b>TARJETAS</b>");
+    for (const e of validCards) {
+      const detail = String(e.detalle ?? "").toLowerCase();
+      const type = detail.includes("second yellow") || detail.includes("segunda amarilla") || String(e.tipo).toLowerCase() === "second_yellow"
+        ? "Segunda amarilla"
+        : (detail.includes("red") || detail.includes("roja") || String(e.tipo).toLowerCase() === "red_card") ? "Roja" : "Amarilla";
+      const minute = `${e.minuto}${e.minuto_extra != null && Number(e.minuto_extra) > 0 ? "+" + e.minuto_extra : ""}'`;
+      const team = String(e.lado_equipo).toLowerCase() === "local" ? homeName : awayName;
+      lines.push(`• ${esc(minute)} · ${esc(e.jugador)} — ${esc(team)} (${type})`);
+    }
+  }
+
+  const omitted = (goalRows.length - validGoals.length) + (cardRows.length - validCards.length);
+  if (omitted > 0) lines.push("", `⚠️ ${omitted} evento(s) omitido(s) por faltar jugador, minuto, equipo o clave.`);
+  if (!validGoals.length && !validCards.length) {
+    lines.push("No hay eventos oficiales completos disponibles para este partido.");
+  }
+  lines.push("", "<i>Fuente: proveedores oficiales de la competición. Las asistencias no se muestran hasta completar su validación individual.</i>");
+
+  let message = lines.join("\n");
+  if (message.length > 3900) message = message.slice(0, 3850) + "\n…";
+  await telegram("sendMessage", {
+    chat_id: chatId,
+    parse_mode: "HTML",
+    text: message,
+    reply_markup: KEYBOARD,
+  });
 }
 
 async function sendTodayResults(chatId: number | string, selectedLeague?: string): Promise<void> {
@@ -2091,6 +2872,25 @@ async function sendTodayResults(chatId: number | string, selectedLeague?: string
       reply_markup: i === messages.length - 1 ? { keyboard: leagueKeyboard, resize_keyboard: true } : undefined,
     });
   }
+
+  const finishedMatches = rows.filter((m: any) =>
+    targetLeagues.includes((m.competicion as any)?.[0]?.nombre ?? (m.competicion as any)?.nombre ?? "") &&
+    finishedStates.has(String(m.estado ?? "").toUpperCase()) &&
+    m.goles_local != null && m.goles_visitante != null
+  ).slice(0, 40);
+  if (finishedMatches.length) {
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      text: "📜 Consulta los eventos de un partido:",
+      reply_markup: {
+        inline_keyboard: finishedMatches.map((m: any) => {
+          const home = String((m.equipo_local as any)?.[0]?.nombre ?? (m.equipo_local as any)?.nombre ?? "Local").slice(0, 30);
+          const away = String((m.equipo_visitante as any)?.[0]?.nombre ?? (m.equipo_visitante as any)?.nombre ?? "Visitante").slice(0, 30);
+          return [{ text: `${home} - ${away}`.slice(0, 64), callback_data: `evt:${m.id}` }];
+        }),
+      },
+    });
+  }
 }
 
 async function sendPlayedResults(chatId: number | string, selectedLeague?: string): Promise<void> {
@@ -2187,6 +2987,7 @@ async function sendPlayedResults(chatId: number | string, selectedLeague?: strin
       const homeTxt = hg > ag ? `<b>${esc(homeRaw)}</b>` : esc(homeRaw);
       const awayTxt = ag > hg ? `<b>${esc(awayRaw)}</b>` : esc(awayRaw);
       lines.push(`<code>${dateStr}</code>  ${homeTxt} <code>${hg}-${ag}</code> ${awayTxt}`);
+      lines.push(`  📜 <code>/eventos ${m.id}</code>`);
     }
     sections.push(lines.join("\n"));
   }
@@ -2210,6 +3011,24 @@ async function sendPlayedResults(chatId: number | string, selectedLeague?: strin
       parse_mode: "HTML",
       text: messages[i],
       reply_markup: i === messages.length - 1 ? { keyboard: leagueKeyboard, resize_keyboard: true } : undefined,
+    });
+  }
+
+  const finishedMatches = rows.filter((m: any) =>
+    targetLeagues.includes((m.competicion as any)?.[0]?.nombre ?? (m.competicion as any)?.nombre ?? "") &&
+    ["FINISHED", "FT", "AET", "PEN"].includes(String(m.estado ?? "").toUpperCase())
+  ).slice(0, 40);
+  if (finishedMatches.length) {
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      text: "📜 Consulta los eventos de un partido:",
+      reply_markup: {
+        inline_keyboard: finishedMatches.map((m: any) => {
+          const home = shortClub((m.equipo_local as any)?.[0]?.nombre ?? (m.equipo_local as any)?.nombre ?? "Local");
+          const away = shortClub((m.equipo_visitante as any)?.[0]?.nombre ?? (m.equipo_visitante as any)?.nombre ?? "Visitante");
+          return [{ text: `${home} - ${away}`.slice(0, 64), callback_data: `evt:${m.id}` }];
+        }),
+      },
     });
   }
 }
@@ -2376,4 +3195,11 @@ Deno.serve(async (req) => {
   catch (err) { console.error("telegram_update_failed", err instanceof Error ? err.stack ?? err.message : String(err)); }
   return new Response(JSON.stringify({ ok: true }), { headers: { "Content-Type": "application/json" } });
 });
+
+
+
+
+
+
+
 
