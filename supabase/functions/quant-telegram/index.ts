@@ -392,7 +392,7 @@ function canchaOddsLines(match:any,pickMarket:string):string[] {
   if(!match?.matched)return ["◉ <b>CUOTAS REALES · BETFAIR EXCHANGE / BET365</b>","Sin cuotas verificadas asociadas a este partido."];
   const lines=["◉ <b>CUOTAS REALES · BETFAIR EXCHANGE / BET365</b>"];
   const books=["Betfair","Bet365"];
-  const norm=(s:string)=>s.toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g,"");
+  const norm=(s:string)=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
   const findPrice=(book:any,market:string):number|null=>{
     const m=norm(market);
     let direct:any=null;
@@ -402,7 +402,7 @@ function canchaOddsLines(match:any,pickMarket:string):string[] {
     else if(m.includes("victoria local"))direct=book?.ml?.home;
     else if(m.includes("empate"))direct=book?.ml?.draw;
     else if(m.includes("victoria visitante"))direct=book?.ml?.away;
-    const n=Number(direct);return Number.isFinite(n)&&n>1?n:null;
+    const n=Number(typeof direct==="object"&&direct!==null?direct.price:direct);return Number.isFinite(n)&&n>1?n:null;
   };
   const offers=books.map(name=>({name,price:findPrice(match.bookmakers?.[name],pickMarket),stamp:match.bookmakers?.[name]?.updatedAt??match.bookmakers?.[name]?.capturedAt??match.capturedAt})).filter(x=>x.price!=null);
   for(const name of books){
