@@ -1,0 +1,183 @@
+{
+  "captured_at": "2026-12-20",
+  "repository": "requemartinmar/apuestas-europeas",
+  "backup_branch": "backup/pre-cancha-2.0-20261220",
+  "production_project": "apuestas-europeas",
+  "project_ref": "ieqwkcznmbvewtavbpbn",
+  "project_status": "ACTIVE_HEALTHY",
+  "production_functions": [
+    {
+      "name": "super-worker",
+      "version": 4,
+      "status": "ACTIVE",
+      "verify_jwt": true,
+      "sha256": "8e0a24d680f637b73c9693cb04623205888710151cb2d9c2ece0359fa0777508"
+    },
+    {
+      "name": "sync-match-details",
+      "version": 39,
+      "status": "ACTIVE",
+      "verify_jwt": false,
+      "sha256": "0dd28a473e23fcd198603ba9bd1ba9f00f31919fe51dad9f9e694c4b05e07474"
+    },
+    {
+      "name": "super-api",
+      "version": 6,
+      "status": "ACTIVE",
+      "verify_jwt": true,
+      "sha256": "ec87fa3d61d797d4c4a13471a98f8e9849086b97519c152f67a9dfaff7f08232"
+    },
+    {
+      "name": "sync-bookmaker-odds",
+      "version": 47,
+      "status": "ACTIVE",
+      "verify_jwt": false,
+      "sha256": "1198ae5bf447b6652e3500739d291fb8cbc42fde418cbf45da82398bc80b99a4"
+    },
+    {
+      "name": "sync-football-data",
+      "version": 17,
+      "status": "ACTIVE",
+      "verify_jwt": false,
+      "sha256": "48fb1e074689c32a22c882c3b5f636569d03de5aa1d4f0038ce9392536814ee7"
+    },
+    {
+      "name": "sync-historical-odds",
+      "version": 29,
+      "status": "ACTIVE",
+      "verify_jwt": false,
+      "sha256": "d48f51ebed56b0f75b2fd19db6c6e8d005fb83fb384a933e90d95ace804d070f"
+    },
+    {
+      "name": "rapid-endpoint",
+      "version": 5,
+      "status": "ACTIVE",
+      "verify_jwt": true,
+      "sha256": "9266ca5c05c0266e11e125e5599174e4250653f67528a2c0d0ac46ce59ea08a4"
+    },
+    {
+      "name": "sync-current-round",
+      "version": 59,
+      "status": "ACTIVE",
+      "verify_jwt": false,
+      "sha256": "ff46f34e4e6340bb40eea402420bdc1d2cc5c492d32888d6898af571bda50cd2"
+    },
+    {
+      "name": "sync-player-match-stats",
+      "version": 32,
+      "status": "ACTIVE",
+      "verify_jwt": false,
+      "sha256": "b33746a0b822326c7bf5afcec2180d3a3f88333b6811bf241f6047d11cd27177"
+    },
+    {
+      "name": "cancha-auto-balance",
+      "version": 27,
+      "status": "ACTIVE",
+      "verify_jwt": false,
+      "sha256": "fe9a8d1b5714b7e49a0e3ee0e89d21fdb80fbafe37191a26bc975ccba50a9645"
+    },
+    {
+      "name": "sync-the-odds-api",
+      "version": 28,
+      "status": "ACTIVE",
+      "verify_jwt": false,
+      "sha256": "02dfa97fa278cb1559f9f0fde2f71824f169108274a7f071294e756e2e314a7a"
+    },
+    {
+      "name": "sync-open-matchday-stats",
+      "version": 22,
+      "status": "ACTIVE",
+      "verify_jwt": false,
+      "sha256": "296568adb44ce2a0746bd108c01d34642505711577c53884949d57828067e8f5"
+    },
+    {
+      "name": "cancha-telegram-bot",
+      "version": 9,
+      "status": "ACTIVE",
+      "verify_jwt": false,
+      "sha256": "a56b3be4c95f0977e839b4eef73d4d7d3e7b98c2bedd6c815ad6dc885f6e8e7f"
+    },
+    {
+      "name": "import-historical",
+      "version": 34,
+      "status": "ACTIVE",
+      "verify_jwt": true,
+      "sha256": "e6cd7c4d4079810b2b127d425441dd5af04256fffdd36ce6442670f9767933af"
+    },
+    {
+      "name": "capture-odds-cron",
+      "version": 23,
+      "status": "ACTIVE",
+      "verify_jwt": false,
+      "sha256": "d97eb172b09428df29e2e91c58a3b34de00813d3cfe47b316e51c2e5eb63d8e4"
+    },
+    {
+      "name": "quick-responder",
+      "version": 23,
+      "status": "ACTIVE",
+      "verify_jwt": true,
+      "sha256": "5a972c1d67ab170509a621cdb78f5d873dcf9f04ea4b3f9b2050cd2c589d60e8"
+    },
+    {
+      "name": "ingest-sportmonks",
+      "version": 11,
+      "status": "ACTIVE",
+      "verify_jwt": false,
+      "sha256": "ae44b66b0fa5667821f9a3a1bbf6949cb4f49b62bb05d03371c617d616ad9731"
+    },
+    {
+      "name": "hyper-function",
+      "version": 4,
+      "status": "ACTIVE",
+      "verify_jwt": true,
+      "sha256": "c520e2d9db673446bd540caedfa56fda43b055f79454b71c36cb81d6035df2f3"
+    },
+    {
+      "name": "quant-telegram",
+      "version": 227,
+      "status": "ACTIVE",
+      "verify_jwt": false,
+      "sha256": "95aee34acc114cd1f2fd2220abd9c8b24ac1160a36793806b71e24f9eead9aaa"
+    },
+    {
+      "name": "bright-responder",
+      "version": 5,
+      "status": "ACTIVE",
+      "verify_jwt": true,
+      "sha256": "9968e9847d18242ded61bdc40964ddc114c32710bfa27471ebd03c2db40a1be7"
+    },
+    {
+      "name": "sync-as-lineups",
+      "version": 35,
+      "status": "ACTIVE",
+      "verify_jwt": false,
+      "sha256": "c1b31969f44efaa17048b8ed31c6350c7c4ae47b2e0addd32a4a4c1a760b7418"
+    },
+    {
+      "name": "sync-oddspapi-markets",
+      "version": 23,
+      "status": "ACTIVE",
+      "verify_jwt": false,
+      "sha256": "60da1d92b63af59d1ee2f947bc5c6b50e0b471dba75cbbfa8a3a10f402300f21"
+    },
+    {
+      "name": "notify-telegram-value-bets",
+      "version": 29,
+      "status": "ACTIVE",
+      "verify_jwt": false,
+      "sha256": "32d3205abba28a48a7e1a4905096913d2290751ad36c21972b15d52c99bc19ff"
+    },
+    {
+      "name": "smooth-action",
+      "version": 5,
+      "status": "ACTIVE",
+      "verify_jwt": true,
+      "sha256": "e90a7a434487d4c509bb154bddd8839e39cfa22d6e3685873b263a80b2dc120a"
+    }
+  ],
+  "source_snapshots": [
+    "backups/supabase-prod-2026-12-20/quant-telegram-production-snapshot.md",
+    "backups/supabase-prod-2026-12-20/cancha-telegram-bot-production-snapshot.md"
+  ],
+  "database_note": "No database changes are part of the CANCHA 2.0 implementation plan; this backup snapshots GitHub code and the deployed Telegram Edge Function sources, not a physical database dump."
+}
