@@ -330,6 +330,105 @@ async function telegram(method: string, payload: Record<string, unknown>) {
 function mean(v:any[]):number|null{const a=v.filter(x=>x!=null&&Number.isFinite(Number(x))).map(Number);return a.length?a.reduce((x,y)=>x+y,0)/a.length:null;}
 function pois(l:number):number[]{const p=[Math.exp(-l)];for(let i=1;i<=10;i++)p[i]=p[i-1]*l/i;return p;}
 function poissonOver(lambda:number,line:number):number{if(!Number.isFinite(lambda)||lambda<=0)return 0;const limit=Math.floor(line);let term=Math.exp(-lambda),cum=term;for(let k=1;k<=limit;k++){term*=lambda/k;cum+=term;}return Math.max(0,Math.min(1,1-cum));}
+
+async function fetchCanchaOdds(matches:any[]):Promise<Map<string,any>> {
+  const valid=(matches??[]).filter((m:any)=>m?.id!=null&&m.fecha_utc&&new Date(m.fecha_utc).getTime()>Date.now());
+  const result=new Map<string,any>();
+  if(!valid.length)return result;
+  const requestMatches=valid.slice(0,20).map((m:any)=>({
+    id:Number(m.id),
+    home:String(m.equipo_local?.nombre??""),
+    away:String(m.equipo_visitante?.nombre??""),
+    kickoff:m.fecha_utc,
+    competitionId:m.competid_id??""
+  }));
+  const call=async(name:string)=>{
+    const {data,error}=await supabase.functions.invoke(name,{body:{force:false,matches:requestMatches}});
+    if(error)throw error;
+    return data??{};
+  };
+  const [primary,secondary]=await Promise.allSettled([
+    call("sync-bookmaker-odds"),call("sync-the-odds-api")
+  ]);
+  const p=primary.status==="fulfilled"?primary.value:null;
+  const s=secondary.status==="fulfilled"?secondary.value:null;
+  for(const request of requestMatches){
+    const a=(p?.matches??[]).find((x:any)=>String(x.id)===String(request.id));
+    const b=(s?.matches??[]).find((x:any)=>String(x.id)===String(request.id));
+    const base=a??b;
+    if(!base?.matched)continue;
+    const merged={...base,bookmakers:{...(a?.bookmakers??{})}};
+    if(b?.matched){
+      for(const house of ["Betfair","Bet365"]){
+        const current=merged.bookmakers[house]??{};
+        const incoming=b.bookmakers?.[house]??{};
+        for(const section of ["ml","totals25","btts"]){
+          current[section]={...(current[section]??{})};
+          for(const [key,value] of Object.entries(incoming[section]??{})){
+            if(current[section][key]==null&&value!=null)current[section][key]=value;
+          }
+        }
+        current.markets=[...(current.markets??[])];
+        for(const market of incoming.markets??[]){
+          const same=current.markets.find((x:any)=>String(x.marketId)===String(market.marketId)&&String(x.marketName)===String(market.marketName)&&String(x.handicap??"")===String(market.handicap??""));
+          if(!same)current.markets.push(market);
+          else{
+            same.outcomes=same.outcomes??[];
+            for(const outcome of market.outcomes??[]){
+              if(!same.outcomes.some((x:any)=>String(x.outcomeName)===String(outcome.outcomeName)&&String(x.playerName??"")===String(outcome.playerName??"")))same.outcomes.push(outcome);
+            }
+          }
+        }
+        current.updatedAt=current.updatedAt??incoming.updatedAt;
+        current.capturedAt=current.capturedAt??incoming.capturedAt;
+        merged.bookmakers[house]=current;
+      }
+    }
+    result.set(String(request.id),merged);
+  }
+  return result;
+}
+function canchaOddsLines(match:any,pickMarket:string):string[] {
+  if(!match?.matched)return ["◉ <b>CUOTAS REALES · BETFAIR EXCHANGE / BET365</b>","Sin cuotas verificadas asociadas a este partido."];
+  const lines=["◉ <b>CUOTAS REALES · BETFAIR EXCHANGE / BET365</b>"];
+  const books=["Betfair","Bet365"];
+  const norm=(s:string)=>s.toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g,"");
+  const findPrice=(book:any,market:string):number|null=>{
+    const m=norm(market);
+    let direct:any=null;
+    if(m.includes("mas de 1,5")||m.includes("mas de 1.5"))direct=book?.markets?.find((x:any)=>/over.?under|total|goles|goals/i.test(String(x.marketName))&&Math.abs(Number(x.handicap)-1.5)<.001)?.outcomes?.find((x:any)=>/^(over|mas)$/i.test(String(x.outcomeName)));
+    else if(m.includes("mas de 2,5")||m.includes("mas de 2.5"))direct=book?.totals25?.over??book?.markets?.find((x:any)=>/over.?under|total|goles|goals/i.test(String(x.marketName))&&Math.abs(Number(x.handicap)-2.5)<.001)?.outcomes?.find((x:any)=>/^(over|mas)$/i.test(String(x.outcomeName)));
+    else if(m.includes("ambos marcan"))direct=book?.btts?.yes;
+    else if(m.includes("victoria local"))direct=book?.ml?.home;
+    else if(m.includes("empate"))direct=book?.ml?.draw;
+    else if(m.includes("victoria visitante"))direct=book?.ml?.away;
+    const n=Number(direct);return Number.isFinite(n)&&n>1?n:null;
+  };
+  const offers=books.map(name=>({name,price:findPrice(match.bookmakers?.[name],pickMarket),stamp:match.bookmakers?.[name]?.updatedAt??match.bookmakers?.[name]?.capturedAt??match.capturedAt})).filter(x=>x.price!=null);
+  for(const name of books){
+    const book=match.bookmakers?.[name]??{};
+    const p=findPrice(book,pickMarket);
+    lines.push("• "+name+": "+(p!=null?"<b>"+p.toFixed(2)+"</b>":"—"));
+  }
+  if(offers.length){
+    const best=offers.slice().sort((a,b)=>(b.price??0)-(a.price??0))[0];
+    lines.push("⭐ Mejor precio para "+esc(pickMarket)+": <b>"+best.name+" "+best.price!.toFixed(2)+"</b>");
+    lines.push("Por 1 €: retorno "+best.price!.toFixed(2)+" € · beneficio "+(best.price!-1).toFixed(2)+" €");
+  }else lines.push("Cuota no disponible para el pronóstico principal.");
+  const combo=books.flatMap(name=>(match.bookmakers?.[name]?.markets??[]).flatMap((market:any)=>
+    /bet builder|same game (multi|parlay)|combinada|combinado/i.test(String(market.marketName??""))
+      ?(market.outcomes??[]).filter((o:any)=>o.active!==false&&Number(o.price)>1).map((o:any)=>({name,market:String(market.marketName),outcome:String(o.outcomeName??""),price:Number(o.price)}))
+      :[]
+  ));
+  if(combo.length){
+    const c=combo.sort((a,b)=>b.price-a.price)[0];
+    lines.push("🧩 <b>SUPERCOMBINADA VERIFICADA</b>: "+esc(c.name)+" · "+esc(c.market)+" · "+esc(c.outcome)+" · cuota <b>"+c.price.toFixed(2)+"</b>");
+    lines.push("Por 1 €: retorno "+c.price.toFixed(2)+" € · beneficio "+(c.price-1).toFixed(2)+" €");
+  }else{
+    lines.push("🧩 <b>SUPERCOMBINADA CANCHA</b>: no disponible. La casa no ha devuelto un precio exacto de Bet Builder; no se multiplican cuotas individuales.");
+  }
+  return lines;
+}
 async function cancha(chatId:number|string,mode:"menu"|"top3"|"search"|"detail"|"daily"|"bettingtop",term=""){
   const standingsMap = await fetchStandingsMap();
   const pStats30d = await fetchRecentPlayerStats30d();
@@ -510,6 +609,7 @@ if(!ms.length){await telegram("sendMessage",{chat_id:chatId,text:mode==="daily"?
   const predictions=new Map(
    out.map((x:any)=>[String(x.m.id),x])
   );
+  const oddsByMatch=mode==="detail"?await fetchCanchaOdds(scope):new Map<string,any>();
 
   const entries=scope.map((m:any)=>{
    const prediction:any=predictions.get(String(m.id));
@@ -556,7 +656,9 @@ if(!ms.length){await telegram("sendMessage",{chat_id:chatId,text:mode==="daily"?
     ...(x.h.gf>x.a.gf?["El equipo local presenta mayor promedio goleador reciente."]:x.a.gf>x.h.gf?["El equipo visitante presenta mayor promedio goleador reciente."]:["Promedios goleadores recientes similares."]),
     ...(x.h.ga>x.a.ga?["El local ha concedido más goles por partido en la muestra."]:x.a.ga>x.h.ga?["El visitante ha concedido más goles por partido en la muestra."]:[]),
     ...(x.o15>=75?["El modelo estima una probabilidad alta de superar 1,5 goles."]:[]),
-    ...(() => { const playerRowsBeforeMatch=pStats30d.filter((row:any)=>new Date(row.match_date).getTime()<new Date(m.fecha_utc).getTime()); const t = buildTipsFromPlayerRows(playerRowsBeforeMatch, [String(amap.get(String(m?.equipo_local_id))?.hist_team ?? ""), String(m?.equipo_local?.nombre ?? "")], [String(amap.get(String(m?.equipo_visitante_id))?.hist_team ?? ""), String(m?.equipo_visitante?.nombre ?? "")], String(m?.equipo_local?.nombre ?? "Local"), String(m?.equipo_visitante?.nombre ?? "Visitante")); return t.length ? ["", "💡 <b>TIPS JUGADORES DEL PARTIDO</b>", ...t] : []; })()
+    ...(() => { const playerRowsBeforeMatch=pStats30d.filter((row:any)=>new Date(row.match_date).getTime()<new Date(m.fecha_utc).getTime()); const t = buildTipsFromPlayerRows(playerRowsBeforeMatch, [String(amap.get(String(m?.equipo_local_id))?.hist_team ?? ""), String(m?.equipo_local?.nombre ?? "")], [String(amap.get(String(m?.equipo_visitante_id))?.hist_team ?? ""), String(m?.equipo_visitante?.nombre ?? "")], String(m?.equipo_local?.nombre ?? "Local"), String(m?.equipo_visitante?.nombre ?? "Visitante")); return t.length ? ["", "💡 <b>TIPS JUGADORES DEL PARTIDO</b>", ...t] : []; })(),
+    "",
+    ...canchaOddsLines(oddsByMatch.get(String(m.id)),x.pick.market)
    ].join("\n");
    const compactContent=[
     "⚽ <b>"+home+" — "+away+"</b>",
