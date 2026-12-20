@@ -412,7 +412,7 @@ function canchaOddsLines(match:any,pickMarket:string):string[] {
   const findPrice=(book:any,market:string):number|null=>{
     const m=norm(market);
     let direct:any=null;
-    if(m.includes("mas de 1,5")||m.includes("mas de 1.5"))direct=book?.markets?.find((x:any)=>/over.?under|total|goles|goals/i.test(String(x.marketName))&&Math.abs(Number(x.handicap)-1.5)<.001)?.outcomes?.find((x:any)=>/^(over|mas)$/i.test(String(x.outcomeName)));
+    if(m.includes("mas de 1,5")||m.includes("mas de 1.5"))direct=book?.markets?.find((x:any)=>/over.?under|total|goles|goals/i.test(String(x.marketName))&&Math.abs(Number(x.handicap)-1.5)<.001)?.outcomes?.find((x:any)=>/^(over|mas)(?:\\s|$)/i.test(String(x.outcomeName)));
     else if(m.includes("mas de 2,5")||m.includes("mas de 2.5"))direct=book?.totals25?.over??book?.markets?.find((x:any)=>/over.?under|total|goles|goals/i.test(String(x.marketName))&&Math.abs(Number(x.handicap)-2.5)<.001)?.outcomes?.find((x:any)=>/^(over|mas)$/i.test(String(x.outcomeName)));
     else if(m.includes("ambos marcan"))direct=book?.btts?.yes;
     else if(m.includes("victoria local"))direct=book?.ml?.home;
