@@ -371,7 +371,7 @@ async function fetchCanchaOdds(matches:any[]):Promise<Map<string,any>> {
   for(const request of requestMatches){
     const a=(p?.matches??[]).find((x:any)=>String(x.id)===String(request.id));
     const b=(s?.matches??[]).find((x:any)=>String(x.id)===String(request.id));
-    const base=a??b;
+    const base=a?.matched?a:b?.matched?b:a??b;
     if(!base?.matched)continue;
     const merged={...base,bookmakers:{...(a?.bookmakers??{})}};
     if(b?.matched){
