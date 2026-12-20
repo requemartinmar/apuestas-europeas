@@ -556,7 +556,7 @@ if(!ms.length){await telegram("sendMessage",{chat_id:chatId,text:mode==="daily"?
     ...(x.h.gf>x.a.gf?["El equipo local presenta mayor promedio goleador reciente."]:x.a.gf>x.h.gf?["El equipo visitante presenta mayor promedio goleador reciente."]:["Promedios goleadores recientes similares."]),
     ...(x.h.ga>x.a.ga?["El local ha concedido más goles por partido en la muestra."]:x.a.ga>x.h.ga?["El visitante ha concedido más goles por partido en la muestra."]:[]),
     ...(x.o15>=75?["El modelo estima una probabilidad alta de superar 1,5 goles."]:[]),
-    ...(() => { const t = buildTipsFromPlayerRows(pStats30d, [String(amap.get(String(m?.equipo_local_id))?.hist_team ?? ""), String(m?.equipo_local?.nombre ?? "")], [String(amap.get(String(m?.equipo_visitante_id))?.hist_team ?? ""), String(m?.equipo_visitante?.nombre ?? "")], String(m?.equipo_local?.nombre ?? "Local"), String(m?.equipo_visitante?.nombre ?? "Visitante")); return t.length ? ["", "💡 <b>TIPS JUGADORES DEL PARTIDO</b>", ...t] : []; })()
+    ...(() => { const playerRowsBeforeMatch=pStats30d.filter((row:any)=>new Date(row.match_date).getTime()<new Date(m.fecha_utc).getTime()); const t = buildTipsFromPlayerRows(playerRowsBeforeMatch, [String(amap.get(String(m?.equipo_local_id))?.hist_team ?? ""), String(m?.equipo_local?.nombre ?? "")], [String(amap.get(String(m?.equipo_visitante_id))?.hist_team ?? ""), String(m?.equipo_visitante?.nombre ?? "")], String(m?.equipo_local?.nombre ?? "Local"), String(m?.equipo_visitante?.nombre ?? "Visitante")); return t.length ? ["", "💡 <b>TIPS JUGADORES DEL PARTIDO</b>", ...t] : []; })()
    ].join("\n");
    const compactContent=[
     "⚽ <b>"+home+" — "+away+"</b>",
