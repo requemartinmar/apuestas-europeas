@@ -343,8 +343,24 @@ async function fetchCanchaOdds(matches:any[]):Promise<Map<string,any>> {
     competitionId:m.competid_id??""
   }));
   const call=async(name:string)=>{
-    const {data,error}=await supabase.functions.invoke(name,{body:{force:false,matches:requestMatches}});
-    if(error)throw error;
+    const anonKey=Deno.env.get("SUPABASE_ANON_KEY")??"";
+    const syncSecret=Deno.env.get("SYNC_FUNCTION_SECRET")??"";
+    const publicOddsKey=Deno.env.get("PUBLIC_ODDS_SYNC_KEY")??"";
+    const headers:Record<string,string>={
+      "Content-Type":"application/json",
+      "apikey":anonKey||SUPABASE_SERVICE_ROLE_KEY,
+      "Authorization":"Bearer "+SUPABASE_SERVICE_ROLE_KEY
+    };
+    if(name==="sync-bookmaker-odds"){
+      if(syncSecret)headers["x-sync-secret"]=syncSecret;
+      else if(publicOddsKey)headers["Authorization"]="Bearer "+publicOddsKey;
+    }
+    const response=await fetch(SUPABASE_URL.replace(/\\/$/,"")+"/functions/v1/"+name,{
+      method:"POST",headers,body:JSON.stringify({force:false,matches:requestMatches}),
+      signal:AbortSignal.timeout(25000)
+    });
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(name+" HTTP "+response.status+": "+String(data?.message??data?.status??"Error de proveedor"));
     return data??{};
   };
   const [primary,secondary]=await Promise.allSettled([
