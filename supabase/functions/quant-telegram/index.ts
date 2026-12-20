@@ -19,6 +19,7 @@ const MIN_GAMES_KNOWN = 5;
 const KEYBOARD = {
   keyboard: [
     ["⚽ CANCHA", "🏆 TOP 3 CANCHA"],
+    ["⭐ MI REAL MADRID"],
     ["📅 RESUMEN DIARIO CANCHA", "🎯 APUESTAS TOP CANCHA"],
     ["📅 PRÓXIMOS PARTIDOS", "🔎 BUSCAR PARTIDO"],
     ["🏟️ RESULTADOS HOY", "📊 CLASIFICACIÓN"],
@@ -550,6 +551,11 @@ if(!ms.length){await telegram("sendMessage",{chat_id:chatId,text:mode==="daily"?
     "Tarjetas (local / visitante): "+fmt(x.h.card)+" / "+fmt(x.a.card),
     "📚 Muestra: "+x.h.n+" partidos recientes del equipo local · "+x.a.n+" partidos recientes del equipo visitante",
     "⭐ <b>Pronóstico más probable:</b> "+esc(x.pick.market)+" · <b>"+x.pick.prob.toFixed(1)+"%</b>",
+    "",
+    "🧠 <b>LECTURA DEL MODELO</b>",
+    ...(x.h.gf>x.a.gf?["El equipo local presenta mayor promedio goleador reciente."]:x.a.gf>x.h.gf?["El equipo visitante presenta mayor promedio goleador reciente."]:["Promedios goleadores recientes similares."]),
+    ...(x.h.ga>x.a.ga?["El local ha concedido más goles por partido en la muestra."]:x.a.ga>x.h.ga?["El visitante ha concedido más goles por partido en la muestra."]:[]),
+    ...(x.o15>=75?["El modelo estima una probabilidad alta de superar 1,5 goles."]:[]),
     ...(() => { const t = buildTipsFromPlayerRows(pStats30d, [String(amap.get(String(m?.equipo_local_id))?.hist_team ?? ""), String(m?.equipo_local?.nombre ?? "")], [String(amap.get(String(m?.equipo_visitante_id))?.hist_team ?? ""), String(m?.equipo_visitante?.nombre ?? "")], String(m?.equipo_local?.nombre ?? "Local"), String(m?.equipo_visitante?.nombre ?? "Visitante")); return t.length ? ["", "💡 <b>TIPS JUGADORES DEL PARTIDO</b>", ...t] : []; })()
    ].join("\n");
    const compactContent=[
@@ -2428,6 +2434,7 @@ async function handleUpdate(update: any) {
     return;
   }
   if (text === "/cancha" || text === "⚽ CANCHA" || text === "⚽ Cancha") { await cancha(chatId, "menu"); return; }
+  if (text === "⭐ MI REAL MADRID") { await cancha(chatId, "search", "Real Madrid"); return; }
   if (text === "/top3" || text === "🏆 TOP 3 CANCHA" || text === "🏆 Top 3 Cancha") { await cancha(chatId, "top3"); return; }
   if (text === "📅 RESUMEN DIARIO CANCHA") { await cancha(chatId, "daily"); return; }
   if (text === "🎯 APUESTAS TOP CANCHA") { await cancha(chatId, "bettingtop"); return; }
