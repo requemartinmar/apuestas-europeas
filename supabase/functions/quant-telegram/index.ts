@@ -329,7 +329,7 @@ async function telegram(method: string, payload: Record<string, unknown>) {
 function mean(v:any[]):number|null{const a=v.filter(x=>x!=null&&Number.isFinite(Number(x))).map(Number);return a.length?a.reduce((x,y)=>x+y,0)/a.length:null;}
 function pois(l:number):number[]{const p=[Math.exp(-l)];for(let i=1;i<=10;i++)p[i]=p[i-1]*l/i;return p;}
 function poissonOver(lambda:number,line:number):number{if(!Number.isFinite(lambda)||lambda<=0)return 0;const limit=Math.floor(line);let term=Math.exp(-lambda),cum=term;for(let k=1;k<=limit;k++){term*=lambda/k;cum+=term;}return Math.max(0,Math.min(1,1-cum));}
-async function cancha(chatId:number|string,mode:"menu"|"top3"|"search"|"daily"|"bettingtop",term=""){
+async function cancha(chatId:number|string,mode:"menu"|"top3"|"search"|"detail"|"daily"|"bettingtop",term=""){
   const standingsMap = await fetchStandingsMap();
   const pStats30d = await fetchRecentPlayerStats30d();
  const now=new Date(),window=getCanchaWindow(now);
@@ -338,7 +338,15 @@ async function cancha(chatId:number|string,mode:"menu"|"top3"|"search"|"daily"|"
  const PAGE_SIZE=1000;
  const ms:any[]=[];let offset=0;let me:any=null;
  while(true){
-  const {data:page,error}=await supabase.from("partidos").select("id,fecha_utc,equipo_local_id,equipo_visitante_id,competid_id,jornada_nombre,equipo_local:equipos!partidos_equipo_local_id_fkey(nombre),equipo_visitante:equipos!partidos_equipo_visitante_id_fkey(nombre),competicion:competiciones!partidos_competid_id_fkey(nombre)").gte("fecha_utc",queryStart).lt("fecha_utc",queryEnd).in("estado",["SCHEDULED","POSTPONED"]).order("fecha_utc",{ascending:true}).range(offset,offset+PAGE_SIZE-1);
+  let fixtureQuery=supabase.from("partidos").select("id,fecha_utc,equipo_local_id,equipo_visitante_id,competid_id,jornada_nombre,equipo_local:equipos!partidos_equipo_local_id_fkey(nombre),equipo_visitante:equipos!partidos_equipo_visitante_id_fkey(nombre),competicion:competiciones!partidos_competid_id_fkey(nombre)");
+  if(mode==="detail"){
+   const matchId=Number(term);
+   if(!Number.isSafeInteger(matchId)||matchId<=0)throw new Error("Identificador de partido no válido.");
+   fixtureQuery=fixtureQuery.eq("id",matchId);
+  }else{
+   fixtureQuery=fixtureQuery.gte("fecha_utc",queryStart).lt("fecha_utc",queryEnd).in("estado",["SCHEDULED","POSTPONED"]);
+  }
+  const {data:page,error}=await fixtureQuery.order("fecha_utc",{ascending:true}).range(offset,offset+PAGE_SIZE-1);
   if(error){me=error;break;}
   const rows=page??[];ms.push(...rows);
   if(rows.length<PAGE_SIZE)break;
@@ -476,21 +484,23 @@ if(!ms.length){await telegram("sendMessage",{chat_id:chatId,text:mode==="daily"?
  }
  // CANCHA general y búsqueda: incluir todos los partidos,
  // tengan o no histórico suficiente.
- if(mode==="menu" || mode==="search"){
+ if(mode==="menu" || mode==="search" || mode==="detail"){
   const q=normalizeName(term);
 
-  const scope=mode==="search"
-   ? ms.filter((m:any)=>
-      normalizeName(m.equipo_local?.nombre??"").includes(q) ||
-      normalizeName(m.equipo_visitante?.nombre??"").includes(q)
-     )
-   : ms;
+  const scope=mode==="detail"
+   ? ms.filter((m:any)=>String(m.id)===String(term))
+   : mode==="search"
+    ? ms.filter((m:any)=>
+       normalizeName(m.equipo_local?.nombre??"").includes(q) ||
+       normalizeName(m.equipo_visitante?.nombre??"").includes(q)
+      )
+    : ms;
 
   if(!scope.length){
    await telegram("sendMessage",{
     chat_id:chatId,
-    text:mode==="search"
-     ?"No se encontraron partidos para ese equipo."
+    text:mode==="detail"?"No se encuentra el partido solicitado en el calendario."
+     :mode==="search"?"No se encontraron partidos para ese equipo."
      :"No hay partidos disponibles."
    });
    return;
@@ -517,7 +527,7 @@ if(!ms.length){await telegram("sendMessage",{chat_id:chatId,text:mode==="daily"?
 
    const x=prediction;
 
-   const content=[
+   const fullContent=[
     "⚽ <b>"+home+" — "+away+"</b>",
     "🎯 Marcador más probable: <b>"+x.best.h+" — "+x.best.a+"</b>",
     "🥅 Goles esperados: "+x.lh.toFixed(2)+" — "+x.la.toFixed(2),
@@ -542,11 +552,19 @@ if(!ms.length){await telegram("sendMessage",{chat_id:chatId,text:mode==="daily"?
     "⭐ <b>Pronóstico más probable:</b> "+esc(x.pick.market)+" · <b>"+x.pick.prob.toFixed(1)+"%</b>",
     ...(() => { const t = buildTipsFromPlayerRows(pStats30d, [String(amap.get(String(m?.equipo_local_id))?.hist_team ?? ""), String(m?.equipo_local?.nombre ?? "")], [String(amap.get(String(m?.equipo_visitante_id))?.hist_team ?? ""), String(m?.equipo_visitante?.nombre ?? "")], String(m?.equipo_local?.nombre ?? "Local"), String(m?.equipo_visitante?.nombre ?? "Visitante")); return t.length ? ["", "💡 <b>TIPS JUGADORES DEL PARTIDO</b>", ...t] : []; })()
    ].join("\n");
+   const compactContent=[
+    "⚽ <b>"+home+" — "+away+"</b>",
+    "🎯 Marcador probable: <b>"+x.best.h+" — "+x.best.a+"</b> · Goles esperados: "+x.lh.toFixed(2)+" — "+x.la.toFixed(2),
+    "⭐ "+esc(x.pick.market)+": <b>"+x.pick.prob.toFixed(1)+"%</b>",
+    "📊 1X2: "+x.w.toFixed(1)+"% / "+x.d.toFixed(1)+"% / "+x.l.toFixed(1)+"%",
+    "📚 Histórico: "+x.h.n+" / "+x.a.n+" partidos",
+    "Pulsa «📊 Ficha completa» para ver mercados, medias y tips de jugadores."
+   ].join("\n");
 
    return {
     competition:m.competicion?.nombre??"Competición",
     kickoff:m.fecha_utc,
-    content
+    content:mode==="detail"?fullContent:compactContent
    };
   });
 
@@ -557,6 +575,19 @@ if(!ms.length){await telegram("sendMessage",{chat_id:chatId,text:mode==="daily"?
     chat_id:chatId,
     text:message,
     parse_mode:"HTML"
+   });
+  }
+  if(mode!=="detail"){
+   const buttons=scope.slice(0,40).map((m:any)=>{
+    const home=String(m.equipo_local?.nombre??"Local");
+    const away=String(m.equipo_visitante?.nombre??"Visitante");
+    return [{text:("📊 "+home+" — "+away+" · Ficha completa").slice(0,64),callback_data:"cfx:"+m.id}];
+   });
+   if(buttons.length)await telegram("sendMessage",{
+    chat_id:chatId,
+    text:"📊 <b>ABRIR FICHA COMPLETA DEL PARTIDO</b>",
+    parse_mode:"HTML",
+    reply_markup:{inline_keyboard:buttons}
    });
   }
 
@@ -1245,6 +1276,11 @@ async function handleUpdate(update: any) {
     if (cbChatId && cbData.startsWith("sm_t:")) {
       const col = cbData.slice(5) as any;
       await sendSportmonksTeamsCommand(cbChatId, "", col, cbMsgId);
+      return;
+    }
+    if (cbChatId && cbData.startsWith("cfx:")) {
+      const matchId=Number(cbData.slice(4));
+      if(Number.isSafeInteger(matchId)&&matchId>0)await cancha(cbChatId,"detail",String(matchId));
       return;
     }
     if (cbChatId && cbData.startsWith("evt:")) {
