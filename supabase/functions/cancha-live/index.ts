@@ -155,7 +155,7 @@ Deno.serve(async (request: Request) => {
       });
       const result = await syncSportScoreForRange(
         supabase,
-        new Date(now.getTime() - 4 * 24 * 60 * 60 * 1000),
+        new Date(now.getTime() - 36 * 60 * 60 * 1000),
         new Date(now.getTime() + 12 * 60 * 60 * 1000),
       );
       return new Response(JSON.stringify({ status: "ok", season: "2026/27", ...result, updated_at: now.toISOString() }), {
