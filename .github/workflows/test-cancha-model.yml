@@ -1,0 +1,21 @@
+name: Test CANCHA 2026/27 candidate model
+
+on:
+  pull_request:
+    branches:
+      - feature/cancha-2.0-ui-20261220
+    paths:
+      - "supabase/functions/quant-telegram/cancha-model-2026-27.ts"
+      - "supabase/functions/quant-telegram/cancha-model-2026-27.test.ts"
+      - ".github/workflows/test-cancha-model.yml"
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Run isolated model tests
+        run: deno test --no-check supabase/functions/quant-telegram/cancha-model-2026-27.test.ts
