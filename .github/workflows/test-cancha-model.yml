@@ -1,6 +1,13 @@
 name: Test CANCHA 2026/27 candidate model
 
 on:
+  push:
+    branches:
+      - feat/cancha-2026-27-model-candidate-20261227
+    paths:
+      - "supabase/functions/quant-telegram/cancha-model-2026-27.ts"
+      - "supabase/functions/quant-telegram/cancha-model-2026-27.test.ts"
+      - ".github/workflows/test-cancha-model.yml"
   pull_request:
     branches:
       - feature/cancha-2.0-ui-20261220
