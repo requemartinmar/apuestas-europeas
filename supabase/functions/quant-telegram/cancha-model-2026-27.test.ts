@@ -119,3 +119,13 @@ Deno.test("calibrates goal markets toward the same-competition current-season ra
     throw new Error("Expected 25% calibration toward the current competition's empirical rate");
   }
 });
+
+
+Deno.test("does not apply calibration to over 2.5 when walk-forward score worsens", () => {
+  const prediction = predictCancha2026(sampleHistory(), "SP1", "Home FC", "Away FC", "2026-10-01");
+  const total = Number(prediction.homeGoalsExpected) + Number(prediction.awayGoalsExpected);
+  const rawOver25 = 1 - Math.exp(-total) * (1 + total + (total * total) / 2);
+  if (Math.abs(Number(prediction.over25.probability) - rawOver25) > 1e-9) {
+    throw new Error("Over 2.5 must keep its uncalibrated Poisson probability");
+  }
+});
