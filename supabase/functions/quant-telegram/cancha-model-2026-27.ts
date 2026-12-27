@@ -56,6 +56,7 @@ export type Cancha2026Prediction = {
   over35Cards: CanchaMarketPrediction;
 };
 
+const CURRENT_SEASON = "2026/27";
 const RECENCY_DECAY = 0.90;
 const PRIOR_STRENGTH = 5;
 const MIN_VALID_GAMES = 5;
@@ -269,9 +270,13 @@ export function predictCancha2026(
   awayTeam: string,
   kickoffDate: string,
 ): Cancha2026Prediction {
+  // Rule: this season is the only source for team form and league priors.
+  // Older seasons are deliberately excluded; if current-season coverage is insufficient,
+  // the caller gets no probability rather than a stale-form estimate.
   const history = allHistory
-    .filter(row => row.league_code === leagueCode && row.match_date < kickoffDate &&
-      row.home_team && row.away_team && row.home_team !== row.away_team)
+    .filter(row => row.league_code === leagueCode && row.season === CURRENT_SEASON &&
+      row.match_date < kickoffDate && row.home_team && row.away_team &&
+      row.home_team !== row.away_team)
     .sort((a, b) => a.match_date.localeCompare(b.match_date));
   const homeRecentGoals = teamObservations(history, homeTeam, "goals");
   const awayRecentGoals = teamObservations(history, awayTeam, "goals");
