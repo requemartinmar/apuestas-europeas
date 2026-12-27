@@ -234,10 +234,17 @@ async function syncDetail(supabase: any, row: any, fixture: any): Promise<void> 
         if (error) console.warn("sportscore_stats_insert_failed", { match_id: row.id, error: error.message });
       } else {
         const patch: Record<string, unknown> = { capturado_at: now, raw_payload: raw };
+        let addedValues = 0;
         for (const [key, value] of Object.entries(statValues)) {
-          if (existing[key] == null) patch[key] = value;
+          if (existing[key] == null) {
+            patch[key] = value;
+            addedValues++;
+          }
         }
-        if (Object.keys(patch).length > 2) {
+        if (addedValues > 0) {
+          const sources = String(existing.fuente ?? "").split("+").map((x) => x.trim()).filter(Boolean);
+          if (!sources.some((x) => x.toLowerCase().includes("sportscore"))) sources.push("SportScore (secundaria, sin verificar)");
+          patch.fuente = sources.join("+");
           const { error } = await supabase.from("estadisticas_partido").update(patch).eq("partido_id", row.id);
           if (error) console.warn("sportscore_stats_update_failed", { match_id: row.id, error: error.message });
         }
