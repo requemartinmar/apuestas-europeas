@@ -73,6 +73,7 @@ async function loadLiveMatches() {
   for (const date of dates) {
     try {
       const payload = await fetchSportScoreViaDatabase("fixtures", date);
+      successfulFixtureQueries++;
       for (const fixture of payload?.matches ?? []) {
         if (String(fixture?.status ?? "").toLowerCase() !== "live") continue;
         if (!COMPETITION_SLUGS.has(String(fixture?.competition_slug ?? ""))) continue;
