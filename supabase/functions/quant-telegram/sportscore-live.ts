@@ -445,7 +445,9 @@ export async function syncSportScoreForRange(
       const homeScore = parseScore(fixture.home_score), awayScore = parseScore(fixture.away_score);
       const currentState = String(row.estado ?? "").toUpperCase();
       const currentSource = String(row.fuente ?? "");
-      const canWriteScore = row.goles_local == null || row.goles_visitante == null || currentSource.toLowerCase().includes("sportscore");
+      const scoreSources = currentSource.toLowerCase().split("+").map((source) => source.trim()).filter(Boolean);
+      const scoreManagedOnlyBySportScore = scoreSources.length > 0 && scoreSources.every((source) => source.includes("sportscore"));
+      const canWriteScore = row.goles_local == null || row.goles_visitante == null || scoreManagedOnlyBySportScore;
       const patch: Record<string, unknown> = {};
       if (nextState === "FINISHED") patch.estado = "FINISHED";
       else if ((nextState === "LIVE" || nextState === "PAUSED") && currentState !== "FINISHED") patch.estado = nextState;
