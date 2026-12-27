@@ -2799,7 +2799,7 @@ async function sendLiveMatches(chatId: number | string): Promise<void> {
     localToday,
   ).catch((error) => console.warn("sportscore_live_db_sync_failed", String(error)));
 
-  const result = await fetchSportScoreLiveMatches(localToday);
+  const result = await fetchSportScoreLiveMatches(supabase, localToday);
   const matches = result.matches ?? [];
   if (!matches.length) {
     await telegram("sendMessage", {
