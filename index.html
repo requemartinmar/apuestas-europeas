@@ -1241,7 +1241,7 @@
     function refreshPicker(rows=matchesForView()){$('#match-picker').innerHTML='<option value="">Introducir equipos manualmente</option>'+rows.map(m=>`<option value="${esc(m.id)}">${esc(m.equipo_local?.nombre??m.home_name)} – ${esc(m.equipo_visitante?.nombre??m.away_name)}</option>`).join('')}
     function renderSaved(){$('#saved-count').textContent=`${state.manual.length} registro${state.manual.length===1?'':'s'}`;$('#saved-records').innerHTML=state.manual.length?state.manual.slice().reverse().map(m=>{const details=[pair(m.personal_stats?.posesion_local,m.personal_stats?.posesion_visitante,'%')? 'Posesión '+pair(m.personal_stats?.posesion_local,m.personal_stats?.posesion_visitante,'%'):'',pair(m.personal_stats?.tiros_puerta_local,m.personal_stats?.tiros_puerta_visitante)?'Tiros '+pair(m.personal_stats?.tiros_puerta_local,m.personal_stats?.tiros_puerta_visitante):'',m.notes??''].filter(Boolean).join(' · ');return `<div class="personal-record"><div><strong>${esc(m.home_name)} – ${esc(m.away_name)}</strong><br><small>${esc(m.competition_name)} · ${esc(dateLabel(m.fecha_utc))} · ${esc(m.fuente)}</small>${details?`<br><small>${esc(details)}</small>`:''}</div><button class="action-btn delete-entry" data-id="${esc(m.id)}">Eliminar</button></div>`}).join(''):'<p class="muted-note">Todavía no has guardado registros.</p>'}
     // Modelo individual por equipos: forma reciente, rendimiento local/visitante y distribución Poisson.
-    const CANCHA_MODEL_VERSION='cancha-poisson-v1';
+    const CANCHA_MODEL_VERSION='cancha-2026-27-v2';
     let predictionRequest=0;
     async function saveCanchaSnapshots(items){
       const now=Date.now();
@@ -1322,7 +1322,7 @@
       ['expected_shots_on_target','Tiros a puerta','avg']
     ];
     const predictionNumber=(v,pct=false)=>v==null||!Number.isFinite(Number(v))?'—':pct?Math.round(Number(v))+'%':Number(v).toFixed(2);
-    const HIST_LEAGUE_BY_COMP={'39':'E0','140':'SP1','78':'D1','135':'I1'};
+    const HIST_LEAGUE_BY_COMP={'39':'E0','140':'SP1','78':'D1','135':'I1','61':'F1','2':'CL','5':'UNL','848':'UECL'};
     function poissonDistribution(lambda,max=10){
       const out=[Math.exp(-lambda)];
       for(let i=1;i<=max;i++)out[i]=out[i-1]*lambda/i;
@@ -1332,77 +1332,186 @@
       const valid=values.filter(v=>v!=null&&Number.isFinite(Number(v))).map(Number);
       return valid.length?valid.reduce((a,b)=>a+b,0)/valid.length:null;
     }
-    function teamHistory(rows,team,venue,cutoff){
-      const all=rows.filter(r=>r.match_date<cutoff&&(r.home_team===team||r.away_team===team)).slice(0,12);
-      const atVenue=all.filter(r=>venue==='home'?r.home_team===team:r.away_team===team).slice(0,8);
-      const values=(source,key)=>source.map(r=>{
-        const home=r.home_team===team;
-        if(key==='gf')return home?r.home_goals:r.away_goals;
-        if(key==='ga')return home?r.away_goals:r.home_goals;
-        if(key==='shots')return home?r.home_shots:r.away_shots;
-        if(key==='corners')return home?r.home_corners:r.away_corners;
-        if(key==='sot')return home?r.home_shots_on_target:r.away_shots_on_target;
-        if(key==='cards')return home?(r.home_yellow==null&&r.home_red==null?null:Number(r.home_yellow??0)+Number(r.home_red??0)):(r.away_yellow==null&&r.away_red==null?null:Number(r.away_yellow??0)+Number(r.away_red??0));
-        return null;
-      });
-      const metric=key=>{
-        const overall=average(values(all,key)),specific=average(values(atVenue,key));
-        return specific!=null&&atVenue.length>=3&&overall!=null?specific*.7+overall*.3:specific??overall;
-      };
-      return {n:all.length,venueN:atVenue.length,gf:metric('gf'),ga:metric('ga'),shots:metric('shots'),corners:metric('corners'),sot:metric('sot'),cards:metric('cards')};
+    function metricPair(match,metric){
+      const number=(v)=>v!=null&&Number.isFinite(Number(v))&&Number(v)>=0?Number(v):null;
+      if(metric==='goals')return {home:number(match.home_goals),away:number(match.away_goals)};
+      if(metric==='shots')return {home:number(match.home_shots),away:number(match.away_shots)};
+      if(metric==='sot')return {home:number(match.home_shots_on_target),away:number(match.away_shots_on_target)};
+      if(metric==='corners')return {home:number(match.home_corners),away:number(match.away_corners)};
+      const hy=number(match.home_yellow),hr=number(match.home_red),ay=number(match.away_yellow),ar=number(match.away_red);
+      return {home:hy==null||hr==null?null:hy+hr,away:ay==null||ar==null?null:ay+ar};
     }
-    function matchModel(match,rows,aliasMap,leagueBaseline){
-      const homeAlias=aliasMap.get(String(match.equipo_local_id)),awayAlias=aliasMap.get(String(match.equipo_visitante_id));
-      if(!homeAlias||!awayAlias||homeAlias.hist_league!==awayAlias.hist_league)return null;
-      const leagueRows=rows.get(homeAlias.hist_league)||[];
-      const cutoff=String(match.fecha_utc||'').slice(0,10);
-      const home=teamHistory(leagueRows,homeAlias.hist_team,'home',cutoff);
-      const away=teamHistory(leagueRows,awayAlias.hist_team,'away',cutoff);
-      if(home.n<5||away.n<5||home.gf==null||home.ga==null||away.gf==null||away.ga==null)return null;
-      const base=leagueBaseline.get(homeAlias.hist_league)||{home:1.45,away:1.2};
-      const lambdaHome=Math.max(.15,(home.gf*.45+away.ga*.45+base.home*.10));
-      const lambdaAway=Math.max(.15,(away.gf*.45+home.ga*.45+base.away*.10));
-      const ph=poissonDistribution(lambdaHome),pa=poissonDistribution(lambdaAway);
-      let over15=0,over25=0,btts=0,homeWin=0,draw=0,awayWin=0,best={p:-1,h:0,a:0};
-      for(let h=0;h<ph.length;h++)for(let a=0;a<pa.length;a++){
-        const p=ph[h]*pa[a];
-        if(h+a>=2)over15+=p;
-        if(h+a>=3)over25+=p;
-        if(h>0&&a>0)btts+=p;
-        if(h>a)homeWin+=p;else if(h===a)draw+=p;else awayWin+=p;
-        if(p>best.p)best={p,h,a};
+    function weightedMean(values){
+      const valid=values.filter(x=>x&&Number.isFinite(x.value)&&Number.isFinite(x.weight)&&x.weight>0);
+      if(!valid.length)return null;
+      const total=valid.reduce((sum,x)=>sum+x.weight,0);
+      return total>0?valid.reduce((sum,x)=>sum+x.value*x.weight,0)/total:null;
+    }
+    function teamObservations(history,team,metric){
+      const rows=[];
+      for(const match of history){
+        const pair=metricPair(match,metric);
+        if(match.home_team===team&&pair.home!=null&&pair.away!=null)rows.push({date:match.match_date,home:true,forValue:pair.home,againstValue:pair.away});
+        else if(match.away_team===team&&pair.home!=null&&pair.away!=null)rows.push({date:match.match_date,home:false,forValue:pair.away,againstValue:pair.home});
       }
-      const score=(over25*.4+btts*.35+over15*.25)*100;
+      return rows.sort((a,b)=>b.date.localeCompare(a.date)).slice(0,12);
+    }
+    function leaguePriors(history,metric){
+      const ordered=history.filter(m=>m.season==='2026/27').slice().sort((a,b)=>b.match_date.localeCompare(a.match_date)).slice(0,1500);
+      const home=[],away=[];
+      ordered.forEach((match,index)=>{
+        const pair=metricPair(match,metric),weight=Math.pow(.995,index);
+        if(pair.home!=null)home.push({value:pair.home,weight});
+        if(pair.away!=null)away.push({value:pair.away,weight});
+      });
+      return {home:weightedMean(home),away:weightedMean(away)};
+    }
+    function estimateSide(observations,side,venue,prior){
+      const key=side==='for'?'forValue':'againstValue';
+      const all=weightedMean(observations.map((row,index)=>({value:row[key],weight:Math.pow(.9,index)})));
+      const venueRows=observations.filter(row=>row.home===(venue==='home')).slice(0,8);
+      const venueMean=weightedMean(venueRows.map((row,index)=>({value:row[key],weight:Math.pow(.9,index)})));
+      const blended=venueRows.length>=3&&venueMean!=null&&all!=null?.7*venueMean+.3*all:all;
+      const n=observations.length;
+      return {value:blended==null?prior:prior==null||n<=0?blended:(blended*n+prior*5)/(n+5),n,venueN:venueRows.length};
+    }
+    function logGammaWeb(z){
+      const c=[676.5203681218851,-1259.1392167224028,771.3234287776531,-176.6150291621406,12.507343278686905,-.13857109526572012,9.9843695780195716e-6,1.5056327351493116e-7];
+      if(z<.5)return Math.log(Math.PI)-Math.log(Math.sin(Math.PI*z))-logGammaWeb(1-z);
+      let x=.99999999999980993;const shifted=z-1;
+      for(let i=0;i<c.length;i++)x+=c[i]/(shifted+i+1);
+      const t=shifted+c.length-.5;
+      return .5*Math.log(2*Math.PI)+(shifted+.5)*Math.log(t)-t+Math.log(x);
+    }
+    function poissonOverWeb(lambda,line){
+      if(!Number.isFinite(lambda)||lambda<=0)return 0;
+      let term=Math.exp(-lambda),sum=term;
+      for(let k=1;k<=Math.floor(line);k++){term*=lambda/k;sum+=term;}
+      return Math.max(0,Math.min(1,1-sum));
+    }
+    function leagueDispersion(history,metric){
+      const ordered=history.slice().sort((a,b)=>b.match_date.localeCompare(a.match_date)).slice(0,1500);
+      const totals=[];
+      ordered.forEach((match,index)=>{
+        const pair=metricPair(match,metric);
+        if(pair.home==null||pair.away==null)return;
+        totals.push({value:pair.home+pair.away,weight:Math.pow(.995,index)});
+      });
+      if(totals.length<30)return 0;
+      const sum=totals.reduce((a,x)=>a+x.weight,0);
+      if(sum<=0)return 0;
+      const avg=totals.reduce((a,x)=>a+x.value*x.weight,0)/sum;
+      const variance=totals.reduce((a,x)=>a+x.weight*Math.pow(x.value-avg,2),0)/sum;
+      return avg>0?Math.max(0,Math.min(3,(variance-avg)/(avg*avg))):0;
+    }
+    function negativeBinomialOver(lambda,line,alpha){
+      if(!Number.isFinite(lambda)||lambda<=0)return 0;
+      if(!Number.isFinite(alpha)||alpha<=.015)return poissonOverWeb(lambda,line);
+      const shape=1/Math.min(alpha,3),p=shape/(shape+lambda),q=1-p;
+      let pmf=Math.exp(shape*Math.log(p)),sum=pmf;
+      for(let k=1;k<=Math.floor(line);k++){pmf*=((k-1+shape)/k)*q;sum+=pmf;}
+      return Math.max(0,Math.min(1,1-sum));
+    }
+    function scoreOutcomeProbabilities(homeLambda,awayLambda){
+      const pmf=lambda=>{const out=[Math.exp(-lambda)];for(let i=1;i<=10;i++)out[i]=out[i-1]*lambda/i;return out;};
+      const h=pmf(homeLambda),a=pmf(awayLambda);let hw=0,draw=0,aw=0,total=0,best={p:-1,h:0,a:0};
+      for(let i=0;i<=10;i++)for(let j=0;j<=10;j++){
+        const p=h[i]*a[j];total+=p;if(i>j)hw+=p;else if(i===j)draw+=p;else aw+=p;
+        if(p>best.p)best={p,h:i,a:j};
+      }
+      return {home:hw/total,draw:draw/total,away:aw/total,best};
+    }
+    function marketEstimate(history,homeTeam,awayTeam,metric){
+      const prior=leaguePriors(history,metric),homeObs=teamObservations(history,homeTeam,metric),awayObs=teamObservations(history,awayTeam,metric);
+      const hf=estimateSide(homeObs,'for','home',prior.home),ha=estimateSide(homeObs,'against','home',prior.away);
+      const af=estimateSide(awayObs,'for','away',prior.away),aa=estimateSide(awayObs,'against','away',prior.home);
+      return {
+        home:{value:hf.value!=null&&aa.value!=null?.5*(hf.value+aa.value):null,n:Math.min(hf.n,aa.n),venueN:hf.venueN},
+        away:{value:af.value!=null&&ha.value!=null?.5*(af.value+ha.value):null,n:Math.min(af.n,ha.n),venueN:af.venueN}
+      };
+    }
+    function marketConfidence(n){return n<5?'sin datos':n>=12?'alta':n>=8?'media':'baja';}
+    function matchModel(match,rows,aliasMap){
+      const leagueCode=HIST_LEAGUE_BY_COMP[String(match.competid_id??'')];
+      if(!leagueCode)return null;
+      const homeAlias=aliasMap.get(String(match.equipo_local_id)+':'+leagueCode),awayAlias=aliasMap.get(String(match.equipo_visitante_id)+':'+leagueCode);
+      if(!homeAlias||!awayAlias||homeAlias.hist_league!==leagueCode||awayAlias.hist_league!==leagueCode||!homeAlias.hist_team||!awayAlias.hist_team)return null;
+      const cutoff=String(match.fecha_utc||'').slice(0,10);
+      const history=(rows.get(homeAlias.hist_league)||[]).filter(r=>r.season==='2026/27'&&r.match_date<cutoff&&r.home_team&&r.away_team&&r.home_team!==r.away_team);
+      const goal=marketEstimate(history,homeAlias.hist_team,awayAlias.hist_team,'goals');
+      if(goal.home.n<5||goal.away.n<5||goal.home.value==null||goal.away.value==null)return null;
+      const lambdaHome=goal.home.value,lambdaAway=goal.away.value,total=lambdaHome+lambdaAway;
+      const ratesRows=history.filter(r=>r.home_goals!=null&&r.away_goals!=null);
+      const leagueN=ratesRows.length;
+      const rates={
+        over15:leagueN?ratesRows.filter(r=>Number(r.home_goals)+Number(r.away_goals)>=2).length/leagueN:null,
+        btts:leagueN?ratesRows.filter(r=>Number(r.home_goals)>0&&Number(r.away_goals)>0).length/leagueN:null
+      };
+      const calibrate=(p,rate)=>rate==null||leagueN<20?p:.75*p+.25*rate;
+      const outcomes=scoreOutcomeProbabilities(lambdaHome,lambdaAway);
+      const raw15=poissonOverWeb(total,1.5),raw25=poissonOverWeb(total,2.5);
+      const rawBtts=(1-Math.exp(-lambdaHome))*(1-Math.exp(-lambdaAway));
+      const shots=marketEstimate(history,homeAlias.hist_team,awayAlias.hist_team,'shots');
+      const sot=marketEstimate(history,homeAlias.hist_team,awayAlias.hist_team,'sot');
+      const corners=marketEstimate(history,homeAlias.hist_team,awayAlias.hist_team,'corners');
+      const cards=marketEstimate(history,homeAlias.hist_team,awayAlias.hist_team,'cards');
+      const buildCount=(metric,est,line)=>{
+        if(est.home.value==null||est.away.value==null||est.home.n<5||est.away.n<5)return {probability:null,expected:null,homeSample:est.home.n,awaySample:est.away.n,confidence:'sin datos'};
+        const expected=est.home.value+est.away.value;
+        return {probability:negativeBinomialOver(expected,line,leagueDispersion(history,metric)),expected,homeSample:est.home.n,awaySample:est.away.n,confidence:marketConfidence(Math.min(est.home.n,est.away.n))};
+      };
+      const shotMarket=buildCount('shots',shots,20.5),sotMarket=buildCount('sot',sot,7.5),cornerMarket=buildCount('corners',corners,8.5),cardMarket=buildCount('cards',cards,3.5);
+      const summary=(team,teamName,venue)=>{
+        const g=teamObservations(history,teamName,'goals');
+        const stats={shots:teamObservations(history,teamName,'shots'),sot:teamObservations(history,teamName,'sot'),corners:teamObservations(history,teamName,'corners'),cards:teamObservations(history,teamName,'cards')};
+        const meanSide=(obs,side,prior)=>{
+          const e=estimateSide(obs,side,venue,prior);return e.value;
+        };
+        const gp=leaguePriors(history,'goals'),sp=leaguePriors(history,'shots'),tp=leaguePriors(history,'sot'),cp=leaguePriors(history,'corners'),kp=leaguePriors(history,'cards');
+        return {n:g.length,venueN:g.filter(x=>x.home===(venue==='home')).length,gf:meanSide(g,'for',venue==='home'?gp.home:gp.away),ga:meanSide(g,'against',venue==='home'?gp.away:gp.home),
+          shots:meanSide(stats.shots,'for',venue==='home'?sp.home:sp.away),sot:meanSide(stats.sot,'for',venue==='home'?tp.home:tp.away),
+          corners:meanSide(stats.corners,'for',venue==='home'?cp.home:cp.away),cards:meanSide(stats.cards,'for',venue==='home'?kp.home:kp.away)};
+      };
+      const home=summary(goal.home,homeAlias.hist_team,'home'),away=summary(goal.away,awayAlias.hist_team,'away');
+      const level=marketConfidence(Math.min(goal.home.n,goal.away.n));
+      const over15=calibrate(raw15,rates.over15),btts=calibrate(rawBtts,rates.btts);
+      const score=outcomes.best;
       const combined=(a,b)=>a==null&&b==null?null:a==null?b:b==null?a:a+b;
       return {
-        home,away,lambdaHome,lambdaAway,score,scoreline:best.h+'–'+best.a,
+        home,away,lambdaHome,lambdaAway,score:(.4*raw25+.35*btts+.25*over15)*100,scoreline:score.h+'–'+score.a,
         metrics:{
-          over_1_5_pct:over15*100,over_2_5_pct:over25*100,btts_pct:btts*100,
-          expected_goals:lambdaHome+lambdaAway,home_win_pct:homeWin*100,draw_pct:draw*100,away_win_pct:awayWin*100,
-          expected_corners:combined(home.corners,away.corners),expected_cards:combined(home.cards,away.cards),
-          expected_shots_on_target:combined(home.sot,away.sot)
+          over_1_5_pct:over15*100,over_2_5_pct:raw25*100,btts_pct:btts*100,
+          expected_goals:total,home_win_pct:outcomes.home*100,draw_pct:outcomes.draw*100,away_win_pct:outcomes.away*100,
+          expected_corners:cornerMarket.expected,expected_cards:cardMarket.expected,expected_shots_on_target:sotMarket.expected,expected_shots:shotMarket.expected,
+          over_20_5_shots_pct:shotMarket.probability==null?null:shotMarket.probability*100,
+          over_7_5_sot_pct:sotMarket.probability==null?null:sotMarket.probability*100,
+          over_8_5_corners_pct:cornerMarket.probability==null?null:cornerMarket.probability*100,
+          over_3_5_cards_pct:cardMarket.probability==null?null:cardMarket.probability*100,
+          prediction_confidence:level
         }
       };
     }
     function automaticBetPicks(model){
+      const metrics=model.metrics??{};
       const ph=poissonDistribution(model.lambdaHome,14),pa=poissonDistribution(model.lambdaAway,14);
-      let over15=0,over25=0,under45=0,btts=0,homeWin=0,draw=0,awayWin=0;
-      for(let h=0;h<ph.length;h++)for(let a=0;a<pa.length;a++){
-        const prob=ph[h]*pa[a],total=h+a;
-        if(total>=2)over15+=prob;
-        if(total>=3)over25+=prob;
-        if(total<=4)under45+=prob;
-        if(h>0&&a>0)btts+=prob;
-        if(h>a)homeWin+=prob;else if(h===a)draw+=prob;else awayWin+=prob;
-      }
+      let under45=0;
+      for(let h=0;h<ph.length;h++)for(let a=0;a<pa.length;a++)if(h+a<=4)under45+=ph[h]*pa[a];
+      const homeWin=Number(metrics.home_win_pct)/100,draw=Number(metrics.draw_pct)/100,awayWin=Number(metrics.away_win_pct)/100;
+      const btts=Number(metrics.btts_pct)/100;
       const candidates=[
-        ['Más de 1,5 goles',over15],['Más de 2,5 goles',over25],
-        ['Menos de 4,5 goles',under45],['Ambos equipos marcan: Sí',btts],
+        ['Más de 1,5 goles',Number(metrics.over_1_5_pct)/100],
+        ['Más de 2,5 goles',Number(metrics.over_2_5_pct)/100],
+        ['Menos de 4,5 goles',under45],
+        ['Ambos equipos marcan: Sí',btts],
         ['Ambos equipos marcan: No',1-btts],
         ['Doble oportunidad 1X',homeWin+draw],
         ['Doble oportunidad X2',awayWin+draw],
         ['Doble oportunidad 12',homeWin+awayWin],
-        ['Victoria local',homeWin],['Empate',draw],['Victoria visitante',awayWin]
+        ['Victoria local',homeWin],['Empate',draw],['Victoria visitante',awayWin],
+        ['Más de 20,5 remates',Number(metrics.over_20_5_shots_pct)/100],
+        ['Más de 7,5 tiros a puerta',Number(metrics.over_7_5_sot_pct)/100],
+        ['Más de 8,5 córners',Number(metrics.over_8_5_corners_pct)/100],
+        ['Más de 3,5 tarjetas',Number(metrics.over_3_5_cards_pct)/100]
       ];
       const eligible=candidates.filter(x=>Number.isFinite(x[1])&&x[1]>.65&&x[1]<.995)
         .map(([market,probability])=>({market,probability}))
@@ -1720,25 +1829,24 @@
         const teamIds=[...new Set(providerMatches.flatMap(m=>[String(m.equipo_local_id),String(m.equipo_visitante_id)]))];
         let aliases=[];if(teamIds.length){const {data,error}=await db.from('equipo_alias').select('equipo_id,hist_league,hist_team').in('equipo_id',teamIds);if(error)throw error;aliases=data??[];}
         if(request!==predictionRequest)return;
-        const aliasMap=new Map((aliases??[]).map(a=>[String(a.equipo_id),a]));
-        const leagueCodes=[...new Set((aliases??[]).map(a=>a.hist_league).filter(Boolean))];
-        const teamNames=[...new Set((aliases??[]).map(a=>a.hist_team).filter(Boolean))];
-        const latestDate=localDate(new Date(Date.now()+24*60*60*1000));
+        const aliasMap=new Map((aliases??[]).map(a=>[String(a.equipo_id)+':'+String(a.hist_league),a]));
+        const leagueCodes=[...new Set(providerMatches.map(m=>HIST_LEAGUE_BY_COMP[String(m.competid_id??'')]).filter(Boolean))];
+        const latestDate=providerMatches.map(m=>String(m.fecha_utc??'').slice(0,10)).filter(Boolean).sort().at(-1)??localDate(new Date(Date.now()+24*60*60*1000));
         const historyByLeague=new Map();
-        const leagueBaseline=new Map();
-        if(leagueCodes.length&&teamNames.length){
-          const {data:rpcData,error:rpcErr}=await db.rpc('get_historical_model_inputs',{p_league_codes:leagueCodes,p_teams:teamNames,p_before_date:latestDate});
-          if(rpcErr)throw rpcErr;
+        if(leagueCodes.length){
+          const {data:historyRows,error:historyError}=await db.from('historical_matches')
+            .select('league_code,season,match_date,home_team,away_team,home_goals,away_goals,home_shots,away_shots,home_shots_on_target,away_shots_on_target,home_corners,away_corners,home_yellow,away_yellow,home_red,away_red')
+            .eq('season','2026/27').in('league_code',leagueCodes).lt('match_date',latestDate)
+            .order('match_date',{ascending:false}).limit(1500);
+          if(historyError)throw historyError;
           if(request!==predictionRequest)return;
-          for(const b of (rpcData?.baselines??[])){
-            leagueBaseline.set(b.league_code,{home:Number(b.home_avg)||1.45,away:Number(b.away_avg)||1.2});
-          }
-          for(const row of (rpcData?.matches??[])){
+          for(const row of (historyRows??[])){
+            if(row.season!=='2026/27')continue;
             if(!historyByLeague.has(row.league_code))historyByLeague.set(row.league_code,[]);
             historyByLeague.get(row.league_code).push(row);
           }
         }
-        const analysedAll=providerMatches.map(m=>({m,model:matchModel(m,historyByLeague,aliasMap,leagueBaseline)}));
+        const analysedAll=providerMatches.map(m=>({m,model:matchModel(m,historyByLeague,aliasMap)}));
         const analysedById=new Map(analysedAll.map(x=>[String(x.m.id),x]));
         window.__canchaModels=analysedById;
         window.dispatchEvent(new CustomEvent('cancha:models-updated'));
