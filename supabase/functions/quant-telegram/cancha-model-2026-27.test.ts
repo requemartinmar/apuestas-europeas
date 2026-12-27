@@ -29,8 +29,9 @@ function sampleHistory(): HistoricalMatch[] {
 Deno.test("returns finite probabilities and uses only prior matches", () => {
   const prediction = predictCancha2026(sampleHistory(), "SP1", "Home FC", "Away FC", "2026-10-01");
   for (const market of [
-    prediction.over15, prediction.btts, prediction.over205Shots,
-    prediction.over75Sot, prediction.over85Corners, prediction.over35Cards,
+    prediction.homeWin, prediction.draw, prediction.awayWin,
+    prediction.over15, prediction.over25, prediction.btts,
+    prediction.over205Shots, prediction.over75Sot, prediction.over85Corners, prediction.over35Cards,
   ]) {
     if (market.probability == null) throw new Error("Expected a probability for a sufficiently covered market");
     if (!Number.isFinite(market.probability) || market.probability < 0 || market.probability > 1) {
@@ -39,6 +40,11 @@ Deno.test("returns finite probabilities and uses only prior matches", () => {
   }
   if (prediction.over15.homeSample !== 12 || prediction.over15.awaySample !== 12) {
     throw new Error("Expected 12 prior matches per team");
+  }
+  const outcomeTotal = Number(prediction.homeWin.probability) +
+    Number(prediction.draw.probability) + Number(prediction.awayWin.probability);
+  if (Math.abs(outcomeTotal - 1) > 1e-9) {
+    throw new Error("1X2 probabilities must sum to 1");
   }
 });
 
@@ -97,4 +103,19 @@ Deno.test("does not fall back to previous season when current-season sample is i
   const prediction = predictCancha2026([...current, ...old], "SP1", "Home FC", "Away FC", "2026-10-01");
   if (prediction.over15.probability !== null) throw new Error("Old season should not create a current-season goal probability");
   if (prediction.over205Shots.probability !== null) throw new Error("Old season should not create a current-season stats probability");
+});
+
+
+Deno.test("calibrates goal markets toward the same-competition current-season rate", () => {
+  const rows = sampleHistory();
+  const prediction = predictCancha2026(rows, "SP1", "Home FC", "Away FC", "2026-10-01");
+  const total = Number(prediction.homeGoalsExpected) + Number(prediction.awayGoalsExpected);
+  const rawOver15 = 1 - Math.exp(-total) * (1 + total);
+  const empiricalOver15 = rows.filter(row =>
+    Number(row.home_goals) + Number(row.away_goals) >= 2
+  ).length / rows.length;
+  const expected = 0.75 * rawOver15 + 0.25 * empiricalOver15;
+  if (Math.abs(Number(prediction.over15.probability) - expected) > 1e-9) {
+    throw new Error("Expected 25% calibration toward the current competition's empirical rate");
+  }
 });
