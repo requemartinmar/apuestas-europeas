@@ -6,6 +6,7 @@ import { formatUpcomingFixturesMessages } from "./upcoming-fixtures.ts";
 import { formatCanchaMessages } from "./cancha-format.ts";
 import { evaluatePredictionOutcome, findUniqueFixtureMatch } from "./settlement.ts";
 import { predictCancha2026, type HistoricalMatch } from "./cancha-model-2026-27.ts";
+import { syncSportScoreForRange } from "./sportscore-live.ts";
 
 const TELEGRAM_BOT_TOKEN = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "";
 const TELEGRAM_WEBHOOK_SECRET = Deno.env.get("TELEGRAM_WEBHOOK_SECRET") ?? "";
@@ -2787,6 +2788,13 @@ async function sendMatchEvents(chatId: number | string, matchId: number): Promis
 
 async function sendTodayResults(chatId: number | string, selectedLeague?: string): Promise<void> {
   const now = new Date();
+  const localToday = madridDate(now);
+  await syncSportScoreForRange(
+    supabase,
+    new Date(now.getTime() - 36 * 60 * 60 * 1000),
+    new Date(now.getTime() + 12 * 60 * 60 * 1000),
+    localToday,
+  ).catch((error) => console.warn("sportscore_today_sync_failed", String(error)));
   const window = getCanchaWindow(now);
   const { data, error } = await supabase
     .from("partidos")
@@ -2880,7 +2888,7 @@ async function sendTodayResults(chatId: number | string, selectedLeague?: string
     await telegram("sendMessage", {
       chat_id: chatId,
       parse_mode: "HTML",
-      text: messages[i],
+      text: messages[i] + "\n\n<a href=\"https://sportscore.com/\">Powered by SportScore</a>",
       reply_markup: i === messages.length - 1 ? { keyboard: leagueKeyboard, resize_keyboard: true } : undefined,
     });
   }
@@ -2907,7 +2915,10 @@ async function sendTodayResults(chatId: number | string, selectedLeague?: string
 
 async function sendPlayedResults(chatId: number | string, selectedLeague?: string): Promise<void> {
   const now = new Date();
-  const from = new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000).toISOString();
+  const fromDate = new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000);
+  await syncSportScoreForRange(supabase, fromDate, now)
+    .catch((error) => console.warn("sportscore_played_sync_failed", String(error)));
+  const from = fromDate.toISOString();
   const { data, error } = await supabase
     .from("partidos")
     .select("id,fecha_utc,estado,goles_local,goles_visitante,equipo_local:equipos!partidos_equipo_local_id_fkey(nombre),equipo_visitante:equipos!partidos_equipo_visitante_id_fkey(nombre),competicion:competiciones!partidos_competid_id_fkey(nombre)")
@@ -3021,7 +3032,7 @@ async function sendPlayedResults(chatId: number | string, selectedLeague?: strin
     await telegram("sendMessage", {
       chat_id: chatId,
       parse_mode: "HTML",
-      text: messages[i],
+      text: messages[i] + "\n\n<a href=\"https://sportscore.com/\">Powered by SportScore</a>",
       reply_markup: i === messages.length - 1 ? { keyboard: leagueKeyboard, resize_keyboard: true } : undefined,
     });
   }
