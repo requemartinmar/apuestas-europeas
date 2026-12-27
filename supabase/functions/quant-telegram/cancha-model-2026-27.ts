@@ -121,14 +121,16 @@ function valuesFor(match: HistoricalMatch, metric: Metric): { home: number | nul
 }
 
 function leaguePriors(history: HistoricalMatch[], metric: Metric): { home: number | null; away: number | null } {
-  const h: number[] = [];
-  const a: number[] = [];
-  for (const match of history) {
+  const ordered = history.slice().sort((a, b) => b.match_date.localeCompare(a.match_date)).slice(0, 1500);
+  const h: Array<{ value: number; weight: number }> = [];
+  const a: Array<{ value: number; weight: number }> = [];
+  ordered.forEach((match, index) => {
     const pair = valuesFor(match, metric);
-    if (pair.home != null) h.push(pair.home);
-    if (pair.away != null) a.push(pair.away);
-  }
-  return { home: mean(h), away: mean(a) };
+    const weight = Math.pow(0.995, index) * seasonWeight(match.season ?? "");
+    if (pair.home != null) h.push({ value: pair.home, weight });
+    if (pair.away != null) a.push({ value: pair.away, weight });
+  });
+  return { home: weightedMean(h), away: weightedMean(a) };
 }
 
 function teamObservations(
@@ -216,14 +218,22 @@ function negativeBinomialOver(lambda: number, line: number, alpha: number): numb
 }
 
 function leagueDispersion(history: HistoricalMatch[], metric: Metric): number {
-  const totals: number[] = [];
-  for (const match of history) {
+  const ordered = history.slice().sort((a, b) => b.match_date.localeCompare(a.match_date)).slice(0, 1500);
+  const totals: Array<{ value: number; weight: number }> = [];
+  ordered.forEach((match, index) => {
     const pair = valuesFor(match, metric);
-    if (pair.home != null && pair.away != null) totals.push(pair.home + pair.away);
-  }
-  const avg = mean(totals);
-  const v = variance(totals);
-  if (avg == null || v == null || avg <= 0) return 0;
+    if (pair.home == null || pair.away == null) return;
+    totals.push({
+      value: pair.home + pair.away,
+      weight: Math.pow(0.995, index) * seasonWeight(match.season ?? ""),
+    });
+  });
+  if (totals.length < 30) return 0;
+  const weightSum = totals.reduce((sum, row) => sum + row.weight, 0);
+  if (weightSum <= 0) return 0;
+  const avg = totals.reduce((sum, row) => sum + row.value * row.weight, 0) / weightSum;
+  const v = totals.reduce((sum, row) => sum + row.weight * (row.value - avg) ** 2, 0) / weightSum;
+  if (avg <= 0) return 0;
   return Math.max(0, Math.min(3, (v - avg) / (avg * avg)));
 }
 
