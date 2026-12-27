@@ -475,7 +475,10 @@ if(!ms.length){await telegram("sendMessage",{chat_id:chatId,text:mode==="daily"?
 
  const ids=[...new Set(ms.flatMap((m:any)=>[String(m.equipo_local_id),String(m.equipo_visitante_id)]))];
  const {data:als,error:ae}=await supabase.from("equipo_alias").select("equipo_id,hist_league,hist_team").in("equipo_id",ids);if(ae)throw new Error("Cancha equivalencias: "+ae.message);
- const amap=new Map<string,any>((als??[]).map((a:any)=>[String(a.equipo_id),a]));const codes=[...new Set((als??[]).map((a:any)=>a.hist_league).filter(Boolean))];
+ const HIST_LEAGUE_BY_COMP:Record<string,string>={"140":"SP1","39":"E0","78":"D1","135":"I1","61":"F1","2":"CL","5":"UNL","848":"UECL"};
+ const amap=new Map<string,any>((als??[]).map((a:any)=>[String(a.equipo_id)+":"+String(a.hist_league),a]));
+ const getAlias=(teamId:unknown,competitionId:unknown)=>{const code=HIST_LEAGUE_BY_COMP[String(competitionId??"")];return code?amap.get(String(teamId)+":"+code):undefined;};
+ const codes=[...new Set(ms.map((m:any)=>HIST_LEAGUE_BY_COMP[String(m.competid_id??"")]).filter(Boolean))];
   const hist=new Map<string,HistoricalMatch[]>();
   const validScore=(x:any)=>x.home_goals!=null&&x.away_goals!=null&&Number.isFinite(Number(x.home_goals))&&Number.isFinite(Number(x.away_goals))&&Number.isInteger(Number(x.home_goals))&&Number.isInteger(Number(x.away_goals))&&Number(x.home_goals)>=0&&Number(x.away_goals)>=0;
   if(codes.length){
@@ -495,7 +498,7 @@ if(!ms.length){await telegram("sendMessage",{chat_id:chatId,text:mode==="daily"?
   }
   const out:any[]=[];
   for(const m of ms){
-   const ah=amap.get(String(m.equipo_local_id)),aa=amap.get(String(m.equipo_visitante_id));
+   const ah=getAlias(m.equipo_local_id,m.competid_id),aa=getAlias(m.equipo_visitante_id,m.competid_id);
    if(!ah||!aa||ah.hist_league!==aa.hist_league)continue;
    const rows=hist.get(ah.hist_league)??[],cut=String(m.fecha_utc).slice(0,10);
    const model=predictCancha2026(rows,ah.hist_league,ah.hist_team,aa.hist_team,cut);
@@ -681,7 +684,7 @@ if(!ms.length){await telegram("sendMessage",{chat_id:chatId,text:mode==="daily"?
     ...(x.h.gf>x.a.gf?["El equipo local presenta mayor promedio goleador reciente."]:x.a.gf>x.h.gf?["El equipo visitante presenta mayor promedio goleador reciente."]:["Promedios goleadores recientes similares."]),
     ...(x.h.ga>x.a.ga?["El local ha concedido más goles por partido en la muestra."]:x.a.ga>x.h.ga?["El visitante ha concedido más goles por partido en la muestra."]:[]),
     ...(x.o15>=75?["El modelo estima una probabilidad alta de superar 1,5 goles."]:[]),
-    ...(() => { const playerRowsBeforeMatch=pStats30d.filter((row:any)=>new Date(row.match_date).getTime()<new Date(m.fecha_utc).getTime()); const t = buildTipsFromPlayerRows(playerRowsBeforeMatch, [String(amap.get(String(m?.equipo_local_id))?.hist_team ?? ""), String(m?.equipo_local?.nombre ?? "")], [String(amap.get(String(m?.equipo_visitante_id))?.hist_team ?? ""), String(m?.equipo_visitante?.nombre ?? "")], String(m?.equipo_local?.nombre ?? "Local"), String(m?.equipo_visitante?.nombre ?? "Visitante")); return t.length ? ["", "💡 <b>TIPS JUGADORES DEL PARTIDO</b>", ...t] : []; })(),
+    ...(() => { const playerRowsBeforeMatch=pStats30d.filter((row:any)=>new Date(row.match_date).getTime()<new Date(m.fecha_utc).getTime()); const t = buildTipsFromPlayerRows(playerRowsBeforeMatch, [String(getAlias(m?.equipo_local_id,m?.competid_id)?.hist_team ?? ""), String(m?.equipo_local?.nombre ?? "")], [String(getAlias(m?.equipo_visitante_id,m?.competid_id)?.hist_team ?? ""), String(m?.equipo_visitante?.nombre ?? "")], String(m?.equipo_local?.nombre ?? "Local"), String(m?.equipo_visitante?.nombre ?? "Visitante")); return t.length ? ["", "💡 <b>TIPS JUGADORES DEL PARTIDO</b>", ...t] : []; })(),
     "",
     ...canchaOddsLines(oddsByMatch.get(String(m.id)),x.pick.market)
    ].join("\n");
@@ -759,7 +762,7 @@ if(!ms.length){await telegram("sendMessage",{chat_id:chatId,text:mode==="daily"?
    "Tarjetas (local / visitante): "+fmt(x.h.card)+" / "+fmt(x.a.card),
    "📚 Muestra: "+x.h.n+" partidos recientes del equipo local · "+x.a.n+" partidos recientes del equipo visitante",
    "⭐ <b>Pronóstico más probable:</b> "+esc(x.pick.market)+" · <b>"+x.pick.prob.toFixed(1)+"%</b>",
-...(() => { const t = buildTipsFromPlayerRows(pStats30d, [String(amap.get(String(m?.equipo_local_id))?.hist_team ?? ""), String(m?.equipo_local?.nombre ?? "")], [String(amap.get(String(m?.equipo_visitante_id))?.hist_team ?? ""), String(m?.equipo_visitante?.nombre ?? "")], String(m?.equipo_local?.nombre ?? "Local"), String(m?.equipo_visitante?.nombre ?? "Visitante")); return t.length ? ["", "💡 <b>TIPS JUGADORES DEL PARTIDO</b>", ...t] : []; })()
+...(() => { const t = buildTipsFromPlayerRows(pStats30d, [String(getAlias(m?.equipo_local_id,m?.competid_id)?.hist_team ?? ""), String(m?.equipo_local?.nombre ?? "")], [String(getAlias(m?.equipo_visitante_id,m?.competid_id)?.hist_team ?? ""), String(m?.equipo_visitante?.nombre ?? "")], String(m?.equipo_local?.nombre ?? "Local"), String(m?.equipo_visitante?.nombre ?? "Visitante")); return t.length ? ["", "💡 <b>TIPS JUGADORES DEL PARTIDO</b>", ...t] : []; })()
   ].join("\n");
  }).join("\n\n━━━━━━━━━━━━━━\n\n");
  const heading=`🏆 <b>TOP 3 CANCHA · ${CANCHA_LOOKAHEAD_DAYS} DÍAS</b>`;
