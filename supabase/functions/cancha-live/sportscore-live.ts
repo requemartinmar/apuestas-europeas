@@ -442,7 +442,7 @@ export async function syncSportScoreForRange(
         String(item?.competition_slug ?? "") === expectedCompetition &&
         normalizeSportScoreTeam(item?.home) === home && normalizeSportScoreTeam(item?.away) === away
       );
-      if (!fixture) continue;
+      if (!fixture) return;
 
       const nextState = mapSportScoreStatus(fixture.status);
       const homeScore = parseScore(fixture.home_score), awayScore = parseScore(fixture.away_score);
