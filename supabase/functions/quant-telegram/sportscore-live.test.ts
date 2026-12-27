@@ -18,6 +18,7 @@ Deno.test("normalizes team names and strips common club suffixes", () => {
   assertEquals(normalizeSportScoreTeam("Coventry City FC"), "coventry city");
   assertEquals(normalizeSportScoreTeam("João Pedro"), "joao pedro");
   assertEquals(normalizeSportScoreTeam("Manchester United F.C."), "manchester united");
+  assertEquals(normalizeSportScoreTeam("Chelsea F.C."), "chelsea");
 });
 
 Deno.test("extracts SportScore match id from match URL", () => {
