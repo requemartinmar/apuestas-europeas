@@ -26,3 +26,5 @@ jobs:
           deno-version: v2.x
       - name: Run isolated model tests
         run: deno test --no-check supabase/functions/quant-telegram/cancha-model-2026-27.test.ts
+      - name: Type-check Telegram candidate integration
+        run: deno check --no-lock supabase/functions/quant-telegram/index.ts
