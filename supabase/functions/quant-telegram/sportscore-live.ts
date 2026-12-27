@@ -101,7 +101,7 @@ function mergeRawPayload(current: any, patch: Record<string, unknown>) {
   return { ...base, ...patch };
 }
 
-function mapStats(stats: any[]): Record<string, number> {
+export function mapSportScoreStats(stats: any[]): Record<string, number> {
   const result: Record<string, number> = {};
   const pairs: Record<string, [string, string]> = {
     "ball possession": ["posesion_local", "posesion_visitante"],
@@ -126,7 +126,7 @@ function mapStats(stats: any[]): Record<string, number> {
   return result;
 }
 
-function buildEventRows(matchRow: any, detail: any, sportScoreMatchId: string): any[] {
+export function buildSportScoreEventRows(matchRow: any, detail: any, sportScoreMatchId: string): any[] {
   const incidents = Array.isArray(detail?.incidents) ? detail.incidents : [];
   const homeName = relationName(matchRow.equipo_local);
   const awayName = relationName(matchRow.equipo_visitante);
@@ -195,7 +195,7 @@ async function syncDetail(supabase: any, row: any, fixture: any): Promise<void> 
   const detail = payload?.match;
   if (!detail || typeof detail !== "object") return;
 
-  const eventRows = buildEventRows(row, detail, sportScoreId);
+  const eventRows = buildSportScoreEventRows(row, detail, sportScoreId);
   if (eventRows.length) {
     const { error } = await supabase.from("partido_eventos").upsert(eventRows, {
       onConflict: "partido_id,proveedor,event_key",
@@ -204,7 +204,7 @@ async function syncDetail(supabase: any, row: any, fixture: any): Promise<void> 
     if (error) console.warn("sportscore_events_upsert_failed", { match_id: row.id, error: error.message });
   }
 
-  const statValues = mapStats(Array.isArray(detail.stats) ? detail.stats : []);
+  const statValues = mapSportScoreStats(Array.isArray(detail.stats) ? detail.stats : []);
   if (Object.keys(statValues).length) {
     const { data: existing, error: readError } = await supabase
       .from("estadisticas_partido")
