@@ -5,12 +5,14 @@ on:
     branches:
       - feat/cancha-2026-27-model-candidate-20261227
       - feat/sportscore-live-integration-20261227
+      - feat/live-matches-section-20261227
     paths:
       - "supabase/functions/quant-telegram/cancha-model-2026-27.ts"
       - "supabase/functions/quant-telegram/cancha-model-2026-27.test.ts"
       - "supabase/functions/quant-telegram/sportscore-live.ts"
       - "supabase/functions/quant-telegram/sportscore-live.test.ts"
       - "supabase/functions/quant-telegram/index.ts"
+      - "supabase/functions/cancha-live/index.ts"
       - "index.html"
       - ".github/workflows/test-cancha-model.yml"
   pull_request:
