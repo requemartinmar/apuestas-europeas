@@ -417,6 +417,7 @@ export async function readSportScoreLiveMatchesFromDatabase(
       stats,
       competition_id: String(row.competid_id),
       competition_slug: COMPETITION_SLUGS[String(row.competid_id)] ?? null,
+      competition: ({ "39": "Premier League", "140": "LaLiga", "135": "Serie A", "78": "Bundesliga", "61": "Ligue 1", "2": "Champions League" } as Record<string, string>)[String(row.competid_id)] ?? "Fútbol",
       sportscore_match_id: sport.match_id ?? null,
       source: PROVIDER,
       detail_unavailable: !sport.detail_fetched_at,
