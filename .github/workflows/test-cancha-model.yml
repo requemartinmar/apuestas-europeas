@@ -18,6 +18,7 @@ on:
   pull_request:
     branches:
       - feature/cancha-2.0-ui-20261220
+      - feat/sportscore-live-integration-20261227
     paths:
       - "supabase/functions/quant-telegram/cancha-model-2026-27.ts"
       - "supabase/functions/quant-telegram/cancha-model-2026-27.test.ts"
