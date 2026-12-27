@@ -64,7 +64,8 @@ function matchIdFromUrl(value: unknown): string | null {
   const last = parts[parts.length - 1] ?? "";
   return /^[a-z0-9]{10,24}$/i.test(last) ? last : null;
 }
-async function loadLiveMatches() {\n  let successfulFixtureQueries = 0;
+async function loadLiveMatches() {
+  let successfulFixtureQueries = 0;
   const today = madridDate(new Date());
   const fixturesById = new Map<string, any>();
   const utcToday = new Date().toISOString().slice(0, 10);
