@@ -1,5 +1,6 @@
 import {
   buildSportScoreEventRows,
+  filterSportScoreLiveFixtures,
   mapSportScoreStatus,
   mapSportScoreStats,
   normalizeSportScoreTeam,
@@ -17,6 +18,7 @@ Deno.test("normalizes team names and strips common club suffixes", () => {
   assertEquals(normalizeSportScoreTeam("Coventry City FC"), "coventry city");
   assertEquals(normalizeSportScoreTeam("João Pedro"), "joao pedro");
   assertEquals(normalizeSportScoreTeam("Manchester United F.C."), "manchester united");
+  assertEquals(normalizeSportScoreTeam("Chelsea F.C."), "chelsea");
 });
 
 Deno.test("extracts SportScore match id from match URL", () => {
@@ -83,4 +85,26 @@ Deno.test("stores goal and card incidents as secondary unverified events", () =>
   assertEquals(rows[1].minuto, 44);
   assertEquals(rows[1].minuto_extra, 2);
   assertEquals(rows[1].raw_payload.verification, "unverified_secondary_source");
+});
+
+Deno.test("filters live fixtures to supported CANCHA competitions", () => {
+  const fixtures = [
+    { status: "live", competition_slug: "english-premier-league" },
+    { status: "finished", competition_slug: "english-premier-league" },
+    { status: "live", competition_slug: "italian-serie-b" },
+  ];
+  assertEquals(filterSportScoreLiveFixtures(fixtures).length, 1);
+  assertEquals(filterSportScoreLiveFixtures(fixtures)[0].competition_slug, "english-premier-league");
+});
+
+Deno.test("normalizes goal and card event types for the match timeline", () => {
+  const rows = buildSportScoreEventRows(
+    { id: 12, api_fixture_id: null, equipo_local: { nombre: "Coventry City" }, equipo_visitante: { nombre: "Chelsea" } },
+    { incidents: [
+      { type: "Goal", time: 7, side: "away", player: "João Pedro" },
+      { type: "Yellow card", time: 50, side: "away", player: "Malo Gusto" },
+    ] },
+    "318q66hxdp2dqo9",
+  );
+  assertEquals(rows.map((row) => row.tipo), ["goal", "card"]);
 });
