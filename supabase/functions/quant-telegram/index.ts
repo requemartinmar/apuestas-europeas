@@ -2890,9 +2890,14 @@ async function sendLiveMatches(chatId: number | string): Promise<void> {
       const home = String(match.home ?? "Local"), away = String(match.away ?? "Visitante");
       const score = String(match.home_score ?? "—") + "–" + String(match.away_score ?? "—");
       const competition = String(match.competition ?? "Fútbol");
-      const events = formatEvents(match).slice(0, 5);
-      const eventText = events.length ? "\n" + events.join("\n") : "";
-      return "🏁 <b>" + esc(competition) + "</b>\n<b>" + esc(home) + " " + esc(score) + " " + esc(away) + "</b>" + eventText;
+      const events = formatEvents(match).slice(0, 6);
+      const eventText = events.length ? events.join("\n") : "Sin incidencias registradas por la fuente.";
+      const statsText = formatStats(match).slice(0, 6).join("\n") || "Estadísticas finales no disponibles.";
+      const insightText = buildSportScoreMatchInsight(match).map((line) => "• " + esc(line)).join("\n");
+      return "🏁 <b>" + esc(competition) + "</b>\n<b>" + esc(home) + " " + esc(score) + " " + esc(away) + "</b>" +
+        "\n\n<b>⚽ Goles y tarjetas</b>\n" + eventText +
+        "\n\n<b>📊 Estadísticas finales</b>\n" + statsText +
+        "\n\n<b>🧠 Lectura</b>\n" + insightText;
     });
     await telegram("sendMessage", {
       chat_id: chatId,
