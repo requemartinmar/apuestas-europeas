@@ -84,22 +84,27 @@ function madridDate(value: string | Date): string {
   return get("year") + "-" + get("month") + "-" + get("day");
 }
 
-async function fetchJson(url: string, cache: Map<string, CacheEntry>, ttlMs = 55_000): Promise<any> {
-  const cached = cacheGet(cache, url, ttlMs);
-  if (cached) return cached;
-  const response = await fetch(url, {
-    headers: {
-      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-      "Accept": "application/json, text/plain, */*",
-      "Accept-Language": "es-ES,es;q=0.9,en;q=0.8",
-      "Referer": "https://sportscore.com/",
-      "Origin": "https://sportscore.com",
-    },
-  });
-  if (!response.ok) throw new Error("SportScore HTTP " + response.status + " en " + url);
-  const payload = await response.json();
-  cacheSet(cache, url, payload);
-  return payload;
+async function fetchSportScoreViaDatabase(supabase: any, kind: "fixtures" | "match", value: string): Promise<any> {
+  const request = await supabase.rpc(
+    kind === "fixtures" ? "cancha_live_request_fixtures" : "cancha_live_request_match",
+    kind === "fixtures" ? { p_date: value } : { p_match_id: value },
+  );
+  if (request.error) throw new Error("SportScore request RPC: " + request.error.message);
+  const requestId = Number(request.data);
+  if (!Number.isFinite(requestId)) throw new Error("SportScore request id inválido");
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const read = await supabase.rpc("cancha_live_read_response", { p_request_id: requestId });
+    if (read.error) throw new Error("SportScore response RPC: " + read.error.message);
+    const result = read.data;
+    if (result?.ready === true) {
+      if (Number(result.status_code) < 200 || Number(result.status_code) >= 300) {
+        throw new Error("SportScore HTTP " + result.status_code);
+      }
+      return result.body;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
+  throw new Error("Timeout esperando respuesta SportScore");
 }
 
 function mergeRawPayload(current: any, patch: Record<string, unknown>) {
@@ -189,11 +194,7 @@ async function syncDetail(supabase: any, row: any, fixture: any): Promise<void> 
 
   let payload: any;
   try {
-    payload = await fetchJson(
-      API_BASE + "/api/v1/match/?sport=football&id=" + encodeURIComponent(sportScoreId),
-      detailCache,
-      45_000,
-    );
+    payload = await fetchSportScoreViaDatabase(supabase, "match", sportScoreId);
   } catch (error) {
     console.warn("sportscore_detail_fetch_failed", { match_id: row.id, error: String(error) });
     return;
@@ -387,7 +388,7 @@ export async function syncSportScoreForRange(
       encodeURIComponent(group.date) + "&competition=" + encodeURIComponent(group.slug) + "&limit=200";
     let payload: any;
     try {
-      payload = await fetchJson(url, fixtureCache, 55_000);
+      payload = await fetchSportScoreViaDatabase(supabase, "fixtures", group.date);
     } catch (fetchError) {
       console.warn("sportscore_fixtures_fetch_failed", {
         competition: group.slug,
