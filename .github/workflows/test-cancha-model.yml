@@ -24,6 +24,7 @@ on:
       - "supabase/functions/quant-telegram/sportscore-live.ts"
       - "supabase/functions/quant-telegram/sportscore-live.test.ts"
       - "supabase/functions/quant-telegram/index.ts"
+      - "supabase/functions/cancha-live/index.ts"
       - "index.html"
       - ".github/workflows/test-cancha-model.yml"
 
@@ -41,3 +42,5 @@ jobs:
         run: deno test supabase/functions/quant-telegram/sportscore-live.test.ts
       - name: Type-check Telegram candidate integration
         run: deno check --no-lock supabase/functions/quant-telegram/index.ts
+      - name: Type-check live endpoint
+        run: deno check --no-lock supabase/functions/cancha-live/index.ts
