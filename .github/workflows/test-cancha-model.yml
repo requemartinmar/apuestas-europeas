@@ -7,6 +7,7 @@ on:
       - feat/sportscore-live-integration-20261227
       - feat/live-matches-section-20261227
       - feat/live-matches-improvements-v237-20261227
+      - feat/live-quota-optimization-20261227
     paths:
       - "supabase/functions/quant-telegram/cancha-model-2026-27.ts"
       - "supabase/functions/quant-telegram/cancha-model-2026-27.test.ts"
