@@ -39,7 +39,8 @@ function matchIdFromUrl(value: unknown): string | null {
 async function loadLiveMatches() {
   const today = madridDate(new Date());
   const fixturesById = new Map<string, any>();
-  const dates = [...new Set([today, previousUtcDate(today)])];
+  const utcToday = new Date().toISOString().slice(0, 10);
+  const dates = [...new Set([utcToday, ...(utcToday === today ? [] : [previousUtcDate(today)])])];
   for (const date of dates) {
     const url = API_BASE + "/api/v1/fixtures/?sport=football&date=" +
       encodeURIComponent(date) + "&status=live&limit=200";
@@ -88,7 +89,7 @@ Deno.serve(async (request: Request) => {
     });
   }
   try {
-    if (cachedPayload && Date.now() - cachedAt < 20000) {
+    if (cachedPayload && Date.now() - cachedAt < 45000) {
       return new Response(JSON.stringify(cachedPayload), { headers: corsHeaders });
     }
     const payload = await loadLiveMatches();
