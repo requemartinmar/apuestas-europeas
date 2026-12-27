@@ -367,7 +367,7 @@
 .live-match-details{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
 .live-match-details h4{margin:0 0 7px;font-size:10px;color:#a9c1a0;text-transform:uppercase;letter-spacing:.7px}
 .live-match-details p{margin:4px 0;font-size:11px;color:#c5d1df}
-.live-match-source{margin-top:11px;color:#71849a;font-size:9px}
+.live-finished-heading{margin:18px 0 10px;padding-top:14px;border-top:1px solid #33475b;color:#b9c9d8;font-size:12px;font-weight:800;letter-spacing:.6px}.live-finished-label{color:#8fcca4;font-weight:800}.live-finished-card{background:linear-gradient(120deg,#17252a,#101b28)}.live-insight{margin-top:12px;padding:10px 12px;border-left:3px solid #7fa8c9;background:#ffffff08;border-radius:6px}.live-insight h4{margin:0 0 6px;font-size:10px;color:#b8cce0;text-transform:uppercase;letter-spacing:.7px}.live-insight p{margin:4px 0;font-size:11px;color:#d4dfeb}.live-match-source{margin-top:11px;color:#71849a;font-size:9px}
 @media(max-width:600px){.live-match-score{gap:7px}.live-match-team{font-size:12px}.live-match-result{font-size:20px}.live-match-details{grid-template-columns:1fr}}
 </style>
 <style id="oddster-theme">
@@ -939,7 +939,7 @@
         <div class="leaguebar" id="leaguebar" role="tablist" aria-label="Competiciones"><button class="league active" data-league="all">Todas hoy</button><button class="league" data-league="laliga"><span class="flag">🇪🇸</span>LaLiga</button><button class="league" data-league="premier-league"><span class="flag">🏴</span>Premier League</button><button class="league" data-league="bundesliga"><span class="flag">🇩🇪</span>Bundesliga</button><button class="league" data-league="serie-a"><span class="flag">🇮🇹</span>Serie A</button><button class="league" data-league="champions-league"><span class="flag">🏆</span>Champions</button><button class="league" data-league="europa-league"><span class="flag">🏆</span>Europa League</button><button class="league" data-league="conference-league"><span class="flag">🏆</span>Conference</button></div>
         <div class="grid">
           <section class="card" id="calendar"><div class="card-title"><div><h2 id="matchTitle">Partidos de hoy</h2><span class="subtle">Jornada diaria de las competiciones seleccionadas</span></div><div class="day-control"><button id="day-prev" aria-label="Día anterior">‹</button><input id="match-date" type="date" aria-label="Fecha de partidos"><button id="day-next" aria-label="Día siguiente">›</button><button id="day-today">Hoy</button></div></div><div class="today-label">● <span id="day-label">Hoy</span> · hora peninsular</div><div id="fixtures" class="empty"><div><div class="empty-icon">⚽</div><h3 id="connection-title">Comprobando base de datos</h3><p id="connection-description">Consultando la jornada seleccionada en Supabase.</p><span class="hint" id="connection-hint">Sin resultados ficticios · Sin cuotas inventadas</span></div></div><p id="connection-message" class="connection-message" role="status" aria-live="polite"></p></section>
-          <section class="card wide" id="live-matches"><div class="card-title"><div><h2>🔴 PARTIDOS EN JUEGO</h2><span class="subtle">Marcador, minuto, goles, tarjetas y estadísticas disponibles en directo</span></div><div style="display:flex;align-items:center;gap:9px"><span class="not-ready" id="live-match-status">Consultando</span><button class="action-btn" id="refresh-live-matches" type="button">Actualizar</button></div></div><div id="live-match-list"><p class="muted-note">Consultando SportScore…</p></div><p class="live-match-source" id="live-match-updated">Fuente secundaria gratuita: SportScore · sin verificación oficial.</p></section>
+          <section class="card wide" id="live-matches"><div class="card-title"><div><h2>🔴 PARTIDOS EN JUEGO</h2><span class="subtle">Marcador, minuto, goles, tarjetas y estadísticas disponibles en directo</span></div><div style="display:flex;align-items:center;gap:9px"><span class="not-ready" id="live-match-status">Consultando</span><button class="action-btn" id="refresh-live-matches" type="button">Actualizar</button></div></div><div id="live-match-list"><p class="muted-note">Consultando SportScore…</p></div><div id="live-finished-list"></div><p class="live-match-source" id="live-match-updated">Fuente secundaria gratuita: SportScore · sin verificación oficial.</p></section>
            <section class="card wide" id="predictions-card"><div class="card-title"><div><h2>✦ Top 3 · Señales estadísticas</h2><span class="subtle">Los tres próximos partidos con mejores referencias históricas en la fecha seleccionada</span></div><span class="not-ready" id="top3-status">Calculando</span></div><div id="top3-list"><p class="muted-note">Buscando señales en el histórico de Supabase…</p></div><details class="disclosure"><summary>ⓘ Cómo se calcula el modelo</summary><div class="disclosure-content"><p class="muted-note">El modelo Poisson estima goles a partir del ataque reciente y la defensa del rival. Es una referencia estadística orientativa, no una probabilidad calibrada ni una garantía de resultado. Consulta la muestra de partidos que acompaña a cada análisis.</p></div></details><div style="height:1px;background:#26364b;margin:20px 0"></div><div class="card-title"><div><h2>Referencias estadísticas por partido</h2><span class="subtle">Forma reciente de ambos equipos y rendimiento local / visitante</span></div><span class="not-ready" id="predictions-status">Calculando</span></div><div id="predicciones"><p class="muted-note">Consultando el histórico de la competición…</p></div><p class="muted-note">Estimaciones calculadas con hasta los últimos 12 partidos de cada equipo, dando más peso a sus encuentros como local o visitante. Muestra mínima: 5 partidos por equipo. El histórico individual disponible cubre LaLiga, Premier League, Bundesliga y Serie A; en otras competiciones no se inventan datos.</p><div class="bookmaker-panel"><div class="card-title"><div><h2>◉ Cuotas reales · Comparador de casas</h2><span class="subtle">Betfair · Bet365</span></div><button class="action-btn" id="refresh-bookmaker-odds" type="button">Actualizar cuotas</button></div><p class="muted-note">Datos recibidos de la fuente de cuotas. Betfair se muestra como Exchange; no se sustituye por Betfair Sportsbook. Si una casa o mercado no ofrece precio, aparecerá «—».</p><div id="bookmaker-odds"><p class="muted-note">Esperando consulta de cuotas reales. No se mostrarán ejemplos ni estimaciones como si fueran precios.</p></div><p class="muted-note" id="bookmaker-odds-source">Fuente: OddsPapi · cuotas prepartido; actualización limitada por el plan gratuito.</p><div class="historical-panel" style="margin-top:18px;padding-top:16px;border-top:1px solid #26364b"><div class="card-title"><div><h3 style="margin:0">Histórico de cuotas · evolución</h3><span class="subtle">Apertura, movimientos y últimas cuotas registradas para un partido asociado previamente a OddsPapi.</span></div></div><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0"><select id="historical-match-select" class="match-picker" style="flex:1;min-width:220px"><option value="">Selecciona un partido</option></select><button class="action-btn" id="load-historical-odds" type="button">Consultar histórico</button></div><div id="historical-odds-result"><p class="muted-note">Selecciona un partido para consultar su histórico. Solo se mostrarán movimientos recibidos de OddsPapi.</p></div></div></div></section>
           <section class="card wide" id="comparison-card"><div class="card-title"><div><h2>◉ Comparativa · Pronóstico vs realidad</h2><span class="subtle">Aciertos del modelo y diferencia frente a las estadísticas finales</span></div><span class="not-ready" id="comparison-status">Cargando</span></div><div id="comparison-summary" class="comparison-grid"><div class="comparison-metric"><span>Pronósticos guardados</span><strong>—</strong></div></div><div class="table-wrap" style="margin-top:14px"><table class="comparison-table"><thead><tr><th>PARTIDO</th><th>PRONÓSTICO</th><th>RESULTADO</th><th>ESTADO</th><th>ERROR GOLES</th></tr></thead><tbody id="comparison-body"><tr><td colspan="5" style="text-align:center;color:#77889f;padding:18px">Consultando comparativas.</td></tr></tbody></table></div><p class="muted-note">Los pronósticos se guardan una sola vez antes del inicio. Los resultados se completan desde partidos y estadísticas verificadas; los mercados sin datos reales no cuentan como aciertos ni errores.</p></section>
           <section class="card"><div class="card-title"><h2>Resumen de competición</h2><span class="status" id="sync-status">Cargando</span></div><div class="metric-grid"><div class="metric"><span>Jornada seleccionada</span><strong class="muted" id="metric-round">—</strong></div><div class="metric"><span>Partidos disputados</span><strong class="muted" id="metric-finished">—</strong></div><div class="metric"><span>Equipos en competición</span><strong class="muted" id="metric-teams">—</strong></div><div class="metric"><span>Última actualización</span><strong class="muted" id="metric-updated">—</strong></div></div><div class="notice"><span class="notice-icon">ⓘ</span><div><b>Las cuotas dependen de una fuente autorizada.</b><br>Se guardarán con proveedor y hora de captura para distinguirlas de las estadísticas del partido.</div></div></section>
@@ -1946,46 +1946,55 @@
       }
     }
          let liveMatchesRefreshBusy=false;
-     function renderLiveMatches(matches){
-       const root=$('#live-match-list'),status=$('#live-match-status');
+     function renderLiveMatches(matches,finishedMatches=[]){
+       const root=$('#live-match-list'),finishedRoot=$('#live-finished-list'),status=$('#live-match-status');
        if(!root||!status)return;
        const rows=Array.isArray(matches)?matches:[];
-       if(!rows.length){
-         root.innerHTML='<div class="empty" style="min-height:120px"><div><div class="empty-icon">⚽</div><h3>No hay partidos en juego</h3><p>Ahora mismo no hay encuentros en directo de las competiciones compatibles.</p></div></div>';
-         status.textContent='0 en juego';
-         return;
-       }
+       const finished=Array.isArray(finishedMatches)?finishedMatches:[];
+       const chronological=(events)=>[...(events??[])].map((e,i)=>{
+         const raw=String(e.time??'').trim(),m=raw.match(/^(\\d+)(?:\\s*\\+\\s*(\\d+))?$/);
+         return {e,i,minute:m?Number(m[1]):null,extra:m&&m[2]?Number(m[2]):0};
+       }).sort((a,b)=>a.minute==null?(b.minute==null?a.i-b.i:1):b.minute==null?-1:a.minute-b.minute||a.extra-b.extra||a.i-b.i).map(x=>x.e);
        const eventMarkup=(m)=>{
-         const events=(m.incidents??[]).filter(e=>{const t=String(e.type??'').toLowerCase();return t.includes('goal')||t.includes('card')}).slice(-10);
+         const events=chronological(m.incidents).filter(e=>{const t=String(e.type??'').toLowerCase();return t.includes('goal')||t.includes('card')}).slice(-10);
          if(!events.length)return '<p>Sin goles ni tarjetas registrados por la fuente.</p>';
          return events.map(e=>{
            const t=String(e.type??'').toLowerCase(),icon=t.includes('goal')?'⚽':t.includes('red')?'🟥':'🟨';
-           const team=e.side==='home'?m.home:m.away;
-           const minute=e.time==null?'—':String(e.time)+"'";
+           const team=e.side==='home'?m.home:m.away,minute=e.time==null?'—':String(e.time)+"'";
            const assist=e.assist||e.assister||e.assist_player;
            return '<p>'+icon+' <b>'+esc(minute)+'</b> · '+esc(e.player||'Jugador no identificado')+' · '+esc(team||'')+(assist?' · Asistencia: '+esc(assist):'')+'</p>';
          }).join('');
        };
        const statMarkup=(m)=>{
          const stats=Array.isArray(m.stats)?m.stats:[];
-         const labels=[['Ball Possession','Posesión'],['Shots on Target','Tiros a puerta'],['Shots off Target','Tiros fuera'],['Corners','Córners'],['Yellow Cards','Amarillas'],['Red Cards','Rojas']];
-         const rows=labels.flatMap(([label,title])=>{
+         const labels=[['Ball Possession','Posesión'],['Shots on Target','Tiros a puerta'],['Shots off Target','Tiros fuera'],['Corners','Córneres'],['Yellow Cards','Amarillas'],['Red Cards','Rojas']];
+         const items=labels.flatMap(([label,title])=>{
            const s=stats.find(x=>String(x.label??'').toLowerCase()===label.toLowerCase());
            if(!s||(s.home==null&&s.away==null))return [];
            const suffix=label==='Ball Possession'?'%':'';
            return ['<p>'+title+': <b>'+esc(s.home??'—')+suffix+' – '+esc(s.away??'—')+suffix+'</b></p>'];
          });
-         return rows.length?rows.join(''):'<p>Estadísticas todavía no disponibles.</p>';
+         return items.length?items.join(''):'<p>Estadísticas todavía no disponibles.</p>';
+       };
+       const insightMarkup=(m)=>{
+         const lines=Array.isArray(m.insight)?m.insight:[];
+         return '<div class="live-insight"><h4>🧠 Lectura del partido</h4>'+(lines.length?lines.map(x=>'<p>'+esc(x)+'</p>').join(''):'<p>Datos insuficientes para una lectura fiable.</p>')+'</div>';
        };
        root.className='live-match-list';
-       root.innerHTML=rows.map(m=>{
+       root.innerHTML=rows.length?rows.map(m=>{
          const minute=m.live_minute!=null?String(m.live_minute)+"'":String(m.status_text||'En directo');
          const round=m.round?' · '+esc(m.round):'';
          const venue=m.venue?'<p class="live-match-meta">🏟️ '+esc(m.venue)+'</p>':'';
          const formations=m.lineups&&(m.lineups.home_formation||m.lineups.away_formation)?'<p class="live-match-meta">Sistemas: '+esc(m.lineups.home_formation||'—')+' – '+esc(m.lineups.away_formation||'—')+(m.lineups.confirmed?' · XI confirmados':'')+'</p>':'';
-         return '<article class="live-match-card"><div class="live-match-head"><span>'+esc(m.competition||'Fútbol')+round+'</span><span class="live-pulse">'+esc(minute)+'</span></div><div class="live-match-score"><div class="live-match-team">'+esc(m.home||'Local')+'</div><div class="live-match-result">'+esc(m.home_score??'—')+' – '+esc(m.away_score??'—')+'</div><div class="live-match-team">'+esc(m.away||'Visitante')+'</div></div><div class="live-match-meta">'+esc(m.status_text||'En directo')+'</div>'+venue+formations+'<div class="live-match-details"><div><h4>⚽ Goles y tarjetas</h4>'+eventMarkup(m)+'</div><div><h4>📊 Estadísticas</h4>'+statMarkup(m)+'</div></div><div class="live-match-source">Powered by SportScore · fuente secundaria no oficial.</div></article>';
-       }).join('');
-       status.textContent=rows.length+' en juego';
+         return '<article class="live-match-card"><div class="live-match-head"><span>'+esc(m.competition||'Fútbol')+round+'</span><span class="live-pulse">'+esc(minute)+'</span></div><div class="live-match-score"><div class="live-match-team">'+esc(m.home||'Local')+'</div><div class="live-match-result">'+esc(m.home_score??'—')+' – '+esc(m.away_score??'—')+'</div><div class="live-match-team">'+esc(m.away||'Visitante')+'</div></div><div class="live-match-meta">'+esc(m.status_text||'En directo')+'</div>'+venue+formations+'<div class="live-match-details"><div><h4>⚽ Goles y tarjetas</h4>'+eventMarkup(m)+'</div><div><h4>📊 Estadísticas</h4>'+statMarkup(m)+'</div></div>'+insightMarkup(m)+'<div class="live-match-source">Powered by SportScore · fuente secundaria no oficial.</div></article>';
+       }).join(''):'<div class="empty" style="min-height:120px"><div><div class="empty-icon">⚽</div><h3>No hay partidos en juego</h3><p>Ahora mismo no hay encuentros en directo de las competiciones compatibles.</p></div></div>';
+       if(finishedRoot){
+         finishedRoot.innerHTML=finished.length?'<div class="live-finished-heading">🏁 FINALIZADOS HOY</div>'+finished.map(m=>{
+           const score=String(m.home_score??'—')+' – '+String(m.away_score??'—');
+           return '<article class="live-match-card live-finished-card"><div class="live-match-head"><span>'+esc(m.competition||'Fútbol')+'</span><span class="live-finished-label">FINAL</span></div><div class="live-match-score"><div class="live-match-team">'+esc(m.home||'Local')+'</div><div class="live-match-result">'+esc(score)+'</div><div class="live-match-team">'+esc(m.away||'Visitante')+'</div></div><div class="live-match-details"><div><h4>⚽ Goles y tarjetas</h4>'+eventMarkup(m)+'</div><div><h4>📊 Estadísticas finales</h4>'+statMarkup(m)+'</div></div>'+insightMarkup(m)+'<div class="live-match-source">Resultado SportScore · pendiente de contraste oficial.</div></article>';
+         }).join(''):'';
+       }
+       status.textContent=rows.length+' en juego · '+finished.length+' finalizados';
      }
      async function loadLiveMatches(){
        if(liveMatchesRefreshBusy)return;
@@ -1995,7 +2004,7 @@
        try{
          const {data,error}=await db.functions.invoke('cancha-live',{body:{}});
          if(error)throw error;
-         renderLiveMatches(data?.matches??[]);
+         renderLiveMatches(data?.matches??[],data?.finished_matches??[]);
          const updated=data?.updated_at?new Date(data.updated_at):new Date();
          $('#live-match-updated').textContent='Powered by SportScore · actualización '+new Intl.DateTimeFormat('es-ES',{hour:'2-digit',minute:'2-digit',second:'2-digit',timeZone:'Europe/Madrid'}).format(updated)+' · fuente secundaria no oficial.';
        }catch(error){
