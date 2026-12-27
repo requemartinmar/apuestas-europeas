@@ -84,10 +84,10 @@ function madridDate(value: string | Date): string {
   return get("year") + "-" + get("month") + "-" + get("day");
 }
 
-async function fetchSportScoreViaDatabase(supabase: any, kind: "fixtures" | "match", value: string): Promise<any> {
+async function fetchSportScoreViaDatabase(supabase: any, kind: "fixtures" | "match", value: string, status = "live"): Promise<any> {
   const request = await supabase.rpc(
-    kind === "fixtures" ? "cancha_live_request_fixtures" : "cancha_live_request_match",
-    kind === "fixtures" ? { p_date: value } : { p_match_id: value },
+    kind === "fixtures" ? "cancha_live_request_fixtures_status" : "cancha_live_request_match",
+    kind === "fixtures" ? { p_date: value, p_status: status } : { p_match_id: value },
   );
   if (request.error) throw new Error("SportScore request RPC: " + request.error.message);
   const requestId = Number(request.data);
@@ -190,7 +190,7 @@ async function syncDetail(supabase: any, row: any, fixture: any): Promise<void> 
   const stored = row.raw_payload?.sportscore ?? {};
   const fetchedAt = stored.detail_fetched_at ? Date.parse(stored.detail_fetched_at) : 0;
   const status = String(fixture?.status ?? "").toLowerCase();
-  if (status === "finished" && fetchedAt > 0 && Date.now() - fetchedAt < 5 * 60_000) return;
+  if (status === "finished" && stored.detail_status === "finished" && fetchedAt > 0) return;
 
   let payload: any;
   try {
@@ -371,32 +371,29 @@ export async function syncSportScoreForRange(
   );
   if (!eligible.length) return { checked: 0, updated: 0, details: 0 };
 
-  const groups = new Map<string, { slug: string; date: string; rows: any[] }>();
+  const groups = new Map<string, { date: string; rows: any[] }>();
   for (const row of eligible) {
-    const slug = COMPETITION_SLUGS[String(row.competid_id)];
     const date = new Date(row.fecha_utc).toISOString().slice(0, 10);
-    const key = slug + "|" + date;
-    if (!groups.has(key)) groups.set(key, { slug, date, rows: [] });
+    const key = date;
+    if (!groups.has(key)) groups.set(key, { date, rows: [] });
     groups.get(key)!.rows.push(row);
   }
 
   let updated = 0;
   let details = 0;
   for (const group of groups.values()) {
-    const url = API_BASE + "/api/v1/fixtures/?sport=football&date=" +
-      encodeURIComponent(group.date) + "&competition=" + encodeURIComponent(group.slug) + "&limit=200";
-    let payload: any;
-    try {
-      payload = await fetchSportScoreViaDatabase(supabase, "fixtures", group.date);
-    } catch (fetchError) {
-      console.warn("sportscore_fixtures_fetch_failed", {
-        competition: group.slug,
-        date: group.date,
-        error: String(fetchError),
-      });
-      continue;
+    const fixtures: any[] = [];
+    for (const status of ["live", "finished"]) {
+      try {
+        const payload = await fetchSportScoreViaDatabase(supabase, "fixtures", group.date, status);
+        fixtures.push(...(Array.isArray(payload?.matches) ? payload.matches : []));
+      } catch (fetchError) {
+        console.warn("sportscore_fixtures_fetch_failed", {
+          status, date: group.date, error: String(fetchError),
+        });
+      }
     }
-    const fixtures = Array.isArray(payload?.matches) ? payload.matches : [];
+    if (!fixtures.length) continue;
     for (const row of group.rows) {
       const home = normalizeSportScoreTeam(relationName(row.equipo_local));
       const away = normalizeSportScoreTeam(relationName(row.equipo_visitante));
