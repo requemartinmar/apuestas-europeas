@@ -2866,10 +2866,10 @@ async function sendLiveMatches(chatId: number | string): Promise<void> {
       "⏱️ " + esc(clock) + " · " + esc(phase) + venue + formations +
       "\n\n<b>⚽ Goles y tarjetas</b>\n" + goalsAndCards +
       "\n\n<b>📊 Estadísticas</b>\n" + statsText +
-      "\n\n<small>Datos en directo de SportScore · fuente secundaria, sin verificación oficial.</small>";
+      "\n\nFuente: SportScore · datos secundarios, sin verificación oficial.";
     await telegram("sendMessage", {
       chat_id: chatId,
-      text: text.slice(0, 3900),
+      text,
       parse_mode: "HTML",
       reply_markup: KEYBOARD,
     });
