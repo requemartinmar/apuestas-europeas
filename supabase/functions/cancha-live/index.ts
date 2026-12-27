@@ -1,3 +1,5 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { syncSportScoreForRange } from "../quant-telegram/sportscore-live.ts";
 const API_BASE = "https://sportscore.com";
 const COMPETITION_SLUGS = new Set([
   "english-premier-league", "spanish-la-liga", "italian-serie-a",
@@ -25,6 +27,7 @@ function previousUtcDate(dateText: string): string {
 }
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const CRON_SECRET = Deno.env.get("CRON_SECRET") ?? "";
 
 async function rpc(name: string, args: Record<string, unknown>): Promise<any> {
   const response = await fetch(SUPABASE_URL + "/rest/v1/rpc/" + name, {
@@ -110,6 +113,32 @@ async function loadLiveMatches() {
 }
 Deno.serve(async (request: Request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  const requestUrl = new URL(request.url);
+  if (requestUrl.pathname.endsWith("/sync")) {
+    const suppliedSecret = request.headers.get("x-cron-secret") ?? "";
+    if (!CRON_SECRET || suppliedSecret !== CRON_SECRET) {
+      return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: corsHeaders });
+    }
+    try {
+      const now = new Date();
+      const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      const result = await syncSportScoreForRange(
+        supabase,
+        new Date(now.getTime() - 4 * 24 * 60 * 60 * 1000),
+        new Date(now.getTime() + 12 * 60 * 60 * 1000),
+      );
+      return new Response(JSON.stringify({ status: "ok", season: "2026/27", ...result, updated_at: now.toISOString() }), {
+        headers: corsHeaders,
+      });
+    } catch (error) {
+      console.error("cancha_live_final_sync_failed", error);
+      return new Response(JSON.stringify({ status: "error", error: "No se pudieron guardar los resultados finales" }), {
+        status: 502, headers: corsHeaders,
+      });
+    }
+  }
   if (request.method !== "GET" && request.method !== "POST") {
     return new Response(JSON.stringify({ error: "Method not allowed" }), {
       status: 405, headers: corsHeaders,
