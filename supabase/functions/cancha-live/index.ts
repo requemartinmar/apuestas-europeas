@@ -1,5 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { buildSportScoreMatchInsight, sortSportScoreIncidents, syncSportScoreForRange } from "./sportscore-live.ts";
+import { readSportScoreLiveMatchesFromDatabase, syncSportScoreForRange } from "./sportscore-live.ts";
 const API_BASE = "https://sportscore.com";
 const COMPETITION_SLUGS = new Set([
   "english-premier-league", "spanish-la-liga", "italian-serie-a",
@@ -79,74 +79,7 @@ function matchIdFromUrl(value: unknown): string | null {
   return /^[a-z0-9]{10,24}$/i.test(last) ? last : null;
 }
 async function loadLiveMatchesFromDatabase(supabase: any) {
-  const now = new Date();
-  const today = madridDate(now);
-  const from = new Date(now.getTime() - 36 * 60 * 60 * 1000).toISOString();
-  const to = new Date(now.getTime() + 12 * 60 * 60 * 1000).toISOString();
-  const { data: rows, error } = await supabase.from("partidos")
-    .select("id,fecha_utc,temporada,competid_id,jornada,estado,goles_local,goles_visitante,raw_payload,equipo_local:equipos!partidos_equipo_local_id_fkey(nombre),equipo_visitante:equipos!partidos_equipo_visitante_id_fkey(nombre)")
-    .eq("temporada", "2026/27")
-    .in("competid_id", ["39", "140", "135", "78", "61", "2"])
-    .gte("fecha_utc", from).lt("fecha_utc", to)
-    .order("fecha_utc", { ascending: false }).limit(300);
-  if (error) throw new Error("No se pudo leer la caché compartida CANCHA: " + error.message);
-
-  const sameDay = (rows ?? []).filter((row: any) => madridDate(row.fecha_utc) === today);
-  const toMatch = (row: any) => {
-    const sport = row.raw_payload?.sportscore ?? {};
-    const snapshot = sport.detail_snapshot ?? {};
-    const local = Array.isArray(row.equipo_local) ? row.equipo_local[0] : row.equipo_local;
-    const visitor = Array.isArray(row.equipo_visitante) ? row.equipo_visitante[0] : row.equipo_visitante;
-    const status = String(sport.status ?? row.estado ?? "").toLowerCase();
-    const incidents = Array.isArray(snapshot.incidents) ? sortSportScoreIncidents(snapshot.incidents) : [];
-    const stats = Array.isArray(snapshot.stats) ? snapshot.stats : [];
-    return {
-      home: String(local?.nombre ?? "Local"),
-      away: String(visitor?.nombre ?? "Visitante"),
-      home_score: sport.home_score ?? snapshot.home_score ?? row.goles_local,
-      away_score: sport.away_score ?? snapshot.away_score ?? row.goles_visitante,
-      status: status === "finished" ? "finished" : status,
-      status_text: sport.status_text ?? (status === "finished" ? "Finished" : status.toUpperCase()),
-      time: row.fecha_utc,
-      live_minute: sport.live_minute ?? null,
-      round: snapshot.round ?? row.jornada ?? null,
-      venue: snapshot.venue ?? null,
-      lineups: snapshot.lineups ?? null,
-      incidents,
-      stats,
-      competition_id: String(row.competid_id),
-      sportscore_match_id: sport.match_id ?? null,
-      source: "SportScore",
-      detail_unavailable: !sport.detail_fetched_at,
-      insight: buildSportScoreMatchInsight({ home: local?.nombre, away: visitor?.nombre, stats }),
-      verification: "unverified_secondary_source",
-      _last_synced_at: sport.last_synced_at ?? sport.detail_fetched_at ?? null,
-    };
-  };
-
-  const liveRows = sameDay.filter((row: any) => ["LIVE", "PAUSED", "IN_PLAY"].includes(String(row.estado ?? "").toUpperCase()));
-  const finishedRows = sameDay.filter((row: any) =>
-    String(row.estado ?? "").toUpperCase() === "FINISHED" &&
-    row.raw_payload?.sportscore?.archive_status === "archived_secondary_pending_official_verification"
-  ).sort((a: any, b: any) => Date.parse(String(b.fecha_utc)) - Date.parse(String(a.fecha_utc))).slice(0, 5);
-
-  const matches = liveRows.map(toMatch);
-  const finished_matches = finishedRows.map(toMatch);
-  const stamps = [...matches, ...finished_matches].map((m: any) => m._last_synced_at).filter(Boolean);
-  const updated_at = stamps.length ? new Date(Math.max(...stamps.map((v: string) => Date.parse(v)))).toISOString() : null;
-  for (const match of [...matches, ...finished_matches]) delete match._last_synced_at;
-  const stale = updated_at ? Date.now() - Date.parse(updated_at) > 15 * 60 * 1000 : false;
-
-  return {
-    status: "ok",
-    season: "2026/27",
-    matches,
-    finished_matches,
-    updated_at,
-    data_status: stale ? "stale" : (updated_at ? "fresh" : "no_recent_matches"),
-    attribution: "Powered by SportScore",
-    source_note: "Lectura compartida desde Supabase. SportScore es una fuente secundaria gratuita; datos sin verificación oficial.",
-  };
+  return await readSportScoreLiveMatchesFromDatabase(supabase, madridDate(new Date()));
 }
 Deno.serve(async (request: Request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
