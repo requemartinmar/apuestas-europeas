@@ -1322,7 +1322,7 @@
       ['expected_shots_on_target','Tiros a puerta','avg']
     ];
     const predictionNumber=(v,pct=false)=>v==null||!Number.isFinite(Number(v))?'—':pct?Math.round(Number(v))+'%':Number(v).toFixed(2);
-    const HIST_LEAGUE_BY_COMP={'39':'E0','140':'SP1','78':'D1','135':'I1'};
+    const HIST_LEAGUE_BY_COMP={'39':'E0','140':'SP1','78':'D1','135':'I1','61':'F1','2':'CL','5':'UNL','848':'UECL'};
     function poissonDistribution(lambda,max=10){
       const out=[Math.exp(-lambda)];
       for(let i=1;i<=max;i++)out[i]=out[i-1]*lambda/i;
@@ -1432,8 +1432,10 @@
     }
     function marketConfidence(n){return n<5?'sin datos':n>=12?'alta':n>=8?'media':'baja';}
     function matchModel(match,rows,aliasMap){
-      const homeAlias=aliasMap.get(String(match.equipo_local_id)),awayAlias=aliasMap.get(String(match.equipo_visitante_id));
-      if(!homeAlias||!awayAlias||homeAlias.hist_league!==awayAlias.hist_league||!homeAlias.hist_team||!awayAlias.hist_team)return null;
+      const leagueCode=HIST_LEAGUE_BY_COMP[String(match.competid_id??'')];
+      if(!leagueCode)return null;
+      const homeAlias=aliasMap.get(String(match.equipo_local_id)+':'+leagueCode),awayAlias=aliasMap.get(String(match.equipo_visitante_id)+':'+leagueCode);
+      if(!homeAlias||!awayAlias||homeAlias.hist_league!==leagueCode||awayAlias.hist_league!==leagueCode||!homeAlias.hist_team||!awayAlias.hist_team)return null;
       const cutoff=String(match.fecha_utc||'').slice(0,10);
       const history=(rows.get(homeAlias.hist_league)||[]).filter(r=>r.season==='2026/27'&&r.match_date<cutoff&&r.home_team&&r.away_team&&r.home_team!==r.away_team);
       const goal=marketEstimate(history,homeAlias.hist_team,awayAlias.hist_team,'goals');
@@ -1827,8 +1829,8 @@
         const teamIds=[...new Set(providerMatches.flatMap(m=>[String(m.equipo_local_id),String(m.equipo_visitante_id)]))];
         let aliases=[];if(teamIds.length){const {data,error}=await db.from('equipo_alias').select('equipo_id,hist_league,hist_team').in('equipo_id',teamIds);if(error)throw error;aliases=data??[];}
         if(request!==predictionRequest)return;
-        const aliasMap=new Map((aliases??[]).map(a=>[String(a.equipo_id),a]));
-        const leagueCodes=[...new Set((aliases??[]).map(a=>a.hist_league).filter(Boolean))];
+        const aliasMap=new Map((aliases??[]).map(a=>[String(a.equipo_id)+':'+String(a.hist_league),a]));
+        const leagueCodes=[...new Set(providerMatches.map(m=>HIST_LEAGUE_BY_COMP[String(m.competid_id??'')]).filter(Boolean))];
         const latestDate=providerMatches.map(m=>String(m.fecha_utc??'').slice(0,10)).filter(Boolean).sort().at(-1)??localDate(new Date(Date.now()+24*60*60*1000));
         const historyByLeague=new Map();
         if(leagueCodes.length){
