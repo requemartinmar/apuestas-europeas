@@ -283,14 +283,15 @@ function previousUtcDate(dateText: string): string {
 }
 
 export async function fetchSportScoreLiveMatches(dateText: string): Promise<{ matches: any[]; updated_at: string }> {
-  const dates = [...new Set([dateText, previousUtcDate(dateText)])];
+  const utcToday = new Date().toISOString().slice(0, 10);
+  const dates = [...new Set([utcToday, ...(utcToday === dateText ? [] : [previousUtcDate(dateText)])])];
   const fixturesById = new Map<string, any>();
 
   for (const date of dates) {
     const url = API_BASE + "/api/v1/fixtures/?sport=football&date=" +
       encodeURIComponent(date) + "&status=live&limit=200";
     try {
-      const payload = await fetchJson(url, fixtureCache, 25_000);
+      const payload = await fetchJson(url, fixtureCache, 45_000);
       for (const fixture of filterSportScoreLiveFixtures(payload?.matches ?? [])) {
         if (!fixture?.time || madridDate(fixture.time) !== dateText) continue;
         const id = sportScoreMatchIdFromUrl(fixture.url) ?? [
@@ -318,7 +319,7 @@ export async function fetchSportScoreLiveMatches(dateText: string): Promise<{ ma
       const payload = await fetchJson(
         API_BASE + "/api/v1/match/?sport=football&id=" + encodeURIComponent(id),
         detailCache,
-        25_000,
+        45_000,
       );
       const detail = payload?.match;
       return {
