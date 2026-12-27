@@ -375,7 +375,7 @@ export async function syncSportScoreForRange(
 
       if ((nextState === "LIVE" || nextState === "PAUSED" || nextState === "FINISHED") &&
           fixture.coverage_mlive === true && sportScoreId) {
-        await syncDetail(supabase, row, fixture);
+        await syncDetail(supabase, { ...row, raw_payload: patch.raw_payload }, fixture);
         details++;
       }
     }
