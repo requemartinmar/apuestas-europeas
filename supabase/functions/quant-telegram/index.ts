@@ -1,4 +1,5 @@
 // Bot Quant CANCHA — refactor candidato (sin cuotas ni motores de arbitraje)
+// Candidate integration: predictions use only 2026/27 same-competition history.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { CANCHA_LOOKAHEAD_DAYS, UPCOMING_LOOKAHEAD_DAYS, buildNoUpcomingCanchaMessage, getCanchaWindow, getUpcomingWindow } from "./cancha-window.ts";
 import { formatUpcomingFixturesMessages } from "./upcoming-fixtures.ts";
