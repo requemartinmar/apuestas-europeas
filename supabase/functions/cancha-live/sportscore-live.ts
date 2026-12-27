@@ -425,9 +425,15 @@ export async function syncSportScoreForRange(
     .eq("temporada", "2026/27").gte("fecha_utc", from.toISOString())
     .lt("fecha_utc", to.toISOString()).limit(500);
   if (error) throw new Error("SportScore: lectura de partidos: " + error.message);
-  const eligible = (rows ?? []).filter((row: any) =>
-    COMPETITION_SLUGS[String(row.competid_id ?? "")] && (!localDateOnly || madridDate(row.fecha_utc) === localDateOnly)
-  );
+  const eligible = (rows ?? []).filter((row: any) => {
+    const state = String(row.estado ?? "").toUpperCase();
+    const sport = row.raw_payload?.sportscore ?? {};
+    const activeOrPendingFinal = state === "LIVE" || state === "PAUSED" ||
+      state === "SCHEDULED" || state === "IN_PLAY" ||
+      (state === "FINISHED" && sport.archive_status !== "archived_secondary_pending_official_verification");
+    return Boolean(COMPETITION_SLUGS[String(row.competid_id ?? "")]) &&
+      (!localDateOnly || madridDate(row.fecha_utc) === localDateOnly) && activeOrPendingFinal;
+  });
   if (!eligible.length) return { checked: 0, updated: 0, details: 0, archived: 0 };
 
   const groups = new Map<string, { date: string; rows: any[] }>();
@@ -437,6 +443,26 @@ export async function syncSportScoreForRange(
     groups.get(date)!.rows.push(row);
   }
   let updated = 0, details = 0, archived = 0;
+
+  // Presupuesto de detalles: máximo 8 por ejecución y nunca repetir antes de 15 minutos.
+  // Los finales pendientes tienen prioridad porque su detalle se archiva una sola vez.
+  const nowMs = Date.now();
+  const detailCandidates = eligible.filter((row: any) => {
+    const state = String(row.estado ?? "").toUpperCase();
+    const sport = row.raw_payload?.sportscore ?? {};
+    if (state === "FINISHED") return sport.archive_status !== "archived_secondary_pending_official_verification";
+    if (state !== "LIVE" && state !== "PAUSED") return false;
+    const fetchedAt = sport.detail_fetched_at ? Date.parse(sport.detail_fetched_at) : 0;
+    return !fetchedAt || nowMs - fetchedAt >= 15 * 60 * 1000;
+  }).sort((a: any, b: any) => {
+    const aFinal = String(a.estado ?? "").toUpperCase() === "FINISHED" ? 0 : 1;
+    const bFinal = String(b.estado ?? "").toUpperCase() === "FINISHED" ? 0 : 1;
+    if (aFinal !== bFinal) return aFinal - bFinal;
+    const aAt = Date.parse(a.raw_payload?.sportscore?.detail_fetched_at ?? "") || 0;
+    const bAt = Date.parse(b.raw_payload?.sportscore?.detail_fetched_at ?? "") || 0;
+    return aAt - bAt;
+  });
+  const detailBudgetIds = new Set(detailCandidates.slice(0, 8).map((row: any) => Number(row.id)));
 
   await Promise.all([...groups.values()].map(async (group) => {
     const statusResults = await Promise.all(["live", "finished"].map(async (status) => {
@@ -502,7 +528,8 @@ export async function syncSportScoreForRange(
 
       const needsFinalDetail = nextState === "FINISHED" &&
         row.raw_payload?.sportscore?.archive_status !== "archived_secondary_pending_official_verification";
-      const shouldFetchDetail = nextState === "LIVE" || nextState === "PAUSED" || needsFinalDetail;
+      const shouldFetchDetail = needsFinalDetail ||
+        ((nextState === "LIVE" || nextState === "PAUSED") && detailBudgetIds.has(Number(row.id)));
       if (shouldFetchDetail && sportScoreId && (fixture.coverage_mlive === true || nextState === "FINISHED")) {
         const detailResult = await syncDetail(supabase, { ...row, raw_payload: patch.raw_payload }, fixture);
         details++;
