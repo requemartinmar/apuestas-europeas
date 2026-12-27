@@ -53,6 +53,9 @@ async function rpc(name: string, args: Record<string, unknown>): Promise<any> {
 }
 
 async function fetchSportScoreViaDatabase(kind: "fixtures" | "match", value: string, status = "live"): Promise<any> {
+  const reserved = await rpc("cancha_live_reserve_api_request", { p_daily_limit: 5000 });
+  const allowed = Array.isArray(reserved) ? reserved[0] : reserved;
+  if (allowed !== true) throw new Error("Presupuesto diario de SportScore agotado; se detienen las consultas externas hasta el siguiente día UTC");
   const rawRequestId = await rpc(
     kind === "fixtures" ? "cancha_live_request_fixtures_status" : "cancha_live_request_match",
     kind === "fixtures" ? { p_date: value, p_status: status } : { p_match_id: value },
