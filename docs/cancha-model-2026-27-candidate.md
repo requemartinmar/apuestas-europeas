@@ -68,20 +68,33 @@ File: `cancha-model-2026-27.ts`
 - Strict pre-kickoff cutoff by date.
 - Strict season isolation: only 2026/27 matches are eligible for team form, league priors and count dispersion. No previous season is used as fallback, prior, blend or substitute.
 - If a market/team lacks at least five valid current-season matches, the candidate returns no probability. It does not silently substitute stale prior-season form.
-- Home/away split retained but based on weighted observations and limited to the last 8 venue matches.
+- Removes all season blending from the weighting functions; 2026/27 is enforced before team form, priors and dispersion.
+- Home/away split retained with recency weighting (0.90 per match) and limited to the last 8 venue matches.
 - Shrinkage toward the same-competition 2026/27 league averages to reduce small-sample extremes.
 - Separate attack/production and opponent-conceded profiles for each statistical market.
+- Adds 1X2 probabilities (home/draw/away) and +2.5 goals alongside +1.5 and BTTS.
+- Adds a conservative 75% model / 25% rolling same-competition outcome-rate calibration for +1.5, +2.5 and BTTS when at least 20 prior 2026/27 matches exist.
 - Negative-binomial tail probabilities for count markets when league totals are overdispersed; Poisson fallback when dispersion does not justify negative binomial.
 - Missing statistics remain missing; cards require both yellow and red fields rather than treating null as zero.
+- Confidence labels are stricter: high confidence requires the full 12-match team window.
 - Market-specific sample counts and confidence labels.
+
+## Exploratory walk-forward check (five domestic leagues)
+A chronological SQL check was run over 511 historical fixtures from SP1, E0, D1, I1 and F1, using only earlier 2026/27 matches from the same competition, a 12-match team window, at least five prior matches per team and at least 20 prior league matches. The calibration blend was tested against the uncalibrated Poisson outputs:
+- +1.5 goals Brier: 0.1520 → 0.1513.
+- +2.5 goals Brier: 0.2370 → 0.2368.
+- BTTS Brier: 0.2450 → 0.2442.
+
+This is a small positive signal for the calibration step, not proof that the full candidate is superior: this SQL check used a simplified unweighted team-average implementation, not a byte-for-byte execution of the TypeScript candidate. It must be followed by the exact candidate walk-forward backtest and per-league/per-market calibration. No claim of production accuracy improvement is made.
 
 ## Blocking requirements before integration
 1. The model caller must pass the complete recent history for the same competition, not just the current RPC's 15-per-team subset, because priors and count dispersion depend on the league sample.
 2. Preserve `season` in historical rows and filter to exactly `2026/27` at both SQL/RPC and model layers.
 3. Preserve competition isolation: each domestic league, Champions League and Nations League must have separate priors and histories.
 4. Reconcile source provenance and exclude score-only or missing-stat rows from count-market fitting.
-5. Run a chronological 2026/27 walk-forward backtest against version 227, with a rolling same-competition baseline and per-market calibration. No same-day/future match data.
+5. Run the exact TypeScript candidate in a chronological 2026/27 walk-forward backtest against version 227, with a rolling same-competition baseline and per-market calibration. No same-day/future match data.
 6. Keep a market disabled when the out-of-sample sample is inadequate or Brier/Log Loss does not improve consistently.
+7. Add source-aware data coverage checks so score-only rows are excluded from count-market fitting and event markets are not inferred from match totals.
 
 ## Not done
 - No integration into active `index.ts`.
