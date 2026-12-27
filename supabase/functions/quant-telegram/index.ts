@@ -6,7 +6,7 @@ import { formatUpcomingFixturesMessages } from "./upcoming-fixtures.ts";
 import { formatCanchaMessages } from "./cancha-format.ts";
 import { evaluatePredictionOutcome, findUniqueFixtureMatch } from "./settlement.ts";
 import { predictCancha2026, type HistoricalMatch } from "./cancha-model-2026-27.ts";
-import { syncSportScoreForRange } from "./sportscore-live.ts";
+import { fetchSportScoreLiveMatches, syncSportScoreForRange } from "./sportscore-live.ts";
 
 const TELEGRAM_BOT_TOKEN = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "";
 const TELEGRAM_WEBHOOK_SECRET = Deno.env.get("TELEGRAM_WEBHOOK_SECRET") ?? "";
@@ -25,7 +25,8 @@ const KEYBOARD = {
     ["⭐ MI REAL MADRID"],
     ["📅 RESUMEN DIARIO CANCHA", "🎯 APUESTAS TOP CANCHA"],
     ["📅 PRÓXIMOS PARTIDOS", "🔎 BUSCAR PARTIDO"],
-    ["🏟️ RESULTADOS HOY", "📊 CLASIFICACIÓN"],
+    ["🏟️ RESULTADOS HOY", "🔴 PARTIDOS EN JUEGO"],
+    ["📊 CLASIFICACIÓN"],
     ["📊 PROPS L5", "🚩 CÓRNERS L5"],
       ["⚡ VALUE BETS", "🔥 JUGADORES"],
       ["📊 HISTORIAL"],
@@ -2598,6 +2599,7 @@ async function handleUpdate(update: any) {
     return;
   }
   if (text === "📅 PRÓXIMOS PARTIDOS") { await sendUpcomingFixtures(chatId); return; }
+  if (text === "🔴 PARTIDOS EN JUEGO" || text === "/directo" || text === "/live") { await sendLiveMatches(chatId); return; }
   if (text === "🏟️ RESULTADOS HOY" || text === "/resultados" || text === "/jornada") { await sendTodayResults(chatId); return; }
   if (text === "📊 CLASIFICACIÓN" || text === "/clasificacion" || text === "/tabla") { await sendStandings(chatId); return; }
   if (text.startsWith("📊 ") && text !== "📊 HISTORIAL" && text !== "📊 CLASIFICACIÓN" && text !== "📊 PROPS L5" && text !== "📊 Props L5") { await sendStandings(chatId, text.replace(/^📊\s*/, "").trim()); return; }
@@ -2784,6 +2786,101 @@ async function sendMatchEvents(chatId: number | string, matchId: number): Promis
     text: message,
     reply_markup: KEYBOARD,
   });
+}
+
+
+async function sendLiveMatches(chatId: number | string): Promise<void> {
+  const now = new Date();
+  const localToday = madridDate(now);
+  await syncSportScoreForRange(
+    supabase,
+    new Date(now.getTime() - 6 * 60 * 60 * 1000),
+    new Date(now.getTime() + 6 * 60 * 60 * 1000),
+    localToday,
+  ).catch((error) => console.warn("sportscore_live_db_sync_failed", String(error)));
+
+  const result = await fetchSportScoreLiveMatches(localToday);
+  const matches = result.matches ?? [];
+  if (!matches.length) {
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      text: "🔴 <b>PARTIDOS EN JUEGO</b>\n\nNo hay encuentros en directo de las competiciones CANCHA compatibles en este momento.\n\nFuente: SportScore · actualización al consultar.",
+      parse_mode: "HTML",
+      reply_markup: KEYBOARD,
+    });
+    return;
+  }
+
+  for (const match of matches.slice(0, 8)) {
+    const home = String(match.home ?? "Local");
+    const away = String(match.away ?? "Visitante");
+    const homeScore = match.home_score == null ? "—" : String(match.home_score);
+    const awayScore = match.away_score == null ? "—" : String(match.away_score);
+    const minute = String(match.live_minute ?? "").trim();
+    const phase = String(match.status_text ?? "En directo");
+    const clock = minute ? minute + "'" : phase;
+    const incidents = Array.isArray(match.incidents) ? match.incidents : [];
+    const keyEvents = incidents.filter((event: any) => {
+      const type = String(event?.type ?? "").toLowerCase();
+      return type.includes("goal") || type.includes("card");
+    }).slice(-12);
+    const eventLines = keyEvents.map((event: any) => {
+      const type = String(event.type ?? "").toLowerCase();
+      const icon = type.includes("goal") ? "⚽" : type.includes("red") ? "🟥" : "🟨";
+      const team = event.side === "home" ? home : away;
+      const eventMinute = event.time == null ? "—" : String(event.time) + "'";
+      const player = String(event.player ?? "Jugador no identificado");
+      const assist = event.assist ?? event.assister ?? event.assist_player;
+      return icon + " " + esc(eventMinute) + " · <b>" + esc(player) + "</b> · " + esc(team) +
+        (assist ? " (asistencia: " + esc(String(assist)) + ")" : "");
+    });
+    const stats = Array.isArray(match.stats) ? match.stats : [];
+    const statPairs: Array<[string, string]> = [
+      ["Ball Possession", "Posesión"],
+      ["Shots on Target", "Tiros a puerta"],
+      ["Shots off Target", "Tiros fuera"],
+      ["Corners", "Córners"],
+      ["Yellow Cards", "Amarillas"],
+      ["Red Cards", "Rojas"],
+    ];
+    const statLines = statPairs.flatMap(([label, title]) => {
+      const item = stats.find((value: any) =>
+        String(value?.label ?? "").toLowerCase() === label.toLowerCase()
+      );
+      if (!item || (item.home == null && item.away == null)) return [];
+      const suffix = label === "Ball Possession" ? "%" : "";
+      return ["• " + title + ": " + esc(String(item.home ?? "—")) + suffix + " – " + esc(String(item.away ?? "—")) + suffix];
+    });
+    const lineups = match.lineups ?? {};
+    const formations = lineups.home_formation || lineups.away_formation
+      ? "\n🧩 Sistemas: " + esc(String(lineups.home_formation ?? "—")) + " – " + esc(String(lineups.away_formation ?? "—")) +
+        (lineups.confirmed ? " · XI confirmados" : "")
+      : "";
+    const round = match.round ? " · " + esc(String(match.round)) : "";
+    const venue = match.venue ? "\n🏟️ " + esc(String(match.venue)) : "";
+    const goalsAndCards = eventLines.length ? eventLines.join("\n") : "Sin goles ni tarjetas registrados por la fuente.";
+    const statsText = statLines.length ? statLines.join("\n") : "Estadísticas en directo aún no disponibles.";
+    const text =
+      "🔴 <b>" + esc(String(match.competition ?? "Fútbol")) + round + "</b>\n" +
+      "<b>" + esc(home) + " " + esc(homeScore) + " – " + esc(awayScore) + " " + esc(away) + "</b>\n" +
+      "⏱️ " + esc(clock) + " · " + esc(phase) + venue + formations +
+      "\n\n<b>⚽ Goles y tarjetas</b>\n" + goalsAndCards +
+      "\n\n<b>📊 Estadísticas</b>\n" + statsText +
+      "\n\nFuente: SportScore · datos secundarios, sin verificación oficial.";
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      text,
+      parse_mode: "HTML",
+      reply_markup: KEYBOARD,
+    });
+  }
+  if (matches.length > 8) {
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      text: "Se muestran 8 de " + matches.length + " partidos en juego. Vuelve a consultar para actualizar.",
+      reply_markup: KEYBOARD,
+    });
+  }
 }
 
 async function sendTodayResults(chatId: number | string, selectedLeague?: string): Promise<void> {
