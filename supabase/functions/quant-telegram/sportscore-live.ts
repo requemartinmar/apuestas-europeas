@@ -464,8 +464,11 @@ export async function syncSportScoreForRange(
         }
       }
 
-      if ((nextState === "LIVE" || nextState === "PAUSED" || nextState === "FINISHED") &&
-          fixture.coverage_mlive === true && sportScoreId) {
+      const matchIsRecent = Date.now() - new Date(row.fecha_utc).getTime() <= 36 * 60 * 60 * 1000;
+      const needsFinalDetail = nextState === "FINISHED" &&
+        (currentState !== "FINISHED" || (matchIsRecent && row.raw_payload?.sportscore?.detail_status !== "finished"));
+      const shouldFetchDetail = nextState === "LIVE" || nextState === "PAUSED" || needsFinalDetail;
+      if (shouldFetchDetail && fixture.coverage_mlive === true && sportScoreId) {
         await syncDetail(supabase, { ...row, raw_payload: patch.raw_payload }, fixture);
         details++;
       }
