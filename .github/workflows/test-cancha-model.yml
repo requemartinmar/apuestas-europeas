@@ -8,6 +8,7 @@ on:
       - "supabase/functions/quant-telegram/cancha-model-2026-27.ts"
       - "supabase/functions/quant-telegram/cancha-model-2026-27.test.ts"
       - "supabase/functions/quant-telegram/index.ts"
+      - "index.html"
       - ".github/workflows/test-cancha-model.yml"
   pull_request:
     branches:
@@ -16,6 +17,7 @@ on:
       - "supabase/functions/quant-telegram/cancha-model-2026-27.ts"
       - "supabase/functions/quant-telegram/cancha-model-2026-27.test.ts"
       - "supabase/functions/quant-telegram/index.ts"
+      - "index.html"
       - ".github/workflows/test-cancha-model.yml"
 
 jobs:
@@ -27,6 +29,6 @@ jobs:
         with:
           deno-version: v2.x
       - name: Run isolated model tests
-        run: deno test --no-check supabase/functions/quant-telegram/cancha-model-2026-27.test.ts
+        run: deno test supabase/functions/quant-telegram/cancha-model-2026-27.test.ts
       - name: Type-check Telegram candidate integration
         run: deno check --no-lock supabase/functions/quant-telegram/index.ts
