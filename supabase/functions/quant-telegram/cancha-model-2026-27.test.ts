@@ -1,0 +1,65 @@
+import { predictCancha2026, type HistoricalMatch } from "./cancha-model-2026-27.ts";
+
+function sampleHistory(): HistoricalMatch[] {
+  const rows: HistoricalMatch[] = [];
+  for (let i = 0; i < 12; i++) {
+    const day = String(i + 1).padStart(2, "0");
+    rows.push({
+      league_code: "SP1", season: "2026/27", match_date: `2026-09-${day}`,
+      home_team: "Home FC", away_team: `Rival ${i}`,
+      home_goals: 2, away_goals: 1,
+      home_shots: 15 + (i % 3), away_shots: 9 + (i % 2),
+      home_shots_on_target: 6, away_shots_on_target: 3,
+      home_corners: 6, away_corners: 4,
+      home_yellow: 2, away_yellow: 2, home_red: 0, away_red: 0,
+    });
+    rows.push({
+      league_code: "SP1", season: "2026/27", match_date: `2026-09-${day}`,
+      home_team: `Opponent ${i}`, away_team: "Away FC",
+      home_goals: 1, away_goals: 2,
+      home_shots: 8, away_shots: 14 + (i % 2),
+      home_shots_on_target: 2, away_shots_on_target: 5,
+      home_corners: 3, away_corners: 6,
+      home_yellow: 1, away_yellow: 3, home_red: 0, away_red: 0,
+    });
+  }
+  return rows;
+}
+
+Deno.test("returns finite probabilities and uses only prior matches", () => {
+  const prediction = predictCancha2026(sampleHistory(), "SP1", "Home FC", "Away FC", "2026-10-01");
+  for (const market of [
+    prediction.over15, prediction.btts, prediction.over205Shots,
+    prediction.over75Sot, prediction.over85Corners, prediction.over35Cards,
+  ]) {
+    if (market.probability == null) throw new Error("Expected a probability for a sufficiently covered market");
+    if (!Number.isFinite(market.probability) || market.probability < 0 || market.probability > 1) {
+      throw new Error("Probability outside [0,1]");
+    }
+  }
+  if (prediction.over15.homeSample !== 12 || prediction.over15.awaySample !== 12) {
+    throw new Error("Expected 12 prior matches per team");
+  }
+});
+
+Deno.test("does not use future matches", () => {
+  const prediction = predictCancha2026(sampleHistory(), "SP1", "Home FC", "Away FC", "2026-09-01");
+  if (prediction.over15.probability !== null) throw new Error("Future information leaked into prediction");
+  if (prediction.over205Shots.probability !== null) throw new Error("Future statistics leaked into prediction");
+});
+
+Deno.test("missing statistics remain unavailable instead of becoming zero", () => {
+  const rows = sampleHistory().map(row => ({
+    ...row,
+    home_shots: null, away_shots: null,
+    home_shots_on_target: null, away_shots_on_target: null,
+    home_corners: null, away_corners: null,
+    home_yellow: null, away_yellow: null,
+    home_red: null, away_red: null,
+  }));
+  const prediction = predictCancha2026(rows, "SP1", "Home FC", "Away FC", "2026-10-01");
+  if (prediction.over15.probability == null) throw new Error("Goals should remain available");
+  for (const market of [prediction.over205Shots, prediction.over75Sot, prediction.over85Corners, prediction.over35Cards]) {
+    if (market.probability !== null) throw new Error("Missing statistics were treated as zero");
+  }
+});
