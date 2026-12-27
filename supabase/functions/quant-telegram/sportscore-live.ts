@@ -268,7 +268,8 @@ async function syncDetail(supabase: any, row: any, fixture: any): Promise<boolea
       console.warn("sportscore_stats_read_failed", { match_id: row.id, error: readError.message });
     } else {
       const now = new Date().toISOString();
-      const existingIsSportScore = String(existing?.fuente ?? "").toLowerCase().includes("sportscore");
+      const existingSources = String(existing?.fuente ?? "").toLowerCase().split("+").map((source) => source.trim()).filter(Boolean);
+      const existingIsOnlySportScore = existingSources.length > 0 && existingSources.every((source) => source.includes("sportscore"));
       const raw = mergeRawPayload(existing?.raw_payload, {
         sportscore: { ...(existing?.raw_payload?.sportscore ?? {}), match_id: sportScoreId,
           stats: detail.stats, captured_at: now, verification: "unverified_secondary_source" },
@@ -286,10 +287,10 @@ async function syncDetail(supabase: any, row: any, fixture: any): Promise<boolea
         const patch: Record<string, unknown> = { capturado_at: now, raw_payload: raw };
         let changed = false;
         for (const [key, value] of Object.entries(statValues)) {
-          if (existing[key] == null || existingIsSportScore) { patch[key] = value; changed = true; }
+          if (existing[key] == null || existingIsOnlySportScore) { patch[key] = value; changed = true; }
         }
         if (changed) {
-          if (existingIsSportScore) patch.fuente = "SportScore (secundaria, sin verificar)";
+          if (existingIsOnlySportScore) patch.fuente = "SportScore (secundaria, sin verificar)";
           const { error } = await supabase.from("estadisticas_partido").update(patch).eq("partido_id", row.id);
           if (error) {
             persistenceOk = false;
