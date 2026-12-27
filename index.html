@@ -1490,24 +1490,26 @@
       };
     }
     function automaticBetPicks(model){
+      const metrics=model.metrics??{};
       const ph=poissonDistribution(model.lambdaHome,14),pa=poissonDistribution(model.lambdaAway,14);
-      let over15=0,over25=0,under45=0,btts=0,homeWin=0,draw=0,awayWin=0;
-      for(let h=0;h<ph.length;h++)for(let a=0;a<pa.length;a++){
-        const prob=ph[h]*pa[a],total=h+a;
-        if(total>=2)over15+=prob;
-        if(total>=3)over25+=prob;
-        if(total<=4)under45+=prob;
-        if(h>0&&a>0)btts+=prob;
-        if(h>a)homeWin+=prob;else if(h===a)draw+=prob;else awayWin+=prob;
-      }
+      let under45=0;
+      for(let h=0;h<ph.length;h++)for(let a=0;a<pa.length;a++)if(h+a<=4)under45+=ph[h]*pa[a];
+      const homeWin=Number(metrics.home_win_pct)/100,draw=Number(metrics.draw_pct)/100,awayWin=Number(metrics.away_win_pct)/100;
+      const btts=Number(metrics.btts_pct)/100;
       const candidates=[
-        ['Más de 1,5 goles',over15],['Más de 2,5 goles',over25],
-        ['Menos de 4,5 goles',under45],['Ambos equipos marcan: Sí',btts],
+        ['Más de 1,5 goles',Number(metrics.over_1_5_pct)/100],
+        ['Más de 2,5 goles',Number(metrics.over_2_5_pct)/100],
+        ['Menos de 4,5 goles',under45],
+        ['Ambos equipos marcan: Sí',btts],
         ['Ambos equipos marcan: No',1-btts],
         ['Doble oportunidad 1X',homeWin+draw],
         ['Doble oportunidad X2',awayWin+draw],
         ['Doble oportunidad 12',homeWin+awayWin],
-        ['Victoria local',homeWin],['Empate',draw],['Victoria visitante',awayWin]
+        ['Victoria local',homeWin],['Empate',draw],['Victoria visitante',awayWin],
+        ['Más de 20,5 remates',Number(metrics.over_20_5_shots_pct)/100],
+        ['Más de 7,5 tiros a puerta',Number(metrics.over_7_5_sot_pct)/100],
+        ['Más de 8,5 córners',Number(metrics.over_8_5_corners_pct)/100],
+        ['Más de 3,5 tarjetas',Number(metrics.over_3_5_cards_pct)/100]
       ];
       const eligible=candidates.filter(x=>Number.isFinite(x[1])&&x[1]>.65&&x[1]<.995)
         .map(([market,probability])=>({market,probability}))
@@ -1827,23 +1829,22 @@
         if(request!==predictionRequest)return;
         const aliasMap=new Map((aliases??[]).map(a=>[String(a.equipo_id),a]));
         const leagueCodes=[...new Set((aliases??[]).map(a=>a.hist_league).filter(Boolean))];
-        const teamNames=[...new Set((aliases??[]).map(a=>a.hist_team).filter(Boolean))];
-        const latestDate=localDate(new Date(Date.now()+24*60*60*1000));
+        const latestDate=providerMatches.map(m=>String(m.fecha_utc??'').slice(0,10)).filter(Boolean).sort().at(-1)??localDate(new Date(Date.now()+24*60*60*1000));
         const historyByLeague=new Map();
-        const leagueBaseline=new Map();
-        if(leagueCodes.length&&teamNames.length){
-          const {data:rpcData,error:rpcErr}=await db.rpc('get_historical_model_inputs',{p_league_codes:leagueCodes,p_teams:teamNames,p_before_date:latestDate});
-          if(rpcErr)throw rpcErr;
+        if(leagueCodes.length){
+          const {data:historyRows,error:historyError}=await db.from('historical_matches')
+            .select('league_code,season,match_date,home_team,away_team,home_goals,away_goals,home_shots,away_shots,home_shots_on_target,away_shots_on_target,home_corners,away_corners,home_yellow,away_yellow,home_red,away_red')
+            .eq('season','2026/27').in('league_code',leagueCodes).lt('match_date',latestDate)
+            .order('match_date',{ascending:false}).limit(1500);
+          if(historyError)throw historyError;
           if(request!==predictionRequest)return;
-          for(const b of (rpcData?.baselines??[])){
-            leagueBaseline.set(b.league_code,{home:Number(b.home_avg)||1.45,away:Number(b.away_avg)||1.2});
-          }
-          for(const row of (rpcData?.matches??[])){
+          for(const row of (historyRows??[])){
+            if(row.season!=='2026/27')continue;
             if(!historyByLeague.has(row.league_code))historyByLeague.set(row.league_code,[]);
             historyByLeague.get(row.league_code).push(row);
           }
         }
-        const analysedAll=providerMatches.map(m=>({m,model:matchModel(m,historyByLeague,aliasMap,leagueBaseline)}));
+        const analysedAll=providerMatches.map(m=>({m,model:matchModel(m,historyByLeague,aliasMap)}));
         const analysedById=new Map(analysedAll.map(x=>[String(x.m.id),x]));
         window.__canchaModels=analysedById;
         window.dispatchEvent(new CustomEvent('cancha:models-updated'));
