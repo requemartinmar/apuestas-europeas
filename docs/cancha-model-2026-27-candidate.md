@@ -30,7 +30,7 @@ Season rows in `historical_matches`:
 - CL: 90
 - UNL: 52
 
-For SP1/E0/I1/D1/F1, 647 of 645? records? **Use the per-competition source/coverage table below as the authoritative coverage.**
+For SP1/E0/I1/D1/F1, 744 of 745 matches have complete coverage for shots, shots on target, corners and yellow cards.
 
 Statistics coverage:
 - SP1: 172/173 for shots, shots on target, corners and yellow cards.
