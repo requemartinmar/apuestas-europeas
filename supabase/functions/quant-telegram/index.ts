@@ -2790,14 +2790,7 @@ async function sendMatchEvents(chatId: number | string, matchId: number): Promis
 
 
 async function sendLiveMatches(chatId: number | string): Promise<void> {
-  const now = new Date();
-  const localToday = madridDate(now);
-  await syncSportScoreForRange(
-    supabase,
-    new Date(now.getTime() - 6 * 60 * 60 * 1000),
-    new Date(now.getTime() + 6 * 60 * 60 * 1000),
-    localToday,
-  ).catch((error) => console.warn("sportscore_live_db_sync_failed", String(error)));
+  const localToday = madridDate(new Date());
 
   let result: { matches: any[]; finished_matches: any[]; updated_at: string };
   try {
