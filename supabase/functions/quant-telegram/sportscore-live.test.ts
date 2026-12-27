@@ -3,6 +3,8 @@ import {
   filterSportScoreLiveFixtures,
   mapSportScoreStatus,
   mapSportScoreStats,
+  buildSportScoreMatchInsight,
+  sortSportScoreIncidents,
   normalizeSportScoreTeam,
   parseSportScoreMinute,
   sportScoreMatchIdFromUrl,
@@ -107,4 +109,34 @@ Deno.test("normalizes goal and card event types for the match timeline", () => {
     "318q66hxdp2dqo9",
   );
   assertEquals(rows.map((row) => row.tipo), ["goal", "card"]);
+});
+
+Deno.test("sorts goals and cards by minute and added time", () => {
+  const events = [
+    { type: "Goal", time: "90+4", player: "Late scorer" },
+    { type: "Yellow Card", time: 50, player: "Booked" },
+    { type: "Goal", time: 7, player: "Early scorer" },
+    { type: "Goal", time: "90+1", player: "First added-time scorer" },
+  ];
+  assertEquals(sortSportScoreIncidents(events).map((event) => event.player), [
+    "Early scorer", "Booked", "First added-time scorer", "Late scorer",
+  ]);
+});
+
+Deno.test("match insight only reports measurable differences", () => {
+  const insight = buildSportScoreMatchInsight({
+    home: "Coventry", away: "Chelsea",
+    stats: [
+      { label: "Ball Possession", home: 31, away: 69 },
+      { label: "Shots on Target", home: 2, away: 4 },
+      { label: "Corners", home: 2, away: 1 },
+    ],
+  });
+  assertEquals(insight, [
+    "Chelsea lleva el control del balón (69% de posesión).",
+    "Chelsea genera más peligro: 4 tiros a puerta frente a 2.",
+  ]);
+  assertEquals(buildSportScoreMatchInsight({ home: "A", away: "B", stats: [] }), [
+    "Sin diferencias claras en los datos disponibles para valorar el dominio o el peligro.",
+  ]);
 });
