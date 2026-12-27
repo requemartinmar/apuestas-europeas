@@ -2799,7 +2799,19 @@ async function sendLiveMatches(chatId: number | string): Promise<void> {
     localToday,
   ).catch((error) => console.warn("sportscore_live_db_sync_failed", String(error)));
 
-  const result = await fetchSportScoreLiveMatches(supabase, localToday);
+  let result: { matches: any[]; updated_at: string };
+  try {
+    result = await fetchSportScoreLiveMatches(supabase, localToday);
+  } catch (error) {
+    console.error("sportscore_live_query_failed", String(error));
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      text: "🔴 <b>PARTIDOS EN JUEGO</b>\\n\\n⚠️ No se ha podido consultar SportScore. No podemos confirmar si hay encuentros en directo. Inténtalo de nuevo más tarde.\\n\\nFuente: SportScore · error de conexión.",
+      parse_mode: "HTML",
+      reply_markup: KEYBOARD,
+    });
+    return;
+  }
   const matches = result.matches ?? [];
   if (!matches.length) {
     await telegram("sendMessage", {
