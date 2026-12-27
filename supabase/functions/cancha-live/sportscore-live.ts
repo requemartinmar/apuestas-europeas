@@ -90,23 +90,26 @@ async function fetchSportScoreViaDatabase(supabase: any, kind: "fixtures" | "mat
     kind === "fixtures" ? { p_date: value, p_status: status } : { p_match_id: value },
   );
   if (request.error) throw new Error("SportScore request RPC: " + request.error.message);
-  const requestId = Number(request.data);
+  const rawRequestId = Array.isArray(request.data) ? request.data[0] : request.data;
+  const requestId = Number(rawRequestId);
   if (!Number.isFinite(requestId)) throw new Error("SportScore request id inválido");
-  for (let attempt = 0; attempt < 30; attempt++) {
+
+  for (let attempt = 0; attempt < 50; attempt++) {
     const read = await supabase.rpc("cancha_live_read_response", { p_request_id: requestId });
     if (read.error) throw new Error("SportScore response RPC: " + read.error.message);
-    const result = read.data;
+    const rawResult = Array.isArray(read.data) ? read.data[0] : read.data;
+    const result = typeof rawResult === "string" ? JSON.parse(rawResult) : rawResult;
     if (result?.ready === true) {
       if (Number(result.status_code) < 200 || Number(result.status_code) >= 300) {
         throw new Error("SportScore HTTP " + result.status_code);
       }
       return result.body;
     }
-    await new Promise((resolve) => setTimeout(resolve, 150));
+    await new Promise((resolve) => setTimeout(resolve, 700));
   }
+  console.warn("sportscore_response_poll_timeout", { request_id: requestId, kind, value, status });
   throw new Error("Timeout esperando respuesta SportScore");
 }
-
 function mergeRawPayload(current: any, patch: Record<string, unknown>) {
   const base = current && typeof current === "object" && !Array.isArray(current) ? current : {};
   return { ...base, ...patch };
