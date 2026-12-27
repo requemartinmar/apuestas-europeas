@@ -1952,7 +1952,7 @@
        const rows=Array.isArray(matches)?matches:[];
        const finished=Array.isArray(finishedMatches)?finishedMatches:[];
        const chronological=(events)=>[...(events??[])].map((e,i)=>{
-         const raw=String(e.time??'').trim(),m=raw.match(/^(\\d+)(?:\\s*\\+\\s*(\\d+))?$/);
+         const raw=String(e.time??'').trim(),m=raw.match(/^(\d+)(?:\s*\+\s*(\d+))?$/);
          return {e,i,minute:m?Number(m[1]):null,extra:m&&m[2]?Number(m[2]):0};
        }).sort((a,b)=>a.minute==null?(b.minute==null?a.i-b.i:1):b.minute==null?-1:a.minute-b.minute||a.extra-b.extra||a.i-b.i).map(x=>x.e);
        const eventMarkup=(m)=>{
