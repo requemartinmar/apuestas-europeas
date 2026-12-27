@@ -90,23 +90,26 @@ async function fetchSportScoreViaDatabase(supabase: any, kind: "fixtures" | "mat
     kind === "fixtures" ? { p_date: value, p_status: status } : { p_match_id: value },
   );
   if (request.error) throw new Error("SportScore request RPC: " + request.error.message);
-  const requestId = Number(request.data);
+  const rawRequestId = Array.isArray(request.data) ? request.data[0] : request.data;
+  const requestId = Number(rawRequestId);
   if (!Number.isFinite(requestId)) throw new Error("SportScore request id inválido");
-  for (let attempt = 0; attempt < 30; attempt++) {
+
+  for (let attempt = 0; attempt < 80; attempt++) {
     const read = await supabase.rpc("cancha_live_read_response", { p_request_id: requestId });
     if (read.error) throw new Error("SportScore response RPC: " + read.error.message);
-    const result = read.data;
+    const rawResult = Array.isArray(read.data) ? read.data[0] : read.data;
+    const result = typeof rawResult === "string" ? JSON.parse(rawResult) : rawResult;
     if (result?.ready === true) {
       if (Number(result.status_code) < 200 || Number(result.status_code) >= 300) {
         throw new Error("SportScore HTTP " + result.status_code);
       }
       return result.body;
     }
-    await new Promise((resolve) => setTimeout(resolve, 150));
+    await new Promise((resolve) => setTimeout(resolve, 700));
   }
+  console.warn("sportscore_response_poll_timeout", { request_id: requestId, kind, value, status });
   throw new Error("Timeout esperando respuesta SportScore");
 }
-
 function mergeRawPayload(current: any, patch: Record<string, unknown>) {
   const base = current && typeof current === "object" && !Array.isArray(current) ? current : {};
   return { ...base, ...patch };
@@ -135,6 +138,52 @@ export function mapSportScoreStats(stats: any[]): Record<string, number> {
     if (item?.away != null && Number.isFinite(away) && away >= 0) result[keys[1]] = away;
   }
   return result;
+}
+
+export function sortSportScoreIncidents(incidents: any[]): any[] {
+  return (incidents ?? []).map((event, index) => {
+    const parsed = parseSportScoreMinute(event?.time);
+    return { event, index, minute: parsed.minute, extra: parsed.extra ?? 0 };
+  }).sort((a, b) => {
+    if (a.minute == null && b.minute == null) return a.index - b.index;
+    if (a.minute == null) return 1;
+    if (b.minute == null) return -1;
+    return a.minute - b.minute || a.extra - b.extra || a.index - b.index;
+  }).map((item) => item.event);
+}
+
+export function buildSportScoreMatchInsight(match: any): string[] {
+  const stats = Array.isArray(match?.stats) ? match.stats : [];
+  const findPair = (labels: string[]) => {
+    const item = stats.find((value: any) =>
+      labels.includes(String(value?.label ?? "").toLowerCase().replace(/\s+/g, " ").trim())
+    );
+    if (!item || item.home == null || item.away == null) return null;
+    const home = Number(item.home), away = Number(item.away);
+    return Number.isFinite(home) && Number.isFinite(away) ? [home, away] as [number, number] : null;
+  };
+  const lines: string[] = [];
+  const possession = findPair(["ball possession"]);
+  if (possession && Math.abs(possession[0] - possession[1]) >= 8) {
+    const side = possession[0] > possession[1] ? match.home : match.away;
+    lines.push(String(side) + " lleva el control del balón (" + Math.max(...possession) + "% de posesión).");
+  }
+  const onTarget = findPair(["shots on target"]);
+  if (onTarget && Math.abs(onTarget[0] - onTarget[1]) >= 2) {
+    const side = onTarget[0] > onTarget[1] ? match.home : match.away;
+    lines.push(String(side) + " genera más peligro: " + Math.max(...onTarget) + " tiros a puerta frente a " + Math.min(...onTarget) + ".");
+  }
+  const totalShots = findPair(["shots", "total shots"]);
+  if (totalShots && Math.abs(totalShots[0] - totalShots[1]) >= 3) {
+    const side = totalShots[0] > totalShots[1] ? match.home : match.away;
+    lines.push(String(side) + " acumula más remates (" + Math.max(...totalShots) + " frente a " + Math.min(...totalShots) + ").");
+  }
+  const corners = findPair(["corners"]);
+  if (corners && Math.abs(corners[0] - corners[1]) >= 2) {
+    const side = corners[0] > corners[1] ? match.home : match.away;
+    lines.push(String(side) + " ha forzado más córneres (" + Math.max(...corners) + " frente a " + Math.min(...corners) + ").");
+  }
+  return lines.length ? lines.slice(0, 3) : ["Sin diferencias claras en los datos disponibles para valorar el dominio o el peligro."];
 }
 
 export function buildSportScoreEventRows(matchRow: any, detail: any, sportScoreMatchId: string): any[] {
@@ -183,95 +232,120 @@ export function buildSportScoreEventRows(matchRow: any, detail: any, sportScoreM
   return rows;
 }
 
-async function syncDetail(supabase: any, row: any, fixture: any): Promise<void> {
+async function syncDetail(supabase: any, row: any, fixture: any): Promise<{ ok: boolean; finished: boolean }> {
   const sportScoreId = sportScoreMatchIdFromUrl(fixture?.url);
-  if (!sportScoreId || fixture?.coverage_mlive !== true) return;
-
+  if (!sportScoreId) return { ok: false, finished: false };
   const stored = row.raw_payload?.sportscore ?? {};
   const fetchedAt = stored.detail_fetched_at ? Date.parse(stored.detail_fetched_at) : 0;
   const status = String(fixture?.status ?? "").toLowerCase();
-  if (status === "finished" && stored.detail_status === "finished" && fetchedAt > 0) return;
+  if (status === "finished" && stored.detail_status === "finished" && stored.archive_status === "archived_secondary_pending_official_verification" && fetchedAt > 0) return { ok: true, finished: true };
 
   let payload: any;
   try {
     payload = await fetchSportScoreViaDatabase(supabase, "match", sportScoreId);
   } catch (error) {
     console.warn("sportscore_detail_fetch_failed", { match_id: row.id, error: String(error) });
-    return;
+    return { ok: false, finished: false };
   }
   const detail = payload?.match;
-  if (!detail || typeof detail !== "object") return;
+  if (!detail || typeof detail !== "object") return { ok: false, finished: false };
 
+  let persistenceOk = true;
   const eventRows = buildSportScoreEventRows(row, detail, sportScoreId);
   if (eventRows.length) {
     const { error } = await supabase.from("partido_eventos").upsert(eventRows, {
-      onConflict: "partido_id,proveedor,event_key",
-      ignoreDuplicates: false,
+      onConflict: "partido_id,proveedor,event_key", ignoreDuplicates: false,
     });
-    if (error) console.warn("sportscore_events_upsert_failed", { match_id: row.id, error: error.message });
+    if (error) {
+      persistenceOk = false;
+      console.warn("sportscore_events_upsert_failed", { match_id: row.id, error: error.message });
+    }
   }
 
   const statValues = mapSportScoreStats(Array.isArray(detail.stats) ? detail.stats : []);
   if (Object.keys(statValues).length) {
-    const { data: existing, error: readError } = await supabase
-      .from("estadisticas_partido")
-      .select("*")
-      .eq("partido_id", row.id)
-      .maybeSingle();
+    const { data: existing, error: readError } = await supabase.from("estadisticas_partido")
+      .select("*").eq("partido_id", row.id).maybeSingle();
     if (readError) {
+      persistenceOk = false;
       console.warn("sportscore_stats_read_failed", { match_id: row.id, error: readError.message });
     } else {
       const now = new Date().toISOString();
+      const existingSources = String(existing?.fuente ?? "").toLowerCase().split("+").map((source) => source.trim()).filter(Boolean);
+      const existingIsOnlySportScore = existingSources.length > 0 && existingSources.every((source) => source.includes("sportscore"));
       const raw = mergeRawPayload(existing?.raw_payload, {
-        sportscore: {
-          match_id: sportScoreId,
-          stats: detail.stats,
-          captured_at: now,
-          verification: "unverified_secondary_source",
-        },
+        sportscore: { ...(existing?.raw_payload?.sportscore ?? {}), match_id: sportScoreId,
+          stats: detail.stats, captured_at: now, verification: "unverified_secondary_source" },
       });
       if (!existing) {
         const { error } = await supabase.from("estadisticas_partido").insert({
-          partido_id: Number(row.id),
-          ...statValues,
-          fuente: "SportScore (secundaria, sin verificar)",
-          capturado_at: now,
-          raw_payload: raw,
+          partido_id: Number(row.id), ...statValues,
+          fuente: "SportScore (secundaria, sin verificar)", capturado_at: now, raw_payload: raw,
         });
-        if (error) console.warn("sportscore_stats_insert_failed", { match_id: row.id, error: error.message });
+        if (error) {
+          persistenceOk = false;
+          console.warn("sportscore_stats_insert_failed", { match_id: row.id, error: error.message });
+        }
       } else {
         const patch: Record<string, unknown> = { capturado_at: now, raw_payload: raw };
-        let addedValues = 0;
+        let changed = false;
         for (const [key, value] of Object.entries(statValues)) {
-          if (existing[key] == null) {
-            patch[key] = value;
-            addedValues++;
-          }
+          if (existing[key] == null || existingIsOnlySportScore) { patch[key] = value; changed = true; }
         }
-        if (addedValues > 0) {
-          const sources = String(existing.fuente ?? "").split("+").map((x) => x.trim()).filter(Boolean);
-          if (!sources.some((x) => x.toLowerCase().includes("sportscore"))) sources.push("SportScore (secundaria, sin verificar)");
-          patch.fuente = sources.join("+");
+        if (changed) {
+          if (existingIsOnlySportScore) patch.fuente = "SportScore (secundaria, sin verificar)";
           const { error } = await supabase.from("estadisticas_partido").update(patch).eq("partido_id", row.id);
-          if (error) console.warn("sportscore_stats_update_failed", { match_id: row.id, error: error.message });
+          if (error) {
+            persistenceOk = false;
+            console.warn("sportscore_stats_update_failed", { match_id: row.id, error: error.message });
+          }
         }
       }
     }
   }
 
+  const now = new Date().toISOString();
+  const isFinished = status === "finished" || String(detail.status ?? "").toLowerCase() === "finished";
+  const finalHomeScore = parseScore(detail.home_score ?? fixture.home_score);
+  const finalAwayScore = parseScore(detail.away_score ?? fixture.away_score);
   const nextRaw = mergeRawPayload(row.raw_payload, {
     sportscore: {
-      ...(stored ?? {}),
-      match_id: sportScoreId,
-      detail_fetched_at: new Date().toISOString(),
-      detail_status: detail.status ?? fixture.status,
+      ...(stored ?? {}), match_id: sportScoreId, detail_fetched_at: now,
+      status: isFinished ? "finished" : (fixture.status ?? stored.status),
+      status_text: isFinished ? "Finished" : (fixture.status_text ?? stored.status_text),
+      detail_status: isFinished ? "finished" : (detail.status ?? fixture.status),
+      detail_snapshot: {
+        incidents: Array.isArray(detail.incidents) ? detail.incidents : [],
+        stats: Array.isArray(detail.stats) ? detail.stats : [],
+        home_score: finalHomeScore, away_score: finalAwayScore,
+        lineups: detail.lineups ?? null, venue: detail.venue ?? null,
+        round: detail.round ?? null, status: detail.status ?? fixture.status ?? null,
+      },
+      archive_status: isFinished && persistenceOk ? "archived_secondary_pending_official_verification" :
+        (isFinished ? "archive_write_incomplete" : "live_snapshot"),
+      archived_at: isFinished && persistenceOk ? now : (stored.archived_at ?? null),
       verification: "unverified_secondary_source",
     },
   });
-  const { error: rawError } = await supabase.from("partidos").update({ raw_payload: nextRaw }).eq("id", row.id);
-  if (rawError) console.warn("sportscore_detail_marker_failed", { match_id: row.id, error: rawError.message });
+  const finalPatch: Record<string, unknown> = { raw_payload: nextRaw };
+  if (isFinished) finalPatch.estado = "FINISHED";
+  const sourceParts = String(row.fuente ?? "").toLowerCase().split("+").map((source) => source.trim()).filter(Boolean);
+  const scoreManagedOnlyBySportScore = sourceParts.length > 0 && sourceParts.every((source) => source.includes("sportscore"));
+  if (finalHomeScore != null && finalAwayScore != null &&
+      (row.goles_local == null || row.goles_visitante == null || scoreManagedOnlyBySportScore)) {
+    finalPatch.goles_local = finalHomeScore;
+    finalPatch.goles_visitante = finalAwayScore;
+    if (!sourceParts.some((source) => source.includes("sportscore"))) {
+      finalPatch.fuente = [String(row.fuente ?? "").trim(), PROVIDER].filter(Boolean).join("+");
+    }
+  }
+  const { error: rawError } = await supabase.from("partidos").update(finalPatch).eq("id", row.id);
+  if (rawError) {
+    console.warn("sportscore_detail_marker_failed", { match_id: row.id, error: rawError.message });
+    return { ok: false, finished: isFinished };
+  }
+  return { ok: persistenceOk, finished: isFinished };
 }
-
 
 const LIVE_COMPETITION_IDS: Record<string, string> = Object.fromEntries(
   Object.entries(COMPETITION_SLUGS).map(([id, slug]) => [slug, id]),
@@ -289,190 +363,158 @@ function previousUtcDate(dateText: string): string {
   return new Date(Date.UTC(year, month - 1, day - 1)).toISOString().slice(0, 10);
 }
 
-export async function fetchSportScoreLiveMatches(supabase: any, dateText: string): Promise<{ matches: any[]; updated_at: string }> {
+export async function fetchSportScoreLiveMatches(supabase: any, dateText: string): Promise<{ matches: any[]; finished_matches: any[]; updated_at: string }> {
   const utcToday = new Date().toISOString().slice(0, 10);
   const dates = [...new Set([utcToday, ...(utcToday === dateText ? [] : [previousUtcDate(dateText)])])];
-  const fixturesById = new Map<string, any>();
+  const liveById = new Map<string, any>(), finishedById = new Map<string, any>();
   let successfulQueries = 0;
-
-  for (const date of dates) {
-    const url = API_BASE + "/api/v1/fixtures/?sport=football&date=" +
-      encodeURIComponent(date) + "&status=live&limit=200";
-    try {
-      const payload = await fetchSportScoreViaDatabase(supabase, "fixtures", date);
-      successfulQueries++;
-      for (const fixture of filterSportScoreLiveFixtures(payload?.matches ?? [])) {
-        if (!fixture?.time || madridDate(fixture.time) !== dateText) continue;
-        const id = sportScoreMatchIdFromUrl(fixture.url) ?? [
-          fixture.competition_slug, fixture.home_slug, fixture.away_slug, fixture.time,
-        ].join("|");
-        fixturesById.set(id, fixture);
+  const dateResults = await Promise.all(dates.map(async (date) =>
+    Promise.all(["live", "finished"].map(async (status) => {
+      try {
+        const payload = await fetchSportScoreViaDatabase(supabase, "fixtures", date, status);
+        return { status, fixtures: Array.isArray(payload?.matches) ? payload.matches : [], ok: true };
+      } catch (error) {
+        console.warn("sportscore_fixtures_fetch_failed", { status, date, error: String(error) });
+        return { status, fixtures: [], ok: false };
       }
-    } catch (error) {
-      console.warn("sportscore_live_fixtures_fetch_failed", { date, error: String(error) });
+    }))
+  ));
+  for (const resultSet of dateResults) for (const result of resultSet) {
+    if (result.ok) successfulQueries++;
+    for (const fixture of result.fixtures) {
+      const status = String(fixture?.status ?? "").toLowerCase();
+      if (!["live", "finished"].includes(status)) continue;
+      if (!LIVE_COMPETITION_IDS[String(fixture?.competition_slug ?? "")]) continue;
+      if (!fixture?.time || madridDate(fixture.time) !== dateText) continue;
+      const id = sportScoreMatchIdFromUrl(fixture.url) ?? [fixture.competition_slug, fixture.home_slug, fixture.away_slug, fixture.time].join("|");
+      (status === "live" ? liveById : finishedById).set(id, fixture);
     }
   }
-
   if (successfulQueries === 0) throw new Error("No se pudo consultar SportScore; no se puede afirmar que no haya partidos");
-  const fixtures = [...fixturesById.values()];
-  const matches = await Promise.all(fixtures.map(async (fixture) => {
+
+  const liveFixtures = [...liveById.values()];
+  const finishedFixtures = [...finishedById.values()]
+    .sort((a, b) => Date.parse(String(b.time)) - Date.parse(String(a.time))).slice(0, 5);
+  const enrich = async (fixture: any, isFinished: boolean) => {
     const id = sportScoreMatchIdFromUrl(fixture.url);
-    if (!id || fixture.coverage_mlive !== true) {
-      return {
-        ...fixture,
-        competition_id: LIVE_COMPETITION_IDS[String(fixture.competition_slug)],
-        sportscore_match_id: id,
-        source: PROVIDER,
-      };
+    if (!id || (!isFinished && fixture.coverage_mlive !== true)) {
+      return { ...fixture, competition_id: LIVE_COMPETITION_IDS[String(fixture.competition_slug)], sportscore_match_id: id, source: PROVIDER };
     }
     try {
       const payload = await fetchSportScoreViaDatabase(supabase, "match", id);
       const detail = payload?.match;
-      return {
-        ...fixture,
-        ...(detail && typeof detail === "object" ? detail : {}),
-        competition_id: LIVE_COMPETITION_IDS[String(fixture.competition_slug)],
-        sportscore_match_id: id,
-        source: PROVIDER,
-      };
+      return { ...fixture, ...(detail && typeof detail === "object" ? detail : {}),
+        competition_id: LIVE_COMPETITION_IDS[String(fixture.competition_slug)], sportscore_match_id: id, source: PROVIDER };
     } catch (error) {
       console.warn("sportscore_live_detail_fetch_failed", { match_id: id, error: String(error) });
-      return {
-        ...fixture,
-        competition_id: LIVE_COMPETITION_IDS[String(fixture.competition_slug)],
-        sportscore_match_id: id,
-        source: PROVIDER,
-        detail_unavailable: true,
-      };
+      return { ...fixture, competition_id: LIVE_COMPETITION_IDS[String(fixture.competition_slug)],
+        sportscore_match_id: id, source: PROVIDER, detail_unavailable: true };
     }
-  }));
-
-  return { matches, updated_at: new Date().toISOString() };
+  };
+  const [matches, finished_matches] = await Promise.all([
+    Promise.all(liveFixtures.map((fixture) => enrich(fixture, false))),
+    Promise.all(finishedFixtures.map((fixture) => enrich(fixture, true))),
+  ]);
+  return { matches, finished_matches, updated_at: new Date().toISOString() };
 }
-
 export async function syncSportScoreForRange(
-  supabase: any,
-  from: Date,
-  to: Date,
-  localDateOnly?: string,
-): Promise<{ checked: number; updated: number; details: number }> {
-  const { data: rows, error } = await supabase
-    .from("partidos")
+  supabase: any, from: Date, to: Date, localDateOnly?: string,
+): Promise<{ checked: number; updated: number; details: number; archived: number }> {
+  const { data: rows, error } = await supabase.from("partidos")
     .select("id,fecha_utc,temporada,competid_id,estado,goles_local,goles_visitante,api_fixture_id,fuente,raw_payload,equipo_local_id,equipo_visitante_id,equipo_local:equipos!partidos_equipo_local_id_fkey(nombre),equipo_visitante:equipos!partidos_equipo_visitante_id_fkey(nombre)")
-    .eq("temporada", "2026/27")
-    .gte("fecha_utc", from.toISOString())
-    .lt("fecha_utc", to.toISOString())
-    .limit(500);
+    .eq("temporada", "2026/27").gte("fecha_utc", from.toISOString())
+    .lt("fecha_utc", to.toISOString()).limit(500);
   if (error) throw new Error("SportScore: lectura de partidos: " + error.message);
-
   const eligible = (rows ?? []).filter((row: any) =>
-    COMPETITION_SLUGS[String(row.competid_id ?? "")] &&
-    (!localDateOnly || madridDate(row.fecha_utc) === localDateOnly)
+    COMPETITION_SLUGS[String(row.competid_id ?? "")] && (!localDateOnly || madridDate(row.fecha_utc) === localDateOnly)
   );
-  if (!eligible.length) return { checked: 0, updated: 0, details: 0 };
+  if (!eligible.length) return { checked: 0, updated: 0, details: 0, archived: 0 };
 
   const groups = new Map<string, { date: string; rows: any[] }>();
   for (const row of eligible) {
     const date = new Date(row.fecha_utc).toISOString().slice(0, 10);
-    const key = date;
-    if (!groups.has(key)) groups.set(key, { date, rows: [] });
-    groups.get(key)!.rows.push(row);
+    if (!groups.has(date)) groups.set(date, { date, rows: [] });
+    groups.get(date)!.rows.push(row);
   }
+  let updated = 0, details = 0, archived = 0;
 
-  let updated = 0;
-  let details = 0;
-  for (const group of groups.values()) {
-    const fixtures: any[] = [];
-    for (const status of ["live", "finished"]) {
+  await Promise.all([...groups.values()].map(async (group) => {
+    const statusResults = await Promise.all(["live", "finished"].map(async (status) => {
       try {
         const payload = await fetchSportScoreViaDatabase(supabase, "fixtures", group.date, status);
-        fixtures.push(...(Array.isArray(payload?.matches) ? payload.matches : []));
+        return Array.isArray(payload?.matches) ? payload.matches : [];
       } catch (fetchError) {
-        console.warn("sportscore_fixtures_fetch_failed", {
-          status, date: group.date, error: String(fetchError),
-        });
+        console.warn("sportscore_fixtures_fetch_failed", { status, date: group.date, error: String(fetchError) });
+        return [];
       }
-    }
-    if (!fixtures.length) continue;
-    for (const row of group.rows) {
+    }));
+    const fixtures = statusResults.flat();
+    if (!fixtures.length) return;
+
+    await Promise.all(group.rows.map(async (row: any) => {
       const home = normalizeSportScoreTeam(relationName(row.equipo_local));
       const away = normalizeSportScoreTeam(relationName(row.equipo_visitante));
       const expectedCompetition = COMPETITION_SLUGS[String(row.competid_id)];
       const fixture = fixtures.find((item: any) =>
         String(item?.competition_slug ?? "") === expectedCompetition &&
-        normalizeSportScoreTeam(item?.home) === home &&
-        normalizeSportScoreTeam(item?.away) === away
+        normalizeSportScoreTeam(item?.home) === home && normalizeSportScoreTeam(item?.away) === away
       );
-      if (!fixture) continue;
+      if (!fixture) return;
 
-      const nextState = mapSportScoreStatus(fixture.status);
-      const homeScore = parseScore(fixture.home_score);
-      const awayScore = parseScore(fixture.away_score);
+      const mappedState = mapSportScoreStatus(fixture.status);
+      const detailAlreadyFinished = row.raw_payload?.sportscore?.detail_status === "finished";
+      const nextState = detailAlreadyFinished ? "FINISHED" : mappedState;
+      const homeScore = parseScore(fixture.home_score), awayScore = parseScore(fixture.away_score);
       const currentState = String(row.estado ?? "").toUpperCase();
       const currentSource = String(row.fuente ?? "");
-      const scoreManagedBySportScore = currentSource.toLowerCase().includes("sportscore");
-      const hasCurrentScore = row.goles_local != null && row.goles_visitante != null;
-      const canWriteScore = !hasCurrentScore || scoreManagedBySportScore;
-
+      const scoreSources = currentSource.toLowerCase().split("+").map((source) => source.trim()).filter(Boolean);
+      const scoreManagedOnlyBySportScore = scoreSources.length > 0 && scoreSources.every((source) => source.includes("sportscore"));
+      const canWriteScore = row.goles_local == null || row.goles_visitante == null || scoreManagedOnlyBySportScore;
       const patch: Record<string, unknown> = {};
-      if (nextState === "FINISHED") {
-        patch.estado = "FINISHED";
-      } else if (nextState === "LIVE" || nextState === "PAUSED") {
-        if (currentState !== "FINISHED") patch.estado = nextState;
-      } else if (nextState === "POSTPONED") {
-        patch.estado = "POSTPONED";
-      }
+      if (nextState === "FINISHED") patch.estado = "FINISHED";
+      else if ((nextState === "LIVE" || nextState === "PAUSED") && currentState !== "FINISHED") patch.estado = nextState;
+      else if (nextState === "POSTPONED") patch.estado = "POSTPONED";
 
-      if (homeScore != null && awayScore != null && canWriteScore &&
-          (nextState === "LIVE" || nextState === "PAUSED" || nextState === "FINISHED")) {
-        patch.goles_local = homeScore;
-        patch.goles_visitante = awayScore;
+      if (homeScore != null && awayScore != null && canWriteScore && ["LIVE", "PAUSED", "FINISHED"].includes(String(nextState))) {
+        patch.goles_local = homeScore; patch.goles_visitante = awayScore;
         const sources = currentSource.split("+").map((x) => x.trim()).filter(Boolean);
         if (!sources.some((x) => x.toLowerCase() === "sportscore")) sources.push(PROVIDER);
         patch.fuente = sources.join("+") || PROVIDER;
-      } else if (hasCurrentScore && homeScore != null && awayScore != null &&
-          (Number(row.goles_local) !== homeScore || Number(row.goles_visitante) !== awayScore)) {
-        console.warn("sportscore_score_conflict_preserved", {
-          match_id: row.id,
-          existing: [row.goles_local, row.goles_visitante],
-          sportscore: [homeScore, awayScore],
-          source: currentSource,
-        });
+      } else if (row.goles_local != null && row.goles_visitante != null && homeScore != null && awayScore != null &&
+        (Number(row.goles_local) !== homeScore || Number(row.goles_visitante) !== awayScore)) {
+        console.warn("sportscore_score_conflict_preserved", { match_id: row.id,
+          existing: [row.goles_local, row.goles_visitante], sportscore: [homeScore, awayScore], source: currentSource });
       }
 
       const sportScoreId = sportScoreMatchIdFromUrl(fixture.url);
       const sportScoreRaw = {
-        ...(row.raw_payload?.sportscore ?? {}),
-        match_id: sportScoreId,
-        status: fixture.status,
-        status_text: fixture.status_text ?? null,
-        live_minute: fixture.live_minute ?? null,
-        home_score: homeScore,
-        away_score: awayScore,
-        competition_slug: group.slug,
-        last_synced_at: new Date().toISOString(),
-        verification: "unverified_secondary_source",
+        ...(row.raw_payload?.sportscore ?? {}), match_id: sportScoreId, status: nextState === "FINISHED" ? "finished" : fixture.status,
+        status_text: nextState === "FINISHED" ? "Finished" : (fixture.status_text ?? null), live_minute: fixture.live_minute ?? null,
+        home_score: homeScore, away_score: awayScore, competition_slug: expectedCompetition,
+        last_synced_at: new Date().toISOString(), verification: "unverified_secondary_source",
       };
       patch.raw_payload = mergeRawPayload(row.raw_payload, { sportscore: sportScoreRaw });
-
       if (Object.keys(patch).length) {
         const { error: updateError } = await supabase.from("partidos").update(patch).eq("id", row.id);
-        if (updateError) {
-          console.warn("sportscore_match_update_failed", { match_id: row.id, error: updateError.message });
-        } else if (patch.estado || patch.goles_local != null || patch.goles_visitante != null) {
-          updated++;
-        }
+        if (updateError) console.warn("sportscore_match_update_failed", { match_id: row.id, error: updateError.message });
+        else if (patch.estado || patch.goles_local != null || patch.goles_visitante != null) updated++;
       }
 
-      const matchIsRecent = Date.now() - new Date(row.fecha_utc).getTime() <= 36 * 60 * 60 * 1000;
       const needsFinalDetail = nextState === "FINISHED" &&
-        (currentState !== "FINISHED" || (matchIsRecent && row.raw_payload?.sportscore?.detail_status !== "finished"));
+        row.raw_payload?.sportscore?.archive_status !== "archived_secondary_pending_official_verification";
       const shouldFetchDetail = nextState === "LIVE" || nextState === "PAUSED" || needsFinalDetail;
-      if (shouldFetchDetail && fixture.coverage_mlive === true && sportScoreId) {
-        await syncDetail(supabase, { ...row, raw_payload: patch.raw_payload }, fixture);
+      if (shouldFetchDetail && sportScoreId && (fixture.coverage_mlive === true || nextState === "FINISHED")) {
+        const detailResult = await syncDetail(supabase, { ...row, raw_payload: patch.raw_payload }, fixture);
         details++;
+        if (detailResult.finished && detailResult.ok) archived++;
+      } else if (nextState === "FINISHED" && needsFinalDetail) {
+        const pendingRaw = mergeRawPayload(row.raw_payload, { sportscore: {
+          ...sportScoreRaw, archive_status: "pending_final_detail", archive_attempted_at: new Date().toISOString(),
+        }});
+        const { error: pendingError } = await supabase.from("partidos").update({ raw_payload: pendingRaw }).eq("id", row.id);
+        if (pendingError) console.warn("sportscore_archive_pending_marker_failed", { match_id: row.id, error: pendingError.message });
       }
-    }
-  }
-  return { checked: eligible.length, updated, details };
+    }));
+  }));
+  return { checked: eligible.length, updated, details, archived };
 }
