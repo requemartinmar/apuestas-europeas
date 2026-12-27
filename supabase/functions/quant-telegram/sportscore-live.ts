@@ -28,7 +28,7 @@ export function normalizeSportScoreTeam(value: unknown): string {
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
-    .replace(/\b(football club|f\.c\.|fc|c\.f\.|cf|afc)\b/g, " ")
+    .replace(/\bfootball club\b|\bf\s*\.?\s*c\.?|\bc\s*\.?\s*f\.?|\bafc\b/g, " ")
     .replace(/[^a-z0-9]+/g, " ")
     .trim()
     .replace(/\s+/g, " ");
@@ -159,8 +159,8 @@ export function buildSportScoreEventRows(matchRow: any, detail: any, sportScoreM
       lado_equipo: side === "home" ? "local" : "visitante",
       jugador: player,
       asistente: incident?.assist ?? incident?.assister ?? incident?.assist_player ?? null,
-      tipo: type,
-      detalle: String(incident?.detail ?? incident?.reason ?? ""),
+      tipo: isGoal ? "goal" : "card",
+      detalle: [type, incident?.detail, incident?.reason].filter(Boolean).join(" · "),
       raw_payload: {
         source: PROVIDER,
         sportscore_match_id: sportScoreMatchId,
@@ -263,6 +263,85 @@ async function syncDetail(supabase: any, row: any, fixture: any): Promise<void> 
   });
   const { error: rawError } = await supabase.from("partidos").update({ raw_payload: nextRaw }).eq("id", row.id);
   if (rawError) console.warn("sportscore_detail_marker_failed", { match_id: row.id, error: rawError.message });
+}
+
+
+const LIVE_COMPETITION_IDS: Record<string, string> = Object.fromEntries(
+  Object.entries(COMPETITION_SLUGS).map(([id, slug]) => [slug, id]),
+);
+
+export function filterSportScoreLiveFixtures(fixtures: any[]): any[] {
+  return (fixtures ?? []).filter((fixture: any) =>
+    String(fixture?.status ?? "").toLowerCase() === "live" &&
+    Boolean(LIVE_COMPETITION_IDS[String(fixture?.competition_slug ?? "")])
+  );
+}
+
+function previousUtcDate(dateText: string): string {
+  const [year, month, day] = dateText.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day - 1)).toISOString().slice(0, 10);
+}
+
+export async function fetchSportScoreLiveMatches(dateText: string): Promise<{ matches: any[]; updated_at: string }> {
+  const utcToday = new Date().toISOString().slice(0, 10);
+  const dates = [...new Set([utcToday, ...(utcToday === dateText ? [] : [previousUtcDate(dateText)])])];
+  const fixturesById = new Map<string, any>();
+
+  for (const date of dates) {
+    const url = API_BASE + "/api/v1/fixtures/?sport=football&date=" +
+      encodeURIComponent(date) + "&status=live&limit=200";
+    try {
+      const payload = await fetchJson(url, fixtureCache, 45_000);
+      for (const fixture of filterSportScoreLiveFixtures(payload?.matches ?? [])) {
+        if (!fixture?.time || madridDate(fixture.time) !== dateText) continue;
+        const id = sportScoreMatchIdFromUrl(fixture.url) ?? [
+          fixture.competition_slug, fixture.home_slug, fixture.away_slug, fixture.time,
+        ].join("|");
+        fixturesById.set(id, fixture);
+      }
+    } catch (error) {
+      console.warn("sportscore_live_fixtures_fetch_failed", { date, error: String(error) });
+    }
+  }
+
+  const fixtures = [...fixturesById.values()];
+  const matches = await Promise.all(fixtures.map(async (fixture) => {
+    const id = sportScoreMatchIdFromUrl(fixture.url);
+    if (!id || fixture.coverage_mlive !== true) {
+      return {
+        ...fixture,
+        competition_id: LIVE_COMPETITION_IDS[String(fixture.competition_slug)],
+        sportscore_match_id: id,
+        source: PROVIDER,
+      };
+    }
+    try {
+      const payload = await fetchJson(
+        API_BASE + "/api/v1/match/?sport=football&id=" + encodeURIComponent(id),
+        detailCache,
+        45_000,
+      );
+      const detail = payload?.match;
+      return {
+        ...fixture,
+        ...(detail && typeof detail === "object" ? detail : {}),
+        competition_id: LIVE_COMPETITION_IDS[String(fixture.competition_slug)],
+        sportscore_match_id: id,
+        source: PROVIDER,
+      };
+    } catch (error) {
+      console.warn("sportscore_live_detail_fetch_failed", { match_id: id, error: String(error) });
+      return {
+        ...fixture,
+        competition_id: LIVE_COMPETITION_IDS[String(fixture.competition_slug)],
+        sportscore_match_id: id,
+        source: PROVIDER,
+        detail_unavailable: true,
+      };
+    }
+  }));
+
+  return { matches, updated_at: new Date().toISOString() };
 }
 
 export async function syncSportScoreForRange(
