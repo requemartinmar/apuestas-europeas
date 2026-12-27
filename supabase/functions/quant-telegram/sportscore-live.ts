@@ -28,7 +28,7 @@ export function normalizeSportScoreTeam(value: unknown): string {
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
-    .replace(/\b(football club|f\.c\.|fc|c\.f\.|cf)\b/g, " ")
+    .replace(/\b(football club|f\.c\.|fc|c\.f\.|cf|afc)\b/g, " ")
     .replace(/[^a-z0-9]+/g, " ")
     .trim()
     .replace(/\s+/g, " ");
