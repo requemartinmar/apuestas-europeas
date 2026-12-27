@@ -48,7 +48,11 @@ export type Cancha2026Prediction = {
   asOf: string;
   homeGoalsExpected: number | null;
   awayGoalsExpected: number | null;
+  homeWin: CanchaMarketPrediction;
+  draw: CanchaMarketPrediction;
+  awayWin: CanchaMarketPrediction;
   over15: CanchaMarketPrediction;
+  over25: CanchaMarketPrediction;
   btts: CanchaMarketPrediction;
   over205Shots: CanchaMarketPrediction;
   over75Sot: CanchaMarketPrediction;
@@ -69,14 +73,8 @@ function validNumber(value: unknown): value is number {
 function mean(values: number[]): number | null {
   return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
 }
-function seasonWeight(season: string): number {
-  if (season === "2026/27") return 1;
-  if (season === "2025/26") return 0.55;
-  if (!season) return 1;
-  return 0.30;
-}
-function recencyWeight(index: number, season: string): number {
-  return Math.pow(RECENCY_DECAY, index) * seasonWeight(season);
+function recencyWeight(index: number): number {
+  return Math.pow(RECENCY_DECAY, index);
 }
 function weightedMean(values: Array<{ value: number; weight: number }>): number | null {
   const valid = values.filter(x => validNumber(x.value) && Number.isFinite(x.weight) && x.weight > 0);
@@ -117,12 +115,13 @@ function valuesFor(match: HistoricalMatch, metric: Metric): { home: number | nul
 }
 
 function leaguePriors(history: HistoricalMatch[], metric: Metric): { home: number | null; away: number | null } {
-  const ordered = history.slice().sort((a, b) => b.match_date.localeCompare(a.match_date)).slice(0, 1500);
+  const ordered = history.filter(match => match.season === CURRENT_SEASON)
+    .slice().sort((a, b) => b.match_date.localeCompare(a.match_date)).slice(0, 1500);
   const h: Array<{ value: number; weight: number }> = [];
   const a: Array<{ value: number; weight: number }> = [];
   ordered.forEach((match, index) => {
     const pair = valuesFor(match, metric);
-    const weight = Math.pow(0.995, index) * seasonWeight(match.season ?? "");
+    const weight = Math.pow(0.995, index);
     if (pair.home != null) h.push({ value: pair.home, weight });
     if (pair.away != null) a.push({ value: pair.away, weight });
   });
@@ -155,12 +154,12 @@ function estimateSide(
   const key = side === "for" ? "forValue" : "againstValue";
   const all = observations.map((row, index) => ({
     value: row[key],
-    weight: recencyWeight(index, row.season),
+    weight: recencyWeight(index),
   }));
   const venueRows = observations.filter(row => row.home === (venue === "home")).slice(0, VENUE_WINDOW);
   const venueValues = venueRows.map((row, index) => ({
     value: row[key],
-    weight: recencyWeight(index, row.season),
+    weight: recencyWeight(index),
   }));
   const allMean = weightedMean(all);
   const venueMean = weightedMean(venueValues);
@@ -214,14 +213,15 @@ function negativeBinomialOver(lambda: number, line: number, alpha: number): numb
 }
 
 function leagueDispersion(history: HistoricalMatch[], metric: Metric): number {
-  const ordered = history.slice().sort((a, b) => b.match_date.localeCompare(a.match_date)).slice(0, 1500);
+  const ordered = history.filter(match => match.season === CURRENT_SEASON)
+    .slice().sort((a, b) => b.match_date.localeCompare(a.match_date)).slice(0, 1500);
   const totals: Array<{ value: number; weight: number }> = [];
   ordered.forEach((match, index) => {
     const pair = valuesFor(match, metric);
     if (pair.home == null || pair.away == null) return;
     totals.push({
       value: pair.home + pair.away,
-      weight: Math.pow(0.995, index) * seasonWeight(match.season ?? ""),
+      weight: Math.pow(0.995, index),
     });
   });
   if (totals.length < 30) return 0;
@@ -233,10 +233,55 @@ function leagueDispersion(history: HistoricalMatch[], metric: Metric): number {
   return Math.max(0, Math.min(3, (v - avg) / (avg * avg)));
 }
 
+type LeagueGoalRates = { matches: number; over15: number | null; over25: number | null; btts: number | null };
+
+function leagueGoalRates(history: HistoricalMatch[]): LeagueGoalRates {
+  const valid = history.filter(match =>
+    match.season === CURRENT_SEASON &&
+    validNumber(match.home_goals) && validNumber(match.away_goals)
+  );
+  if (!valid.length) return { matches: 0, over15: null, over25: null, btts: null };
+  return {
+    matches: valid.length,
+    over15: valid.filter(match => Number(match.home_goals) + Number(match.away_goals) >= 2).length / valid.length,
+    over25: valid.filter(match => Number(match.home_goals) + Number(match.away_goals) >= 3).length / valid.length,
+    btts: valid.filter(match => Number(match.home_goals) > 0 && Number(match.away_goals) > 0).length / valid.length,
+  };
+}
+
+// A small 25% same-competition calibration blend reduces overconfident tails.
+// The empirical rate is calculated only from earlier matches in the same 2026/27 competition.
+function calibrateGoalProbability(modelProbability: number, empiricalRate: number | null, sample: number): number {
+  if (empiricalRate == null || sample < 20) return modelProbability;
+  return Math.max(0, Math.min(1, 0.75 * modelProbability + 0.25 * empiricalRate));
+}
+
+function scoreOutcomeProbabilities(homeLambda: number, awayLambda: number): { home: number; draw: number; away: number } {
+  const pmf = (lambda: number) => {
+    const values = [Math.exp(-lambda)];
+    for (let goals = 1; goals <= 10; goals++) values.push(values[goals - 1] * lambda / goals);
+    return values;
+  };
+  const home = pmf(homeLambda);
+  const away = pmf(awayLambda);
+  let homeWin = 0, draw = 0, awayWin = 0, total = 0;
+  for (let h = 0; h <= 10; h++) {
+    for (let a = 0; a <= 10; a++) {
+      const p = home[h] * away[a];
+      total += p;
+      if (h > a) homeWin += p;
+      else if (h === a) draw += p;
+      else awayWin += p;
+    }
+  }
+  if (total <= 0) return { home: 0, draw: 0, away: 0 };
+  return { home: homeWin / total, draw: draw / total, away: awayWin / total };
+}
+
 function confidence(n: number): CanchaMarketPrediction["confidence"] {
   if (n < MIN_VALID_GAMES) return "sin datos";
-  if (n >= 10) return "alta";
-  if (n >= 7) return "media";
+  if (n >= 12) return "alta";
+  if (n >= 8) return "media";
   return "baja";
 }
 function emptyMarket(homeN = 0, awayN = 0): CanchaMarketPrediction {
@@ -292,21 +337,41 @@ export function predictCancha2026(
   const goalsNHome = Math.min(hgFor.n, hgAgainst.n);
   const goalsNAway = Math.min(agFor.n, agAgainst.n);
 
+  let homeWin = emptyMarket(goalsNHome, goalsNAway);
+  let draw = emptyMarket(goalsNHome, goalsNAway);
+  let awayWin = emptyMarket(goalsNHome, goalsNAway);
   let over15 = emptyMarket(goalsNHome, goalsNAway);
+  let over25 = emptyMarket(goalsNHome, goalsNAway);
   let btts = emptyMarket(goalsNHome, goalsNAway);
   if (homeGoalsExpected != null && awayGoalsExpected != null &&
       goalsNHome >= MIN_VALID_GAMES && goalsNAway >= MIN_VALID_GAMES) {
     const total = homeGoalsExpected + awayGoalsExpected;
     const level = confidence(Math.min(goalsNHome, goalsNAway));
+    const rates = leagueGoalRates(history);
+    const outcomes = scoreOutcomeProbabilities(homeGoalsExpected, awayGoalsExpected);
+    homeWin = { probability: outcomes.home, expected: null, homeSample: goalsNHome, awaySample: goalsNAway, confidence: level };
+    draw = { probability: outcomes.draw, expected: null, homeSample: goalsNHome, awaySample: goalsNAway, confidence: level };
+    awayWin = { probability: outcomes.away, expected: null, homeSample: goalsNHome, awaySample: goalsNAway, confidence: level };
     over15 = {
-      probability: poissonOver(total, 1.5),
+      probability: calibrateGoalProbability(poissonOver(total, 1.5), rates.over15, rates.matches),
+      expected: total,
+      homeSample: goalsNHome,
+      awaySample: goalsNAway,
+      confidence: level,
+    };
+    over25 = {
+      probability: calibrateGoalProbability(poissonOver(total, 2.5), rates.over25, rates.matches),
       expected: total,
       homeSample: goalsNHome,
       awaySample: goalsNAway,
       confidence: level,
     };
     btts = {
-      probability: (1 - Math.exp(-homeGoalsExpected)) * (1 - Math.exp(-awayGoalsExpected)),
+      probability: calibrateGoalProbability(
+        (1 - Math.exp(-homeGoalsExpected)) * (1 - Math.exp(-awayGoalsExpected)),
+        rates.btts,
+        rates.matches,
+      ),
       expected: null,
       homeSample: goalsNHome,
       awaySample: goalsNAway,
@@ -345,7 +410,11 @@ export function predictCancha2026(
     asOf: kickoffDate,
     homeGoalsExpected,
     awayGoalsExpected,
+    homeWin,
+    draw,
+    awayWin,
     over15,
+    over25,
     btts,
     over205Shots: buildCountMarket(history, "shots", shots.home, shots.away, 20.5),
     over75Sot: buildCountMarket(history, "sot", sot.home, sot.away, 7.5),
