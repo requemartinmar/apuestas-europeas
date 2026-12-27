@@ -2,6 +2,8 @@
  * CANCHA 2026/27 candidate model.
  * Pure TypeScript: no I/O, no writes, and no dependency on Deno/Supabase.
  * Uses only matches strictly earlier than the fixture date.
+ * IMPORTANT: caller must pass the complete recent league history (not only the two teams' last 15 rows),
+ * because league priors and count dispersion are estimated from this input.
  */
 
 export type HistoricalMatch = {
@@ -74,6 +76,7 @@ function variance(values: number[]): number | null {
 function seasonWeight(season: string): number {
   if (season === "2026/27") return 1;
   if (season === "2025/26") return 0.55;
+  if (!season) return 1;
   return 0.30;
 }
 function recencyWeight(index: number, season: string): number {
