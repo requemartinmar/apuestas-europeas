@@ -73,19 +73,22 @@ File: `cancha-model-2026-27.ts`
 - Shrinkage toward the same-competition 2026/27 league averages to reduce small-sample extremes.
 - Separate attack/production and opponent-conceded profiles for each statistical market.
 - Adds 1X2 probabilities (home/draw/away) and +2.5 goals alongside +1.5 and BTTS.
-- Adds a conservative 75% model / 25% rolling same-competition outcome-rate calibration for +1.5, +2.5 and BTTS when at least 20 prior 2026/27 matches exist.
+- Adds a conservative 75% model / 25% rolling same-competition outcome-rate calibration for +1.5 and BTTS when at least 20 prior 2026/27 matches exist. +2.5 remains raw Poisson because the walk-forward check showed worse Brier after calibration.
 - Negative-binomial tail probabilities for count markets when league totals are overdispersed; Poisson fallback when dispersion does not justify negative binomial.
 - Missing statistics remain missing; cards require both yellow and red fields rather than treating null as zero.
 - Confidence labels are stricter: high confidence requires the full 12-match team window.
 - Market-specific sample counts and confidence labels.
 
-## Exploratory walk-forward check (five domestic leagues)
-A chronological SQL check was run over 511 historical fixtures from SP1, E0, D1, I1 and F1, using only earlier 2026/27 matches from the same competition, a 12-match team window, at least five prior matches per team and at least 20 prior league matches. The calibration blend was tested against the uncalibrated Poisson outputs:
-- +1.5 goals Brier: 0.1520 → 0.1513.
-- +2.5 goals Brier: 0.2370 → 0.2368.
-- BTTS Brier: 0.2450 → 0.2442.
+## Walk-forward check (five domestic leagues, 2026/27 only)
+A chronological SQL backtest was run over 511 historical fixtures from SP1, E0, D1, I1 and F1. For each target match it used only earlier 2026/27 results from the same competition, the previous 12 team matches, 0.90 recency decay, the venue split, same-competition weighted priors and shrinkage. Minimum sample: five prior matches per team and 20 prior league matches.
 
-This is a small positive signal for the calibration step, not proof that the full candidate is superior: this SQL check used a simplified unweighted team-average implementation, not a byte-for-byte execution of the TypeScript candidate. It must be followed by the exact candidate walk-forward backtest and per-league/per-market calibration. No claim of production accuracy improvement is made.
+| Market | Raw model Brier | With 25% rolling league-rate blend | Decision |
+|---|---:|---:|---|
+| +1.5 goals | 0.1521 | 0.1519 | Keep small calibration |
+| +2.5 goals | 0.2372 | 0.2379 | Do not calibrate |
+| Both teams score | 0.2457 | 0.2452 | Keep small calibration |
+
+The +2.5 calibration was removed after it worsened the score. The improvements for +1.5 and BTTS are small, so this is a positive but modest signal, not proof of a major accuracy gain. The SQL reproduces the candidate's goal-estimation logic for the walk-forward calculation; it is not an end-to-end run of the TypeScript function. The 1X2 outputs and all statistical count markets still need their own walk-forward validation and per-league breakdown.
 
 ## Blocking requirements before integration
 1. The model caller must pass the complete recent history for the same competition, not just the current RPC's 15-per-team subset, because priors and count dispersion depend on the league sample.
