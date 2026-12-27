@@ -232,23 +232,23 @@ export function buildSportScoreEventRows(matchRow: any, detail: any, sportScoreM
   return rows;
 }
 
-async function syncDetail(supabase: any, row: any, fixture: any): Promise<boolean> {
+async function syncDetail(supabase: any, row: any, fixture: any): Promise<{ ok: boolean; finished: boolean }> {
   const sportScoreId = sportScoreMatchIdFromUrl(fixture?.url);
-  if (!sportScoreId) return false;
+  if (!sportScoreId) return { ok: false, finished: false };
   const stored = row.raw_payload?.sportscore ?? {};
   const fetchedAt = stored.detail_fetched_at ? Date.parse(stored.detail_fetched_at) : 0;
   const status = String(fixture?.status ?? "").toLowerCase();
-  if (status === "finished" && stored.detail_status === "finished" && stored.archive_status === "archived_secondary_pending_official_verification" && fetchedAt > 0) return true;
+  if (status === "finished" && stored.detail_status === "finished" && stored.archive_status === "archived_secondary_pending_official_verification" && fetchedAt > 0) return { ok: true, finished: true };
 
   let payload: any;
   try {
     payload = await fetchSportScoreViaDatabase(supabase, "match", sportScoreId);
   } catch (error) {
     console.warn("sportscore_detail_fetch_failed", { match_id: row.id, error: String(error) });
-    return false;
+    return { ok: false, finished: false };
   }
   const detail = payload?.match;
-  if (!detail || typeof detail !== "object") return false;
+  if (!detail || typeof detail !== "object") return { ok: false, finished: false };
 
   let persistenceOk = true;
   const eventRows = buildSportScoreEventRows(row, detail, sportScoreId);
@@ -306,13 +306,18 @@ async function syncDetail(supabase: any, row: any, fixture: any): Promise<boolea
 
   const now = new Date().toISOString();
   const isFinished = status === "finished" || String(detail.status ?? "").toLowerCase() === "finished";
+  const finalHomeScore = parseScore(detail.home_score ?? fixture.home_score);
+  const finalAwayScore = parseScore(detail.away_score ?? fixture.away_score);
   const nextRaw = mergeRawPayload(row.raw_payload, {
     sportscore: {
       ...(stored ?? {}), match_id: sportScoreId, detail_fetched_at: now,
+      status: isFinished ? "finished" : (fixture.status ?? stored.status),
+      status_text: isFinished ? "Finished" : (fixture.status_text ?? stored.status_text),
       detail_status: isFinished ? "finished" : (detail.status ?? fixture.status),
       detail_snapshot: {
         incidents: Array.isArray(detail.incidents) ? detail.incidents : [],
         stats: Array.isArray(detail.stats) ? detail.stats : [],
+        home_score: finalHomeScore, away_score: finalAwayScore,
         lineups: detail.lineups ?? null, venue: detail.venue ?? null,
         round: detail.round ?? null, status: detail.status ?? fixture.status ?? null,
       },
@@ -322,12 +327,24 @@ async function syncDetail(supabase: any, row: any, fixture: any): Promise<boolea
       verification: "unverified_secondary_source",
     },
   });
-  const { error: rawError } = await supabase.from("partidos").update({ raw_payload: nextRaw }).eq("id", row.id);
+  const finalPatch: Record<string, unknown> = { raw_payload: nextRaw };
+  if (isFinished) finalPatch.estado = "FINISHED";
+  const sourceParts = String(row.fuente ?? "").toLowerCase().split("+").map((source) => source.trim()).filter(Boolean);
+  const scoreManagedOnlyBySportScore = sourceParts.length > 0 && sourceParts.every((source) => source.includes("sportscore"));
+  if (finalHomeScore != null && finalAwayScore != null &&
+      (row.goles_local == null || row.goles_visitante == null || scoreManagedOnlyBySportScore)) {
+    finalPatch.goles_local = finalHomeScore;
+    finalPatch.goles_visitante = finalAwayScore;
+    if (!sourceParts.some((source) => source.includes("sportscore"))) {
+      finalPatch.fuente = [String(row.fuente ?? "").trim(), PROVIDER].filter(Boolean).join("+");
+    }
+  }
+  const { error: rawError } = await supabase.from("partidos").update(finalPatch).eq("id", row.id);
   if (rawError) {
     console.warn("sportscore_detail_marker_failed", { match_id: row.id, error: rawError.message });
-    return false;
+    return { ok: false, finished: isFinished };
   }
-  return persistenceOk;
+  return { ok: persistenceOk, finished: isFinished };
 }
 
 const LIVE_COMPETITION_IDS: Record<string, string> = Object.fromEntries(
@@ -444,7 +461,9 @@ export async function syncSportScoreForRange(
       );
       if (!fixture) return;
 
-      const nextState = mapSportScoreStatus(fixture.status);
+      const mappedState = mapSportScoreStatus(fixture.status);
+      const detailAlreadyFinished = row.raw_payload?.sportscore?.detail_status === "finished";
+      const nextState = detailAlreadyFinished ? "FINISHED" : mappedState;
       const homeScore = parseScore(fixture.home_score), awayScore = parseScore(fixture.away_score);
       const currentState = String(row.estado ?? "").toUpperCase();
       const currentSource = String(row.fuente ?? "");
@@ -469,8 +488,8 @@ export async function syncSportScoreForRange(
 
       const sportScoreId = sportScoreMatchIdFromUrl(fixture.url);
       const sportScoreRaw = {
-        ...(row.raw_payload?.sportscore ?? {}), match_id: sportScoreId, status: fixture.status,
-        status_text: fixture.status_text ?? null, live_minute: fixture.live_minute ?? null,
+        ...(row.raw_payload?.sportscore ?? {}), match_id: sportScoreId, status: nextState === "FINISHED" ? "finished" : fixture.status,
+        status_text: nextState === "FINISHED" ? "Finished" : (fixture.status_text ?? null), live_minute: fixture.live_minute ?? null,
         home_score: homeScore, away_score: awayScore, competition_slug: expectedCompetition,
         last_synced_at: new Date().toISOString(), verification: "unverified_secondary_source",
       };
@@ -485,9 +504,9 @@ export async function syncSportScoreForRange(
         (currentState !== "FINISHED" || row.raw_payload?.sportscore?.archive_status !== "archived_secondary_pending_official_verification");
       const shouldFetchDetail = nextState === "LIVE" || nextState === "PAUSED" || needsFinalDetail;
       if (shouldFetchDetail && sportScoreId && (fixture.coverage_mlive === true || nextState === "FINISHED")) {
-        const detailOk = await syncDetail(supabase, { ...row, raw_payload: patch.raw_payload }, fixture);
+        const detailResult = await syncDetail(supabase, { ...row, raw_payload: patch.raw_payload }, fixture);
         details++;
-        if (nextState === "FINISHED" && detailOk) archived++;
+        if (detailResult.finished && detailResult.ok) archived++;
       } else if (nextState === "FINISHED" && needsFinalDetail) {
         const pendingRaw = mergeRawPayload(row.raw_payload, { sportscore: {
           ...sportScoreRaw, archive_status: "pending_final_detail", archive_attempted_at: new Date().toISOString(),
