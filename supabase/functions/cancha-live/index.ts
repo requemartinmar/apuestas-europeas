@@ -23,35 +23,57 @@ function previousUtcDate(dateText: string): string {
   const [year, month, day] = dateText.split("-").map(Number);
   return new Date(Date.UTC(year, month - 1, day - 1)).toISOString().slice(0, 10);
 }
-async function fetchJson(url: string): Promise<any> {
-  const response = await fetch(url, {
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+
+async function rpc(name: string, args: Record<string, unknown>): Promise<any> {
+  const response = await fetch(SUPABASE_URL + "/rest/v1/rpc/" + name, {
+    method: "POST",
     headers: {
-      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-      "Accept": "application/json, text/plain, */*",
-      "Accept-Language": "es-ES,es;q=0.9,en;q=0.8",
-      "Referer": "https://sportscore.com/",
-      "Origin": "https://sportscore.com",
+      "apikey": SERVICE_ROLE_KEY,
+      "Authorization": "Bearer " + SERVICE_ROLE_KEY,
+      "Content-Type": "application/json",
     },
+    body: JSON.stringify(args),
     signal: AbortSignal.timeout(12000),
   });
-  if (!response.ok) throw new Error("SportScore HTTP " + response.status);
+  if (!response.ok) throw new Error("Supabase RPC " + name + " HTTP " + response.status);
   return await response.json();
 }
+
+async function fetchSportScoreViaDatabase(kind: "fixtures" | "match", value: string): Promise<any> {
+  const requestId = await rpc(
+    kind === "fixtures" ? "cancha_live_request_fixtures" : "cancha_live_request_match",
+    kind === "fixtures" ? { p_date: value } : { p_match_id: value },
+  );
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const result = await rpc("cancha_live_read_response", { p_request_id: Number(requestId) });
+    if (result?.ready === true) {
+      if (Number(result.status_code) < 200 || Number(result.status_code) >= 300) {
+        throw new Error("SportScore HTTP " + result.status_code);
+      }
+      return result.body;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
+  throw new Error("Timeout esperando respuesta SportScore");
+}
+
 function matchIdFromUrl(value: unknown): string | null {
   const parts = String(value ?? "").split("/").filter(Boolean);
   const last = parts[parts.length - 1] ?? "";
   return /^[a-z0-9]{10,24}$/i.test(last) ? last : null;
 }
 async function loadLiveMatches() {
+  let successfulFixtureQueries = 0;
   const today = madridDate(new Date());
   const fixturesById = new Map<string, any>();
   const utcToday = new Date().toISOString().slice(0, 10);
   const dates = [...new Set([utcToday, ...(utcToday === today ? [] : [previousUtcDate(today)])])];
   for (const date of dates) {
-    const url = API_BASE + "/api/v1/fixtures/?sport=football&date=" +
-      encodeURIComponent(date) + "&status=live&limit=200";
     try {
-      const payload = await fetchJson(url);
+      const payload = await fetchSportScoreViaDatabase("fixtures", date);
+      successfulFixtureQueries++;
       for (const fixture of payload?.matches ?? []) {
         if (String(fixture?.status ?? "").toLowerCase() !== "live") continue;
         if (!COMPETITION_SLUGS.has(String(fixture?.competition_slug ?? ""))) continue;
@@ -65,14 +87,13 @@ async function loadLiveMatches() {
       console.warn("cancha_live_fixtures_failed", date, String(error));
     }
   }
+  if (successfulFixtureQueries === 0) throw new Error("No se pudo consultar SportScore desde Supabase");
   const fixtures = [...fixturesById.values()];
   const matches = await Promise.all(fixtures.map(async (fixture) => {
     const id = matchIdFromUrl(fixture.url);
     if (!id || fixture.coverage_mlive !== true) return fixture;
     try {
-      const payload = await fetchJson(
-        API_BASE + "/api/v1/match/?sport=football&id=" + encodeURIComponent(id),
-      );
+      const payload = await fetchSportScoreViaDatabase("match", id);
       return { ...fixture, ...(payload?.match ?? {}) };
     } catch (error) {
       console.warn("cancha_live_detail_failed", id, String(error));
@@ -105,7 +126,7 @@ Deno.serve(async (request: Request) => {
   } catch (error) {
     console.error("cancha_live_failed", error);
     return new Response(JSON.stringify({
-      error: "No se pudo consultar SportScore", season: "2026/27", matches: [],
+      status: "error", error: "No se pudo consultar SportScore", season: "2026/27", matches: [],
     }), { status: 502, headers: corsHeaders });
   }
 });
