@@ -356,7 +356,7 @@ async function fetchCanchaOdds(matches:any[]):Promise<Map<string,any>> {
       if(syncSecret)headers["x-sync-secret"]=syncSecret;
       else if(publicOddsKey)headers["Authorization"]="Bearer "+publicOddsKey;
     }
-    const response=await fetch(SUPABASE_URL.replace(/\\/$/,"")+"/functions/v1/"+name,{
+    const response=await fetch(SUPABASE_URL.replace(/\/$/,"")+"/functions/v1/"+name,{
       method:"POST",headers,body:JSON.stringify({force:false,matches:requestMatches}),
       signal:AbortSignal.timeout(25000)
     });
