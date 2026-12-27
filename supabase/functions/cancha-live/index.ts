@@ -86,7 +86,8 @@ async function loadLiveMatches() {
       console.warn("cancha_live_fixtures_failed", date, String(error));
     }
   }
-  if (successfulFixtureQueries === 0) throw new Error("No se pudo consultar SportScore desde Supabase");\n  const fixtures = [...fixturesById.values()];
+  if (successfulFixtureQueries === 0) throw new Error("No se pudo consultar SportScore desde Supabase");
+  const fixtures = [...fixturesById.values()];
   const matches = await Promise.all(fixtures.map(async (fixture) => {
     const id = matchIdFromUrl(fixture.url);
     if (!id || fixture.coverage_mlive !== true) return fixture;
