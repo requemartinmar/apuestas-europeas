@@ -2811,10 +2811,10 @@ async function sendLiveMatches(chatId: number | string): Promise<void> {
     const noLiveText = result.data_status === "fresh"
       ? "No hay encuentros guardados como en juego en la última sincronización."
       : "No hay encuentros guardados como en juego, pero la última sincronización no permite confirmar que no haya partidos en directo.";
-    const syncText = result.updated_at ? "\\n\\nÚltima sincronización: " + esc(new Date(result.updated_at).toLocaleString("es-ES", { timeZone: "Europe/Madrid" })) : "";
+    const syncText = result.updated_at ? "\n\nÚltima sincronización: " + esc(new Date(result.updated_at).toLocaleString("es-ES", { timeZone: "Europe/Madrid" })) : "";
     await telegram("sendMessage", {
       chat_id: chatId,
-      text: "🔴 <b>PARTIDOS EN JUEGO</b>\\n\\n" + noLiveText + syncText,
+      text: "🔴 <b>PARTIDOS EN JUEGO</b>\n\n" + noLiveText + syncText,
       parse_mode: "HTML", reply_markup: KEYBOARD,
     });
   }
