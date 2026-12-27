@@ -7,6 +7,8 @@ on:
     paths:
       - "supabase/functions/quant-telegram/cancha-model-2026-27.ts"
       - "supabase/functions/quant-telegram/cancha-model-2026-27.test.ts"
+      - "supabase/functions/quant-telegram/sportscore-live.ts"
+      - "supabase/functions/quant-telegram/sportscore-live.test.ts"
       - "supabase/functions/quant-telegram/index.ts"
       - "index.html"
       - ".github/workflows/test-cancha-model.yml"
@@ -16,6 +18,8 @@ on:
     paths:
       - "supabase/functions/quant-telegram/cancha-model-2026-27.ts"
       - "supabase/functions/quant-telegram/cancha-model-2026-27.test.ts"
+      - "supabase/functions/quant-telegram/sportscore-live.ts"
+      - "supabase/functions/quant-telegram/sportscore-live.test.ts"
       - "supabase/functions/quant-telegram/index.ts"
       - "index.html"
       - ".github/workflows/test-cancha-model.yml"
@@ -30,5 +34,7 @@ jobs:
           deno-version: v2.x
       - name: Run isolated model tests
         run: deno test supabase/functions/quant-telegram/cancha-model-2026-27.test.ts
+      - name: Test SportScore live sync mappings
+        run: deno test supabase/functions/quant-telegram/sportscore-live.test.ts
       - name: Type-check Telegram candidate integration
         run: deno check --no-lock supabase/functions/quant-telegram/index.ts
