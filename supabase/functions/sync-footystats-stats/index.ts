@@ -123,7 +123,7 @@ Deno.serve(async (request) => {
         posesion_local: [["team_a_possession", "home_possession"]],
         posesion_visitante: [["team_b_possession", "away_possession"]],
       };
-      const patch: Record<string, unknown> = { partido_id: match.id, fuente: existing?.fuente ?? "footystats", capturado_at: new Date().toISOString(), raw_payload: apiMatch };
+      const patch: Record<string, unknown> = { partido_id: match.id, fuente: existing?.fuente ?? "footystats", capturado_at: new Date().toISOString(), raw_payload: existing?.raw_payload ?? apiMatch };
       let hasNewData = false;
       for (const [column, aliases] of Object.entries(fields)) {
         if (existing?.[column] !== null && existing?.[column] !== undefined) continue;
