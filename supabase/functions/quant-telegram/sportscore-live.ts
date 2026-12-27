@@ -464,8 +464,8 @@ export async function syncSportScoreForRange(
   const detailCandidates = eligible.filter((row: any) => {
     const state = String(row.estado ?? "").toUpperCase();
     const sport = row.raw_payload?.sportscore ?? {};
-    if (state === "FINISHED") return sport.archive_status !== "archived_secondary_pending_official_verification";
-    if (state !== "LIVE" && state !== "PAUSED") return false;
+    if (state === "FINISHED" && sport.archive_status === "archived_secondary_pending_official_verification") return false;
+    if (state !== "FINISHED" && state !== "LIVE" && state !== "PAUSED") return false;
     const fetchedAt = Date.parse(sport.detail_attempted_at ?? sport.detail_fetched_at ?? "") || 0;
     return !fetchedAt || nowMs - fetchedAt >= 15 * 60 * 1000;
   }).sort((a: any, b: any) => {
