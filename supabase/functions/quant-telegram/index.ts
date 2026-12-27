@@ -2849,7 +2849,7 @@ async function sendLiveMatches(chatId: number | string): Promise<void> {
       );
       if (!item || (item.home == null && item.away == null)) return [];
       const suffix = label === "Ball Possession" ? "%" : "";
-      return ["• " + title + ": " + (item.home ?? "—") + suffix + " – " + (item.away ?? "—") + suffix];
+      return ["• " + title + ": " + esc(String(item.home ?? "—")) + suffix + " – " + esc(String(item.away ?? "—")) + suffix];
     });
     const lineups = match.lineups ?? {};
     const formations = lineups.home_formation || lineups.away_formation
