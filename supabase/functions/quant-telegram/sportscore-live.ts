@@ -85,6 +85,10 @@ function madridDate(value: string | Date): string {
 }
 
 async function fetchSportScoreViaDatabase(supabase: any, kind: "fixtures" | "match", value: string, status = "live"): Promise<any> {
+  const budget = await supabase.rpc("cancha_live_reserve_api_request", { p_daily_limit: 5000 });
+  if (budget.error) throw new Error("SportScore daily budget RPC: " + budget.error.message);
+  const allowed = Array.isArray(budget.data) ? budget.data[0] : budget.data;
+  if (allowed !== true) throw new Error("Presupuesto diario de SportScore agotado; se detienen las consultas externas hasta el siguiente día UTC");
   const request = await supabase.rpc(
     kind === "fixtures" ? "cancha_live_request_fixtures_status" : "cancha_live_request_match",
     kind === "fixtures" ? { p_date: value, p_status: status } : { p_match_id: value },
