@@ -1241,7 +1241,7 @@
     function refreshPicker(rows=matchesForView()){$('#match-picker').innerHTML='<option value="">Introducir equipos manualmente</option>'+rows.map(m=>`<option value="${esc(m.id)}">${esc(m.equipo_local?.nombre??m.home_name)} – ${esc(m.equipo_visitante?.nombre??m.away_name)}</option>`).join('')}
     function renderSaved(){$('#saved-count').textContent=`${state.manual.length} registro${state.manual.length===1?'':'s'}`;$('#saved-records').innerHTML=state.manual.length?state.manual.slice().reverse().map(m=>{const details=[pair(m.personal_stats?.posesion_local,m.personal_stats?.posesion_visitante,'%')? 'Posesión '+pair(m.personal_stats?.posesion_local,m.personal_stats?.posesion_visitante,'%'):'',pair(m.personal_stats?.tiros_puerta_local,m.personal_stats?.tiros_puerta_visitante)?'Tiros '+pair(m.personal_stats?.tiros_puerta_local,m.personal_stats?.tiros_puerta_visitante):'',m.notes??''].filter(Boolean).join(' · ');return `<div class="personal-record"><div><strong>${esc(m.home_name)} – ${esc(m.away_name)}</strong><br><small>${esc(m.competition_name)} · ${esc(dateLabel(m.fecha_utc))} · ${esc(m.fuente)}</small>${details?`<br><small>${esc(details)}</small>`:''}</div><button class="action-btn delete-entry" data-id="${esc(m.id)}">Eliminar</button></div>`}).join(''):'<p class="muted-note">Todavía no has guardado registros.</p>'}
     // Modelo individual por equipos: forma reciente, rendimiento local/visitante y distribución Poisson.
-    const CANCHA_MODEL_VERSION='cancha-poisson-v1';
+    const CANCHA_MODEL_VERSION='cancha-2026-27-v2';
     let predictionRequest=0;
     async function saveCanchaSnapshots(items){
       const now=Date.now();
