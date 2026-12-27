@@ -63,3 +63,38 @@ Deno.test("missing statistics remain unavailable instead of becoming zero", () =
     if (market.probability !== null) throw new Error("Missing statistics were treated as zero");
   }
 });
+
+
+Deno.test("older seasons never override current-season form", () => {
+  const current = sampleHistory();
+  const oldSeason = current.map(row => ({
+    ...row,
+    season: "2025/26",
+    home_goals: 0,
+    away_goals: 5,
+    home_shots: 1,
+    away_shots: 40,
+    home_shots_on_target: 0,
+    away_shots_on_target: 20,
+    home_corners: 0,
+    away_corners: 20,
+    home_yellow: 0,
+    away_yellow: 10,
+  }));
+  const baseline = predictCancha2026(current, "SP1", "Home FC", "Away FC", "2026-10-01");
+  const withOlderSeason = predictCancha2026([...current, ...oldSeason], "SP1", "Home FC", "Away FC", "2026-10-01");
+  const markets = ["over15", "btts", "over205Shots", "over75Sot", "over85Corners", "over35Cards"] as const;
+  for (const key of markets) {
+    if (baseline[key].probability !== withOlderSeason[key].probability) {
+      throw new Error(`Older season changed current-season prediction for ${key}`);
+    }
+  }
+});
+
+Deno.test("does not fall back to previous season when current-season sample is insufficient", () => {
+  const current = sampleHistory().slice(0, 4);
+  const old = sampleHistory().map(row => ({ ...row, season: "2025/26" }));
+  const prediction = predictCancha2026([...current, ...old], "SP1", "Home FC", "Away FC", "2026-10-01");
+  if (prediction.over15.probability !== null) throw new Error("Old season should not create a current-season goal probability");
+  if (prediction.over205Shots.probability !== null) throw new Error("Old season should not create a current-season stats probability");
+});
