@@ -6,6 +6,7 @@ on:
       - feat/cancha-2026-27-model-candidate-20261227
       - feat/sportscore-live-integration-20261227
       - feat/live-matches-section-20261227
+      - feat/live-matches-improvements-v237-20261227
     paths:
       - "supabase/functions/quant-telegram/cancha-model-2026-27.ts"
       - "supabase/functions/quant-telegram/cancha-model-2026-27.test.ts"
@@ -19,6 +20,7 @@ on:
     branches:
       - feature/cancha-2.0-ui-20261220
       - feat/sportscore-live-integration-20261227
+      - feat/live-matches-section-20261227
     paths:
       - "supabase/functions/quant-telegram/cancha-model-2026-27.ts"
       - "supabase/functions/quant-telegram/cancha-model-2026-27.test.ts"
