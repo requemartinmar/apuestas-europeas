@@ -6,7 +6,7 @@ import { formatUpcomingFixturesMessages } from "./upcoming-fixtures.ts";
 import { formatCanchaMessages } from "./cancha-format.ts";
 import { evaluatePredictionOutcome, findUniqueFixtureMatch } from "./settlement.ts";
 import { predictCancha2026, type HistoricalMatch } from "./cancha-model-2026-27.ts";
-import { buildSportScoreMatchInsight, fetchSportScoreLiveMatches, sortSportScoreIncidents, syncSportScoreForRange } from "./sportscore-live.ts";
+import { buildSportScoreMatchInsight, readSportScoreLiveMatchesFromDatabase, sortSportScoreIncidents } from "./sportscore-live.ts";
 
 const TELEGRAM_BOT_TOKEN = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "";
 const TELEGRAM_WEBHOOK_SECRET = Deno.env.get("TELEGRAM_WEBHOOK_SECRET") ?? "";
@@ -2792,14 +2792,14 @@ async function sendMatchEvents(chatId: number | string, matchId: number): Promis
 async function sendLiveMatches(chatId: number | string): Promise<void> {
   const localToday = madridDate(new Date());
 
-  let result: { matches: any[]; finished_matches: any[]; updated_at: string };
+  let result: { matches: any[]; finished_matches: any[]; updated_at: string | null; data_status: string };
   try {
-    result = await fetchSportScoreLiveMatches(supabase, localToday);
+    result = await readSportScoreLiveMatchesFromDatabase(supabase, localToday);
   } catch (error) {
     console.error("sportscore_live_query_failed", String(error));
     await telegram("sendMessage", {
       chat_id: chatId,
-      text: "🔴 <b>PARTIDOS EN JUEGO</b>\n\n⚠️ No se ha podido consultar SportScore. No podemos confirmar si hay encuentros en directo. Inténtalo de nuevo más tarde.\n\nFuente: SportScore · error de conexión.",
+      text: "🔴 <b>PARTIDOS EN JUEGO</b>\n\n⚠️ No se ha podido leer la última información guardada en Supabase. No podemos confirmar el estado de los encuentros. Inténtalo de nuevo más tarde.",
       parse_mode: "HTML", reply_markup: KEYBOARD,
     });
     return;
@@ -2808,9 +2808,13 @@ async function sendLiveMatches(chatId: number | string): Promise<void> {
   const matches = result.matches ?? [];
   const finishedMatches = result.finished_matches ?? [];
   if (!matches.length) {
+    const noLiveText = result.data_status === "fresh"
+      ? "No hay encuentros guardados como en juego en la última sincronización."
+      : "No hay encuentros guardados como en juego, pero la última sincronización no permite confirmar que no haya partidos en directo.";
+    const syncText = result.updated_at ? "\n\nÚltima sincronización: " + esc(new Date(result.updated_at).toLocaleString("es-ES", { timeZone: "Europe/Madrid" })) : "";
     await telegram("sendMessage", {
       chat_id: chatId,
-      text: "🔴 <b>PARTIDOS EN JUEGO</b>\n\nNo hay encuentros en directo de las competiciones CANCHA compatibles en este momento.\n\nFuente: SportScore · actualización al consultar.",
+      text: "🔴 <b>PARTIDOS EN JUEGO</b>\n\n" + noLiveText + syncText,
       parse_mode: "HTML", reply_markup: KEYBOARD,
     });
   }
@@ -2866,7 +2870,7 @@ async function sendLiveMatches(chatId: number | string): Promise<void> {
     const venue = match.venue ? "\n🏟️ " + esc(String(match.venue)) : "";
     const insights = buildSportScoreMatchInsight(match).map((line) => "• " + esc(line)).join("\n");
     const text =
-      "🔴 <b>" + esc(String(match.competition ?? "Fútbol")) + round + "</b>\n" +
+      "🔴 <b>" + esc(String(match.competition ?? match.competition_name ?? "Fútbol")) + round + "</b>\n" +
       "<b>" + esc(home) + " " + esc(homeScore) + " – " + esc(awayScore) + " " + esc(away) + "</b>\n" +
       "⏱️ " + esc(clock) + " · " + esc(phase) + venue + formations +
       "\n\n<b>⚽ Goles y tarjetas</b>\n" +
@@ -2874,7 +2878,9 @@ async function sendLiveMatches(chatId: number | string): Promise<void> {
       "\n\n<b>📊 Estadísticas</b>\n" +
       (statLines.length ? statLines.join("\n") : "Estadísticas en directo aún no disponibles.") +
       "\n\n<b>🧠 Lectura del partido</b>\n" + insights +
-      "\n\nFuente: SportScore · datos secundarios, sin verificación oficial.";
+      "\n\n" + (result.data_status === "stale" ? "⚠️ Datos guardados desactualizados; no son tiempo real.\n" : "") +
+      "Última sincronización: " + (result.updated_at ? esc(new Date(result.updated_at).toLocaleString("es-ES", { timeZone: "Europe/Madrid" })) : "sin registro") +
+      "\nFuente: SportScore · datos secundarios, sin verificación oficial.";
     await telegram("sendMessage", { chat_id: chatId, text, parse_mode: "HTML", reply_markup: KEYBOARD });
   }
 
@@ -2902,7 +2908,9 @@ async function sendLiveMatches(chatId: number | string): Promise<void> {
     await telegram("sendMessage", {
       chat_id: chatId,
       text: "🏁 <b>FINALIZADOS HOY</b>\n\n" + lines.join("\n\n") +
-        "\n\nFuente: SportScore · resultados secundarios pendientes de contraste oficial.",
+        "\n\n" + (result.data_status === "stale" ? "⚠️ Datos guardados desactualizados; no son tiempo real.\n" : "") +
+        "Última sincronización: " + (result.updated_at ? esc(new Date(result.updated_at).toLocaleString("es-ES", { timeZone: "Europe/Madrid" })) : "sin registro") +
+        "\nFuente: SportScore · resultados secundarios pendientes de contraste oficial.",
       parse_mode: "HTML", reply_markup: KEYBOARD,
     });
   }
@@ -2911,12 +2919,6 @@ async function sendLiveMatches(chatId: number | string): Promise<void> {
 async function sendTodayResults(chatId: number | string, selectedLeague?: string): Promise<void> {
   const now = new Date();
   const localToday = madridDate(now);
-  await syncSportScoreForRange(
-    supabase,
-    new Date(now.getTime() - 36 * 60 * 60 * 1000),
-    new Date(now.getTime() + 12 * 60 * 60 * 1000),
-    localToday,
-  ).catch((error) => console.warn("sportscore_today_sync_failed", String(error)));
   const window = getCanchaWindow(now);
   const { data, error } = await supabase
     .from("partidos")
@@ -3038,8 +3040,6 @@ async function sendTodayResults(chatId: number | string, selectedLeague?: string
 async function sendPlayedResults(chatId: number | string, selectedLeague?: string): Promise<void> {
   const now = new Date();
   const fromDate = new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000);
-  await syncSportScoreForRange(supabase, fromDate, now)
-    .catch((error) => console.warn("sportscore_played_sync_failed", String(error)));
   const from = fromDate.toISOString();
   const { data, error } = await supabase
     .from("partidos")

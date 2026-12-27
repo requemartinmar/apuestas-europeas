@@ -1946,7 +1946,7 @@
       }
     }
          let liveMatchesRefreshBusy=false;
-     function renderLiveMatches(matches,finishedMatches=[]){
+     function renderLiveMatches(matches,finishedMatches=[],feedMeta={}){
        const root=$('#live-match-list'),finishedRoot=$('#live-finished-list'),status=$('#live-match-status');
        if(!root||!status)return;
        const rows=Array.isArray(matches)?matches:[];
@@ -1981,20 +1981,21 @@
          return '<div class="live-insight"><h4>🧠 Lectura del partido</h4>'+(lines.length?lines.map(x=>'<p>'+esc(x)+'</p>').join(''):'<p>Datos insuficientes para una lectura fiable.</p>')+'</div>';
        };
        root.className='live-match-list';
-       root.innerHTML=rows.length?rows.map(m=>{
+       const staleNotice=feedMeta.data_status==='stale'?'<div class="muted-note">⚠️ Datos guardados desactualizados. No deben considerarse información en tiempo real.</div>':feedMeta.data_status==='no_recent_matches'?'<div class="muted-note">No hay una sincronización reciente que permita confirmar el estado de todos los partidos.</div>':'';
+       root.innerHTML=staleNotice+(rows.length?rows.map(m=>{
          const minute=m.live_minute!=null?String(m.live_minute)+"'":String(m.status_text||'En directo');
          const round=m.round?' · '+esc(m.round):'';
          const venue=m.venue?'<p class="live-match-meta">🏟️ '+esc(m.venue)+'</p>':'';
          const formations=m.lineups&&(m.lineups.home_formation||m.lineups.away_formation)?'<p class="live-match-meta">Sistemas: '+esc(m.lineups.home_formation||'—')+' – '+esc(m.lineups.away_formation||'—')+(m.lineups.confirmed?' · XI confirmados':'')+'</p>':'';
          return '<article class="live-match-card"><div class="live-match-head"><span>'+esc(m.competition||'Fútbol')+round+'</span><span class="live-pulse">'+esc(minute)+'</span></div><div class="live-match-score"><div class="live-match-team">'+esc(m.home||'Local')+'</div><div class="live-match-result">'+esc(m.home_score??'—')+' – '+esc(m.away_score??'—')+'</div><div class="live-match-team">'+esc(m.away||'Visitante')+'</div></div><div class="live-match-meta">'+esc(m.status_text||'En directo')+'</div>'+venue+formations+'<div class="live-match-details"><div><h4>⚽ Goles y tarjetas</h4>'+eventMarkup(m)+'</div><div><h4>📊 Estadísticas</h4>'+statMarkup(m)+'</div></div>'+insightMarkup(m)+'<div class="live-match-source">Powered by SportScore · fuente secundaria no oficial.</div></article>';
-       }).join(''):'<div class="empty" style="min-height:120px"><div><div class="empty-icon">⚽</div><h3>No hay partidos en juego</h3><p>Ahora mismo no hay encuentros en directo de las competiciones compatibles.</p></div></div>';
+       }).join(''):'<div class="empty" style="min-height:120px"><div><div class="empty-icon">⚽</div><h3>No hay partidos guardados en juego</h3><p>El estado depende de la última sincronización disponible.</p></div></div>');
        if(finishedRoot){
          finishedRoot.innerHTML=finished.length?'<div class="live-finished-heading">🏁 FINALIZADOS HOY</div>'+finished.map(m=>{
            const score=String(m.home_score??'—')+' – '+String(m.away_score??'—');
            return '<article class="live-match-card live-finished-card"><div class="live-match-head"><span>'+esc(m.competition||'Fútbol')+'</span><span class="live-finished-label">FINAL</span></div><div class="live-match-score"><div class="live-match-team">'+esc(m.home||'Local')+'</div><div class="live-match-result">'+esc(score)+'</div><div class="live-match-team">'+esc(m.away||'Visitante')+'</div></div><div class="live-match-details"><div><h4>⚽ Goles y tarjetas</h4>'+eventMarkup(m)+'</div><div><h4>📊 Estadísticas finales</h4>'+statMarkup(m)+'</div></div>'+insightMarkup(m)+'<div class="live-match-source">Resultado SportScore · pendiente de contraste oficial.</div></article>';
          }).join(''):'';
        }
-       status.textContent=rows.length+' en juego · '+finished.length+' finalizados';
+       status.textContent=rows.length+' en juego · '+finished.length+' finalizados'+(feedMeta.data_status==='stale'?' · datos desactualizados':'');
      }
      async function loadLiveMatches(){
        if(liveMatchesRefreshBusy)return;
@@ -2004,9 +2005,10 @@
        try{
          const {data,error}=await db.functions.invoke('cancha-live',{body:{}});
          if(error)throw error;
-         renderLiveMatches(data?.matches??[],data?.finished_matches??[]);
-         const updated=data?.updated_at?new Date(data.updated_at):new Date();
-         $('#live-match-updated').textContent='Powered by SportScore · actualización '+new Intl.DateTimeFormat('es-ES',{hour:'2-digit',minute:'2-digit',second:'2-digit',timeZone:'Europe/Madrid'}).format(updated)+' · fuente secundaria no oficial.';
+         renderLiveMatches(data?.matches??[],data?.finished_matches??[],data??{});
+         const updated=data?.updated_at?new Date(data.updated_at):null;
+         const updatedLabel=updated?new Intl.DateTimeFormat('es-ES',{hour:'2-digit',minute:'2-digit',second:'2-digit',timeZone:'Europe/Madrid'}).format(updated):'sin sincronización registrada';
+         $('#live-match-updated').textContent=(data?.data_status==='stale'?'⚠️ Datos desactualizados · ':'')+'Powered by SportScore · última sincronización '+updatedLabel+' · fuente secundaria no oficial.';
        }catch(error){
          console.warn('No se pudieron cargar los partidos en juego:',error);
          if(root)root.innerHTML='<p class="muted-note">No se pudo consultar la fuente en directo. Comprueba la conexión e inténtalo de nuevo.</p>';
