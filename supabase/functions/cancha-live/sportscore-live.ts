@@ -501,7 +501,7 @@ export async function syncSportScoreForRange(
       }
 
       const needsFinalDetail = nextState === "FINISHED" &&
-        (currentState !== "FINISHED" || row.raw_payload?.sportscore?.archive_status !== "archived_secondary_pending_official_verification");
+        row.raw_payload?.sportscore?.archive_status !== "archived_secondary_pending_official_verification";
       const shouldFetchDetail = nextState === "LIVE" || nextState === "PAUSED" || needsFinalDetail;
       if (shouldFetchDetail && sportScoreId && (fixture.coverage_mlive === true || nextState === "FINISHED")) {
         const detailResult = await syncDetail(supabase, { ...row, raw_payload: patch.raw_payload }, fixture);
