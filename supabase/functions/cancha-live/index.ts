@@ -5,6 +5,14 @@ const COMPETITION_SLUGS = new Set([
   "english-premier-league", "spanish-la-liga", "italian-serie-a",
   "bundesliga", "french-ligue-1", "uefa-champions-league",
 ]);
+const COMPETITION_IDS_BY_SLUG = new Map([
+  ["english-premier-league", "39"],
+  ["spanish-la-liga", "140"],
+  ["italian-serie-a", "135"],
+  ["bundesliga", "78"],
+  ["french-ligue-1", "61"],
+  ["uefa-champions-league", "2"],
+]);
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -120,7 +128,7 @@ async function loadLiveMatches() {
     return {
       ...match,
       incidents,
-      competition_id: COMPETITION_SLUGS.get(String(fixture.competition_slug)),
+      competition_id: COMPETITION_IDS_BY_SLUG.get(String(fixture.competition_slug)) ?? null,
       sportscore_match_id: id,
       source: "SportScore",
       insight: buildSportScoreMatchInsight(match),
