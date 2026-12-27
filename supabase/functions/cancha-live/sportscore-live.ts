@@ -377,6 +377,81 @@ function previousUtcDate(dateText: string): string {
   return new Date(Date.UTC(year, month - 1, day - 1)).toISOString().slice(0, 10);
 }
 
+export async function readSportScoreLiveMatchesFromDatabase(
+  supabase: any, dateText: string,
+): Promise<{ matches: any[]; finished_matches: any[]; updated_at: string | null; data_status: string }> {
+  const now = new Date();
+  const from = new Date(now.getTime() - 36 * 60 * 60 * 1000).toISOString();
+  const to = new Date(now.getTime() + 12 * 60 * 60 * 1000).toISOString();
+  const { data: rows, error } = await supabase.from("partidos")
+    .select("id,fecha_utc,temporada,competid_id,jornada,estado,goles_local,goles_visitante,raw_payload,equipo_local:equipos!partidos_equipo_local_id_fkey(nombre),equipo_visitante:equipos!partidos_equipo_visitante_id_fkey(nombre)")
+    .eq("temporada", "2026/27")
+    .in("competid_id", ["39", "140", "135", "78", "61", "2"])
+    .gte("fecha_utc", from).lt("fecha_utc", to)
+    .order("fecha_utc", { ascending: false }).limit(300);
+  if (error) throw new Error("No se pudo leer la caché compartida CANCHA: " + error.message);
+
+  const sameDay = (rows ?? []).filter((row: any) => madridDate(row.fecha_utc) === dateText);
+  const toMatch = (row: any) => {
+    const sport = row.raw_payload?.sportscore ?? {};
+    const snapshot = sport.detail_snapshot ?? {};
+    const home = relationName(row.equipo_local);
+    const away = relationName(row.equipo_visitante);
+    const state = String(row.estado ?? "").toUpperCase();
+    const status = state === "FINISHED" ? "finished" :
+      (String(sport.status ?? state).toLowerCase() === "interrupted" ? "interrupted" : String(sport.status ?? state).toLowerCase());
+    const incidents = Array.isArray(snapshot.incidents) ? sortSportScoreIncidents(snapshot.incidents) : [];
+    const stats = Array.isArray(snapshot.stats) ? snapshot.stats : [];
+    return {
+      home, away,
+      home_score: sport.home_score ?? snapshot.home_score ?? row.goles_local,
+      away_score: sport.away_score ?? snapshot.away_score ?? row.goles_visitante,
+      status,
+      status_text: sport.status_text ?? (status === "finished" ? "Finished" : status.toUpperCase()),
+      time: row.fecha_utc,
+      live_minute: sport.live_minute ?? null,
+      round: snapshot.round ?? row.jornada ?? null,
+      venue: snapshot.venue ?? null,
+      lineups: snapshot.lineups ?? null,
+      incidents,
+      stats,
+      competition_id: String(row.competid_id),
+      competition_slug: COMPETITION_SLUGS[String(row.competid_id)] ?? null,
+      sportscore_match_id: sport.match_id ?? null,
+      source: PROVIDER,
+      detail_unavailable: !sport.detail_fetched_at,
+      insight: buildSportScoreMatchInsight({ home, away, stats }),
+      verification: "unverified_secondary_source",
+      _last_synced_at: sport.last_synced_at ?? sport.detail_fetched_at ?? null,
+    };
+  };
+
+  const liveRows = sameDay.filter((row: any) =>
+    ["LIVE", "PAUSED", "IN_PLAY"].includes(String(row.estado ?? "").toUpperCase())
+  );
+  const finishedRows = sameDay.filter((row: any) =>
+    String(row.estado ?? "").toUpperCase() === "FINISHED" &&
+    row.raw_payload?.sportscore?.archive_status === "archived_secondary_pending_official_verification"
+  ).sort((a: any, b: any) => Date.parse(String(b.fecha_utc)) - Date.parse(String(a.fecha_utc))).slice(0, 5);
+
+  const matches = liveRows.map(toMatch);
+  const finished_matches = finishedRows.map(toMatch);
+  const stamps = [...matches, ...finished_matches]
+    .map((match: any) => match._last_synced_at)
+    .filter((value: any) => Boolean(value) && Number.isFinite(Date.parse(String(value))));
+  const updated_at = stamps.length
+    ? new Date(Math.max(...stamps.map((value: string) => Date.parse(value)))).toISOString()
+    : null;
+  for (const match of [...matches, ...finished_matches]) delete match._last_synced_at;
+  const stale = updated_at ? Date.now() - Date.parse(updated_at) > 15 * 60 * 1000 : false;
+  return {
+    matches,
+    finished_matches,
+    updated_at,
+    data_status: stale ? "stale" : (updated_at ? "fresh" : "no_recent_matches"),
+  };
+}
+
 export async function fetchSportScoreLiveMatches(supabase: any, dateText: string): Promise<{ matches: any[]; finished_matches: any[]; updated_at: string }> {
   const utcToday = new Date().toISOString().slice(0, 10);
   const dates = [...new Set([utcToday, ...(utcToday === dateText ? [] : [previousUtcDate(dateText)])])];
