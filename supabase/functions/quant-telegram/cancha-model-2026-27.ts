@@ -68,11 +68,6 @@ function validNumber(value: unknown): value is number {
 function mean(values: number[]): number | null {
   return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
 }
-function variance(values: number[]): number | null {
-  if (values.length < 2) return null;
-  const avg = mean(values)!;
-  return values.reduce((sum, value) => sum + (value - avg) ** 2, 0) / (values.length - 1);
-}
 function seasonWeight(season: string): number {
   if (season === "2026/27") return 1;
   if (season === "2025/26") return 0.55;
