@@ -2926,6 +2926,7 @@ async function sendPlayedResults(chatId: number | string, selectedLeague?: strin
     .lte("fecha_utc", now.toISOString())
     .not("goles_local", "is", null)
     .not("goles_visitante", "is", null)
+    .in("estado", ["FINISHED", "FT", "AET", "PEN"])
     .order("fecha_utc", { ascending: true })
     .limit(500);
 
