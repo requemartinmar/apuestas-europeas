@@ -1,0 +1,34 @@
+name: Test CANCHA 2026/27 candidate model
+
+on:
+  push:
+    branches:
+      - feat/cancha-2026-27-model-candidate-20261227
+    paths:
+      - "supabase/functions/quant-telegram/cancha-model-2026-27.ts"
+      - "supabase/functions/quant-telegram/cancha-model-2026-27.test.ts"
+      - "supabase/functions/quant-telegram/index.ts"
+      - "index.html"
+      - ".github/workflows/test-cancha-model.yml"
+  pull_request:
+    branches:
+      - feature/cancha-2.0-ui-20261220
+    paths:
+      - "supabase/functions/quant-telegram/cancha-model-2026-27.ts"
+      - "supabase/functions/quant-telegram/cancha-model-2026-27.test.ts"
+      - "supabase/functions/quant-telegram/index.ts"
+      - "index.html"
+      - ".github/workflows/test-cancha-model.yml"
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Run isolated model tests
+        run: deno test supabase/functions/quant-telegram/cancha-model-2026-27.test.ts
+      - name: Type-check Telegram candidate integration
+        run: deno check --no-lock supabase/functions/quant-telegram/index.ts
