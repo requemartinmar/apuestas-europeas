@@ -94,7 +94,7 @@ async function fetchSportScoreViaDatabase(supabase: any, kind: "fixtures" | "mat
   const requestId = Number(rawRequestId);
   if (!Number.isFinite(requestId)) throw new Error("SportScore request id inválido");
 
-  for (let attempt = 0; attempt < 50; attempt++) {
+  for (let attempt = 0; attempt < 80; attempt++) {
     const read = await supabase.rpc("cancha_live_read_response", { p_request_id: requestId });
     if (read.error) throw new Error("SportScore response RPC: " + read.error.message);
     const rawResult = Array.isArray(read.data) ? read.data[0] : read.data;
