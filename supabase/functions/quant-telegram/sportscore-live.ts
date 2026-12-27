@@ -289,16 +289,18 @@ function previousUtcDate(dateText: string): string {
   return new Date(Date.UTC(year, month - 1, day - 1)).toISOString().slice(0, 10);
 }
 
-export async function fetchSportScoreLiveMatches(dateText: string): Promise<{ matches: any[]; updated_at: string }> {
+export async function fetchSportScoreLiveMatches(supabase: any, dateText: string): Promise<{ matches: any[]; updated_at: string }> {
   const utcToday = new Date().toISOString().slice(0, 10);
   const dates = [...new Set([utcToday, ...(utcToday === dateText ? [] : [previousUtcDate(dateText)])])];
   const fixturesById = new Map<string, any>();
+  let successfulQueries = 0;
 
   for (const date of dates) {
     const url = API_BASE + "/api/v1/fixtures/?sport=football&date=" +
       encodeURIComponent(date) + "&status=live&limit=200";
     try {
-      const payload = await fetchJson(url, fixtureCache, 45_000);
+      const payload = await fetchSportScoreViaDatabase(supabase, "fixtures", date);
+      successfulQueries++;
       for (const fixture of filterSportScoreLiveFixtures(payload?.matches ?? [])) {
         if (!fixture?.time || madridDate(fixture.time) !== dateText) continue;
         const id = sportScoreMatchIdFromUrl(fixture.url) ?? [
@@ -311,6 +313,7 @@ export async function fetchSportScoreLiveMatches(dateText: string): Promise<{ ma
     }
   }
 
+  if (successfulQueries === 0) throw new Error("No se pudo consultar SportScore; no se puede afirmar que no haya partidos");
   const fixtures = [...fixturesById.values()];
   const matches = await Promise.all(fixtures.map(async (fixture) => {
     const id = sportScoreMatchIdFromUrl(fixture.url);
@@ -323,11 +326,7 @@ export async function fetchSportScoreLiveMatches(dateText: string): Promise<{ ma
       };
     }
     try {
-      const payload = await fetchJson(
-        API_BASE + "/api/v1/match/?sport=football&id=" + encodeURIComponent(id),
-        detailCache,
-        45_000,
-      );
+      const payload = await fetchSportScoreViaDatabase(supabase, "match", id);
       const detail = payload?.match;
       return {
         ...fixture,
