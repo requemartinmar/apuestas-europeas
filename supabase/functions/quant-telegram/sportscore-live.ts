@@ -241,14 +241,28 @@ async function syncDetail(supabase: any, row: any, fixture: any): Promise<{ ok: 
   if (status === "finished" && stored.detail_status === "finished" && stored.archive_status === "archived_secondary_pending_official_verification" && fetchedAt > 0) return { ok: true, finished: true };
 
   let payload: any;
+  const lastAttemptAt = Date.parse(stored.detail_attempted_at ?? stored.detail_fetched_at ?? "") || 0;
+  if (status === "finished" && lastAttemptAt && Date.now() - lastAttemptAt < 15 * 60 * 1000) {
+    return { ok: false, finished: true };
+  }
   try {
     payload = await fetchSportScoreViaDatabase(supabase, "match", sportScoreId);
   } catch (error) {
+    const attemptedAt = new Date().toISOString();
+    await supabase.from("partidos").update({
+      raw_payload: mergeRawPayload(row.raw_payload, { sportscore: { ...(stored ?? {}), detail_attempted_at: attemptedAt } }),
+    }).eq("id", row.id);
     console.warn("sportscore_detail_fetch_failed", { match_id: row.id, error: String(error) });
     return { ok: false, finished: false };
   }
   const detail = payload?.match;
-  if (!detail || typeof detail !== "object") return { ok: false, finished: false };
+  if (!detail || typeof detail !== "object") {
+    const attemptedAt = new Date().toISOString();
+    await supabase.from("partidos").update({
+      raw_payload: mergeRawPayload(row.raw_payload, { sportscore: { ...(stored ?? {}), detail_attempted_at: attemptedAt } }),
+    }).eq("id", row.id);
+    return { ok: false, finished: false };
+  }
 
   let persistenceOk = true;
   const eventRows = buildSportScoreEventRows(row, detail, sportScoreId);
@@ -310,7 +324,7 @@ async function syncDetail(supabase: any, row: any, fixture: any): Promise<{ ok: 
   const finalAwayScore = parseScore(detail.away_score ?? fixture.away_score);
   const nextRaw = mergeRawPayload(row.raw_payload, {
     sportscore: {
-      ...(stored ?? {}), match_id: sportScoreId, detail_fetched_at: now,
+      ...(stored ?? {}), match_id: sportScoreId, detail_fetched_at: now, detail_attempted_at: now,
       status: isFinished ? "finished" : (fixture.status ?? stored.status),
       status_text: isFinished ? "Finished" : (fixture.status_text ?? stored.status_text),
       detail_status: isFinished ? "finished" : (detail.status ?? fixture.status),
@@ -452,7 +466,7 @@ export async function syncSportScoreForRange(
     const sport = row.raw_payload?.sportscore ?? {};
     if (state === "FINISHED") return sport.archive_status !== "archived_secondary_pending_official_verification";
     if (state !== "LIVE" && state !== "PAUSED") return false;
-    const fetchedAt = sport.detail_fetched_at ? Date.parse(sport.detail_fetched_at) : 0;
+    const fetchedAt = Date.parse(sport.detail_attempted_at ?? sport.detail_fetched_at ?? "") || 0;
     return !fetchedAt || nowMs - fetchedAt >= 15 * 60 * 1000;
   }).sort((a: any, b: any) => {
     const aFinal = String(a.estado ?? "").toUpperCase() === "FINISHED" ? 0 : 1;
@@ -528,7 +542,7 @@ export async function syncSportScoreForRange(
 
       const needsFinalDetail = nextState === "FINISHED" &&
         row.raw_payload?.sportscore?.archive_status !== "archived_secondary_pending_official_verification";
-      const shouldFetchDetail = needsFinalDetail ||
+      const shouldFetchDetail = (needsFinalDetail && detailBudgetIds.has(Number(row.id))) ||
         ((nextState === "LIVE" || nextState === "PAUSED") && detailBudgetIds.has(Number(row.id)));
       if (shouldFetchDetail && sportScoreId && (fixture.coverage_mlive === true || nextState === "FINISHED")) {
         const detailResult = await syncDetail(supabase, { ...row, raw_payload: patch.raw_payload }, fixture);
