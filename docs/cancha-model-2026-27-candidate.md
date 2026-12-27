@@ -32,6 +32,8 @@ Season rows in `historical_matches`:
 
 For SP1/E0/I1/D1/F1, 744 of 745 matches have complete coverage for shots, shots on target, corners and yellow cards.
 
+Team sample depth by competition: SP1 17–18 matches per team, E0/I1 16, D1/F1 14, CL 5 and UNL 1–2. The five domestic leagues therefore have enough current-season team history for a 12-match window; Champions has only five games per club and Nations League is insufficient.
+
 Statistics coverage:
 - SP1: 172/173 for shots, shots on target, corners and yellow cards.
 - E0: 160/160.
