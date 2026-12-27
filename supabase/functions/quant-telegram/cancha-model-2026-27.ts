@@ -360,7 +360,8 @@ export function predictCancha2026(
       confidence: level,
     };
     over25 = {
-      probability: calibrateGoalProbability(poissonOver(total, 2.5), rates.over25, rates.matches),
+      // Walk-forward checks did not support calibration for +2.5; retain raw Poisson probability.
+      probability: poissonOver(total, 2.5),
       expected: total,
       homeSample: goalsNHome,
       awaySample: goalsNAway,
