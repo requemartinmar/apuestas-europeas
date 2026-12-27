@@ -62,7 +62,8 @@ Rates below are historical frequencies, not predictions:
 File: `cancha-model-2026-27.ts`
 
 - Strict pre-kickoff cutoff by date.
-- Recency-weighted team history (last 12) with extra weight to 2026/27, then 2025/26 and older seasons.
+- Strict season isolation: only 2026/27 matches are eligible for team form, league priors and count dispersion. Previous seasons cannot alter a prediction when current-season sample exists.
+- If a market/team lacks at least five valid current-season matches, the candidate returns no probability instead of silently substituting stale prior-season form. Earlier seasons remain available for offline research and may be used only in a separately tested fallback policy, never blended by default.
 - Home/away split retained but based on weighted observations and limited to the last 8 venue matches.
 - Shrinkage toward league averages to reduce small-sample extremes.
 - Separate attack/production and opponent-conceded profiles for each statistical market.
@@ -72,7 +73,7 @@ File: `cancha-model-2026-27.ts`
 
 ## Blocking requirements before integration
 1. The model caller must pass the complete recent league history, not just the current RPC's 15-per-team subset, because priors and count dispersion depend on the league sample.
-2. Preserve `season` in the historical rows passed to the model.
+2. Preserve `season` in the historical rows passed to the model and verify that current-season labels are normalized to `2026/27`.
 3. Reconcile source provenance and exclude score-only or missing-stat rows from count-market fitting.
 4. Run a chronological 2026/27 walk-forward backtest against version 227, with a rolling league baseline and per-market calibration. No same-day/future match data.
 5. Keep a market disabled when the out-of-sample sample is inadequate or Brier/Log Loss does not improve consistently.
