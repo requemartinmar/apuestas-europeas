@@ -105,7 +105,7 @@ async function loadLiveMatchesFromDatabase(supabase: any) {
       away: String(visitor?.nombre ?? "Visitante"),
       home_score: sport.home_score ?? snapshot.home_score ?? row.goles_local,
       away_score: sport.away_score ?? snapshot.away_score ?? row.goles_visitante,
-      status: status === "finished" || status === "finished" ? "finished" : status,
+      status: status === "finished" ? "finished" : status,
       status_text: sport.status_text ?? (status === "finished" ? "Finished" : status.toUpperCase()),
       time: row.fecha_utc,
       live_minute: sport.live_minute ?? null,
@@ -124,7 +124,7 @@ async function loadLiveMatchesFromDatabase(supabase: any) {
     };
   };
 
-  const liveRows = sameDay.filter((row: any) => ["LIVE", "PAUSED"].includes(String(row.estado ?? "").toUpperCase()));
+  const liveRows = sameDay.filter((row: any) => ["LIVE", "PAUSED", "IN_PLAY"].includes(String(row.estado ?? "").toUpperCase()));
   const finishedRows = sameDay.filter((row: any) =>
     String(row.estado ?? "").toUpperCase() === "FINISHED" &&
     row.raw_payload?.sportscore?.archive_status === "archived_secondary_pending_official_verification"
@@ -192,8 +192,17 @@ Deno.serve(async (request: Request) => {
     return new Response(JSON.stringify(payload), { headers: corsHeaders });
   } catch (error) {
     console.error("cancha_live_failed", error);
+    if (cachedPayload) {
+      return new Response(JSON.stringify({
+        ...cachedPayload,
+        data_status: "stale",
+        stale: true,
+        stale_reason: "No se pudo leer la última actualización de Supabase; se muestran los últimos datos disponibles.",
+      }), { status: 200, headers: corsHeaders });
+    }
     return new Response(JSON.stringify({
-      status: "error", error: "No se pudo consultar SportScore", season: "2026/27", matches: [],
+      status: "error", error: "No hay datos guardados disponibles", season: "2026/27", matches: [],
+      data_status: "unavailable",
     }), { status: 502, headers: corsHeaders });
   }
 });
