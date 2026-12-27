@@ -1,5 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { syncSportScoreForRange } from "../quant-telegram/sportscore-live.ts";
+import { syncSportScoreForRange } from "./sportscore-live.ts";
 const API_BASE = "https://sportscore.com";
 const COMPETITION_SLUGS = new Set([
   "english-premier-league", "spanish-la-liga", "italian-serie-a",
