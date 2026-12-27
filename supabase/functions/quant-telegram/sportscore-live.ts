@@ -397,7 +397,9 @@ export async function syncSportScoreForRange(
     for (const row of group.rows) {
       const home = normalizeSportScoreTeam(relationName(row.equipo_local));
       const away = normalizeSportScoreTeam(relationName(row.equipo_visitante));
+      const expectedCompetition = COMPETITION_SLUGS[String(row.competid_id)];
       const fixture = fixtures.find((item: any) =>
+        String(item?.competition_slug ?? "") === expectedCompetition &&
         normalizeSportScoreTeam(item?.home) === home &&
         normalizeSportScoreTeam(item?.away) === away
       );
