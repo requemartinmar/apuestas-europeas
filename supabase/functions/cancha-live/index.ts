@@ -59,7 +59,7 @@ async function fetchSportScoreViaDatabase(kind: "fixtures" | "match", value: str
   );
   const requestId = Number(Array.isArray(rawRequestId) ? rawRequestId[0] : rawRequestId);
   if (!Number.isFinite(requestId)) throw new Error("SportScore request id inválido");
-  for (let attempt = 0; attempt < 50; attempt++) {
+  for (let attempt = 0; attempt < 80; attempt++) {
     const rawRead = await rpc("cancha_live_read_response", { p_request_id: requestId });
     const read = Array.isArray(rawRead) ? rawRead[0] : rawRead;
     if (read?.ready === true) {
