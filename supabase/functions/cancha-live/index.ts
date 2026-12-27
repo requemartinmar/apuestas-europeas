@@ -53,23 +53,26 @@ async function rpc(name: string, args: Record<string, unknown>): Promise<any> {
 }
 
 async function fetchSportScoreViaDatabase(kind: "fixtures" | "match", value: string, status = "live"): Promise<any> {
-  const requestId = await rpc(
+  const rawRequestId = await rpc(
     kind === "fixtures" ? "cancha_live_request_fixtures_status" : "cancha_live_request_match",
     kind === "fixtures" ? { p_date: value, p_status: status } : { p_match_id: value },
   );
-  for (let attempt = 0; attempt < 30; attempt++) {
-    const result = await rpc("cancha_live_read_response", { p_request_id: Number(requestId) });
-    if (result?.ready === true) {
-      if (Number(result.status_code) < 200 || Number(result.status_code) >= 300) {
-        throw new Error("SportScore HTTP " + result.status_code);
+  const requestId = Number(Array.isArray(rawRequestId) ? rawRequestId[0] : rawRequestId);
+  if (!Number.isFinite(requestId)) throw new Error("SportScore request id inválido");
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const rawRead = await rpc("cancha_live_read_response", { p_request_id: requestId });
+    const read = Array.isArray(rawRead) ? rawRead[0] : rawRead;
+    if (read?.ready === true) {
+      if (Number(read.status_code) < 200 || Number(read.status_code) >= 300) {
+        throw new Error("SportScore HTTP " + read.status_code);
       }
-      return result.body;
+      return read.body;
     }
-    await new Promise((resolve) => setTimeout(resolve, 150));
+    await new Promise((resolve) => setTimeout(resolve, 700));
   }
+  console.warn("cancha_live_response_poll_timeout", { request_id: requestId, kind, value, status });
   throw new Error("Timeout esperando respuesta SportScore");
 }
-
 function matchIdFromUrl(value: unknown): string | null {
   const parts = String(value ?? "").split("/").filter(Boolean);
   const last = parts[parts.length - 1] ?? "";
