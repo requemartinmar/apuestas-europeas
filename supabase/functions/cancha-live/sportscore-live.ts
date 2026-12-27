@@ -434,7 +434,7 @@ export async function syncSportScoreForRange(
     const fixtures = statusResults.flat();
     if (!fixtures.length) return;
 
-    for (const row of group.rows) {
+    await Promise.all(group.rows.map(async (row: any) => {
       const home = normalizeSportScoreTeam(relationName(row.equipo_local));
       const away = normalizeSportScoreTeam(relationName(row.equipo_visitante));
       const expectedCompetition = COMPETITION_SLUGS[String(row.competid_id)];
@@ -495,7 +495,7 @@ export async function syncSportScoreForRange(
         const { error: pendingError } = await supabase.from("partidos").update({ raw_payload: pendingRaw }).eq("id", row.id);
         if (pendingError) console.warn("sportscore_archive_pending_marker_failed", { match_id: row.id, error: pendingError.message });
       }
-    }
+    }));
   }));
   return { checked: eligible.length, updated, details, archived };
 }
