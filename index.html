@@ -884,91 +884,123 @@
 </style>
 
 <style id="cancha-visual-upgrade">
-  /* === Cancha · Rediseño visual global en español === */
+  /* === CANCHA · Tema basado en el mockup (Azul noche + Verde lima) === */
+  :root {
+    --c-bg: #080e1a;
+    --c-sidebar: #0b1322;
+    --c-card: #101b2e;
+    --c-card-2: #14223a;
+    --c-border: rgba(56, 84, 118, 0.38);
+    --c-lime: #78e346;
+    --c-lime-dark: #4fb828;
+    --c-lime-soft: rgba(120, 227, 70, 0.14);
+    --c-text: #eef4fc;
+    --c-muted: #8ea5c4;
+    --c-draw: #e09f3e;
+    --c-loss: #e63946;
+  }
+
+  * { box-sizing: border-box; }
+
   body {
-    background: radial-gradient(1200px 600px at 15% -10%, rgba(16, 185, 129, 0.14), transparent 60%),
-                radial-gradient(900px 500px at 90% 0%, rgba(56, 189, 248, 0.12), transparent 55%),
-                #070d17 !important;
+    background:
+      radial-gradient(900px 420px at 75% -5%, rgba(120, 227, 70, 0.08), transparent 60%),
+      radial-gradient(700px 360px at 15% 10%, rgba(45, 115, 220, 0.09), transparent 55%),
+      var(--c-bg) !important;
+    color: var(--c-text) !important;
+    font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif !important;
   }
 
+  /* Barra superior / navegación */
   .topbar {
-    background: rgba(9, 15, 26, 0.88) !important;
+    background: rgba(11, 19, 34, 0.92) !important;
     backdrop-filter: blur(12px) !important;
-    border-bottom: 1px solid rgba(56, 84, 118, 0.45) !important;
+    border-bottom: 1px solid var(--c-border) !important;
   }
 
-  .cancha-hero {
-    background: linear-gradient(135deg, rgba(16, 30, 48, 0.96), rgba(9, 20, 34, 0.98)) !important;
-    border: 1px solid rgba(52, 211, 153, 0.35) !important;
-    border-radius: 20px !important;
-    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.38) !important;
+  .product-nav {
+    background: var(--c-sidebar) !important;
+    border-bottom: 1px solid var(--c-border) !important;
   }
 
-  .cancha-hero em {
-    color: #34d399 !important;
-    font-style: normal !important;
-  }
-
-  .leaguebar .league {
-    border-radius: 999px !important;
-    border: 1px solid rgba(56, 84, 118, 0.45) !important;
-    background: rgba(14, 24, 38, 0.85) !important;
-    transition: all 0.16s ease !important;
+  /* Selector de ligas / días estilo píldora */
+  .leaguebar .league,
+  .day-control button {
+    background: var(--c-card-2) !important;
+    border: 1px solid var(--c-border) !important;
+    color: var(--c-text) !important;
+    border-radius: 12px !important;
+    transition: all 0.15s ease !important;
   }
 
   .leaguebar .league.active,
-  .leaguebar .league:hover {
-    background: linear-gradient(135deg, rgba(16, 185, 129, 0.24), rgba(56, 189, 248, 0.18)) !important;
-    border-color: rgba(52, 211, 153, 0.65) !important;
-    color: #f0fdf4 !important;
+  .day-control #day-today {
+    background: linear-gradient(135deg, #8df056, #59c92c) !important;
+    color: #071305 !important;
+    border-color: transparent !important;
+    font-weight: 800 !important;
   }
 
-  .card {
-    background: linear-gradient(170deg, rgba(15, 24, 38, 0.95), rgba(10, 17, 28, 0.98)) !important;
-    border: 1px solid rgba(56, 84, 118, 0.42) !important;
+  /* Hero compacto */
+  .cancha-hero {
+    background: linear-gradient(135deg, #0f1b2f, #0b1424) !important;
+    border: 1px solid rgba(120, 227, 70, 0.28) !important;
     border-radius: 18px !important;
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28) !important;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.36) !important;
+  }
+
+  .cancha-hero em {
+    color: var(--c-lime) !important;
+    font-style: normal !important;
+  }
+
+  /* Tarjetas principales */
+  .card {
+    background: linear-gradient(180deg, rgba(18, 30, 50, 0.95), rgba(12, 21, 36, 0.98)) !important;
+    border: 1px solid var(--c-border) !important;
+    border-radius: 16px !important;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.32) !important;
   }
 
   .card-title h2 {
-    letter-spacing: -0.01em !important;
-    color: #f1f7ff !important;
+    color: var(--c-text) !important;
+    font-size: 16px !important;
+    font-weight: 700 !important;
   }
 
+  /* Botones de acción en verde lima */
   .action-btn {
-    background: linear-gradient(135deg, #10b981, #059669) !important;
-    color: #04130d !important;
-    font-weight: 700 !important;
+    background: linear-gradient(135deg, #8df056, #59c92c) !important;
+    color: #071305 !important;
     border: none !important;
     border-radius: 10px !important;
-    transition: transform 0.15s ease, filter 0.15s ease !important;
+    font-weight: 800 !important;
+    padding: 8px 14px !important;
+    cursor: pointer !important;
   }
 
-  .action-btn:hover {
-    transform: translateY(-1px) !important;
-    filter: brightness(1.08) !important;
-  }
+  .action-btn:hover { filter: brightness(1.06) !important; }
 
-  /* === Tarjetas predictivas y picks IA === */
+  /* Tarjetas predictivas (.pr-card) */
   .pr-grid {
     display: grid !important;
-    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)) !important;
+    grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)) !important;
     gap: 16px !important;
     margin-top: 14px !important;
   }
 
   .pr-card {
-    background: linear-gradient(165deg, rgba(19, 32, 50, 0.98), rgba(11, 19, 31, 0.99)) !important;
-    border: 1px solid rgba(56, 189, 248, 0.32) !important;
+    background: linear-gradient(180deg, #132038, #0e182a) !important;
+    border: 1px solid rgba(56, 84, 118, 0.48) !important;
     border-radius: 16px !important;
     padding: 18px !important;
-    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.34) !important;
-    transition: transform 0.18s ease, border-color 0.18s ease !important;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35) !important;
+    transition: transform 0.16s ease, border-color 0.16s ease !important;
   }
 
   .pr-card:hover {
     transform: translateY(-2px) !important;
-    border-color: rgba(52, 211, 153, 0.7) !important;
+    border-color: rgba(120, 227, 70, 0.55) !important;
   }
 
   .pr-card header {
@@ -977,20 +1009,27 @@
     align-items: center !important;
     font-size: 11px !important;
     font-weight: 700 !important;
-    letter-spacing: 0.05em !important;
+    color: var(--c-muted) !important;
     text-transform: uppercase !important;
-    color: #93b0d0 !important;
-    padding-bottom: 8px !important;
+    letter-spacing: 0.04em !important;
+    padding-bottom: 10px !important;
     margin-bottom: 10px !important;
-    border-bottom: 1px solid rgba(56, 84, 118, 0.35) !important;
+    border-bottom: 1px solid rgba(56, 84, 118, 0.3) !important;
   }
 
   .pr-auto-picks {
-    background: rgba(16, 185, 129, 0.09) !important;
-    border: 1px solid rgba(16, 185, 129, 0.35) !important;
+    background: var(--c-lime-soft) !important;
+    border: 1px solid rgba(120, 227, 70, 0.35) !important;
     border-radius: 12px !important;
     padding: 12px !important;
     margin: 12px 0 !important;
+  }
+
+  .pr-auto-picks h4 {
+    color: var(--c-lime) !important;
+    font-size: 11px !important;
+    letter-spacing: 0.06em !important;
+    margin: 0 0 8px 0 !important;
   }
 
   .pr-pick, .pr-super-pick {
@@ -998,36 +1037,47 @@
     justify-content: space-between !important;
     align-items: center !important;
     gap: 12px !important;
-    background: rgba(8, 15, 25, 0.85) !important;
-    border: 1px solid rgba(56, 84, 118, 0.45) !important;
+    background: rgba(8, 14, 26, 0.85) !important;
+    border: 1px solid var(--c-border) !important;
     border-radius: 10px !important;
     padding: 10px 12px !important;
     margin-bottom: 8px !important;
   }
 
   .pr-pick strong, .pr-super-pick strong {
-    background: linear-gradient(135deg, rgba(16, 185, 129, 0.25), rgba(5, 150, 105, 0.38)) !important;
-    border: 1px solid rgba(52, 211, 153, 0.55) !important;
-    color: #6ee7b7 !important;
+    background: rgba(120, 227, 70, 0.16) !important;
+    border: 1px solid rgba(120, 227, 70, 0.55) !important;
+    color: #a6f77b !important;
     font-size: 14px !important;
     font-weight: 800 !important;
     padding: 6px 10px !important;
-    border-radius: 9px !important;
-    min-width: 52px !important;
+    border-radius: 8px !important;
+    min-width: 54px !important;
     text-align: center !important;
   }
 
+  /* Tabla compacta estilo dashboard */
+  .pr-table th, .comparison-table th {
+    color: var(--c-muted) !important;
+    font-size: 11px !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.04em !important;
+  }
+
+  .pr-table td.pr-value {
+    color: var(--c-lime) !important;
+    font-weight: 700 !important;
+  }
+
   .match-detail-card {
-    background: rgba(13, 22, 36, 0.96) !important;
-    border: 1px solid rgba(56, 189, 248, 0.32) !important;
+    background: var(--c-card) !important;
+    border: 1px solid var(--c-border) !important;
     border-radius: 14px !important;
     padding: 16px !important;
   }
 
   @media (max-width: 640px) {
-    .pr-grid {
-      grid-template-columns: 1fr !important;
-    }
+    .pr-grid { grid-template-columns: 1fr !important; }
   }
 </style>
 </head>
