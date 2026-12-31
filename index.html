@@ -989,6 +989,35 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(-
 @media(max-width:1100px){.app-frame{grid-template-columns:210px minmax(0,1fr)}.app-sidebar{padding-inline:13px}.main{padding-inline:23px}.dashboard-grid{grid-template-columns:minmax(0,1fr) minmax(260px,.8fr)}}
 @media(max-width:820px){.app-frame{display:block}.app-sidebar{position:fixed;left:0;top:0;bottom:0;width:230px;height:100vh;min-height:0;transform:translateX(-105%);transition:transform .2s;box-shadow:20px 0 50px #0008}.app-sidebar.mobile-open{transform:translateX(0)}.topbar{height:auto;min-height:68px;padding:12px 17px;gap:10px}.topbar-context .context-label,.context-divider{display:none}.top-actions{gap:7px}.global-date{padding:7px}.global-date span{display:none}.global-date input{width:112px}.source-pill{display:none}.main{padding:23px 15px 36px}.dashboard-intro{align-items:flex-start}.intro-status{display:none}.dashboard-grid{grid-template-columns:1fr!important;gap:12px!important}.dashboard-grid>.card,.dashboard-grid>.card.wide,.dashboard-grid>.fixtures-card,.dashboard-grid>.overview-card,.dashboard-grid>.predictions-card,.dashboard-grid>.history-card,.dashboard-grid>.stats-card,.dashboard-grid>#leagues-card{grid-column:1;grid-row:auto;max-height:none}.dashboard-grid>.card{padding:16px}.section-heading{flex-direction:column}.section-heading>.day-control{align-self:flex-start}}
 @media(max-width:520px){.main{padding:19px 12px 28px}.dashboard-intro h1{font-size:27px}.global-date input{width:105px}#oddster-tg-btn{display:none}.leaguebar{margin-right:-12px;padding-right:12px}.overview-metrics{gap:7px}.overview-metric{padding:10px}.section-heading h2{font-size:15px}.dashboard-grid>.card{padding:14px}}
+
+/* CANCHA · adaptación del dashboard aprobado: destacados reales + búsqueda */
+.global-search{display:flex;align-items:center;gap:10px;flex:1;min-width:180px;max-width:470px;padding:9px 13px;border:1px solid #26384f;border-radius:10px;background:#101b2c;color:#8ea0b8}
+.global-search>span{font-size:21px;line-height:1;color:#b8f36b}
+.global-search input{width:100%;min-width:0;border:0;outline:0;background:transparent;color:#edf3fb;font:inherit;font-size:11px}
+.global-search input::placeholder{color:#71829a}
+.featured-section{margin:0 0 20px;min-width:0}
+.featured-heading{display:flex;align-items:end;justify-content:space-between;gap:12px;margin:0 0 11px}
+.featured-heading h2{margin:5px 0 0;font-size:17px;letter-spacing:-.35px;color:#edf3fc}
+.featured-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px}
+.featured-match{width:100%;min-width:0;text-align:left;border:1px solid #26384f;border-radius:13px;padding:13px;background:linear-gradient(145deg,#142238,#0e1929);color:#edf3fb;transition:transform .16s,border-color .16s,background .16s;cursor:pointer}
+.featured-match:hover{transform:translateY(-2px);border-color:#8eae60;background:linear-gradient(145deg,#192b40,#111e30)}
+.featured-match:focus-visible{outline:2px solid #b8f36b;outline-offset:3px}
+.featured-meta{display:flex;justify-content:space-between;gap:8px;color:#8fa1ba;font-size:9px;white-space:nowrap}
+.featured-meta span:first-child{overflow:hidden;text-overflow:ellipsis;text-transform:uppercase;letter-spacing:.65px}
+.featured-meta span:last-child{color:#c5d2e2;font-weight:750}
+.featured-teams{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:7px;margin:15px 0 11px}
+.featured-team{display:flex;align-items:center;gap:7px;min-width:0;font-size:11px;font-weight:750}
+.featured-team:last-child{justify-content:flex-end;text-align:right}
+.featured-team .team-crest,.featured-team .team-crest-fallback{width:25px;height:25px;flex:none;object-fit:contain}
+.featured-team>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.featured-vs{font-size:9px;color:#73859e;font-weight:850}
+.featured-status{display:flex;align-items:center;gap:6px;color:#a8bbd2;font-size:9px}
+.featured-status .live-indicator{width:6px;height:6px}
+.featured-empty{grid-column:1/-1;padding:17px;border:1px dashed #30435c;border-radius:12px;color:#8293aa;background:#0d1725;font-size:11px}
+.fixture[hidden],.featured-match[hidden]{display:none!important}
+@media(max-width:1120px){.featured-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:820px){.global-search{order:3;flex:1 1 100%;max-width:none}.topbar{flex-wrap:wrap}.topbar-context{flex:1}.top-actions{margin-left:auto}}
+@media(max-width:520px){.featured-grid{grid-template-columns:1fr 1fr;gap:8px}.featured-match{padding:10px}.featured-teams{gap:4px;margin:12px 0 9px}.featured-team{gap:5px;font-size:10px}.featured-team .team-crest,.featured-team .team-crest-fallback{width:21px;height:21px}.featured-meta{font-size:8px}.featured-heading h2{font-size:15px}}
 </style>
 </head>
 <body>
@@ -1012,6 +1041,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(-
     <div class="app-workspace">
       <header class="topbar">
         <div class="topbar-context"><span class="context-label">CENTRO DE ANÁLISIS</span><span class="context-divider">/</span><strong id="active-view-label">Inicio</strong></div>
+        <label class="global-search" aria-label="Buscar partidos"><span aria-hidden="true">⌕</span><input id="fixture-search" type="search" placeholder="Buscar equipo o competición…" autocomplete="off"></label>
         <div class="top-actions">
           <label class="global-date"><span>FECHA</span><input id="match-date" type="date" aria-label="Fecha de partidos"></label>
           <span class="source-pill" id="supabase-status"><i class="dot"></i> Conectando datos…</span>
@@ -1025,6 +1055,10 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(-
         <div class="leaguebar" id="leaguebar" role="tablist" aria-label="Competiciones">
           <button class="league active" data-league="all">Todas</button><button class="league" data-league="laliga"><span class="flag">🇪🇸</span>LaLiga</button><button class="league" data-league="premier-league"><span class="flag">🏴</span>Premier League</button><button class="league" data-league="bundesliga"><span class="flag">🇩🇪</span>Bundesliga</button><button class="league" data-league="serie-a"><span class="flag">🇮🇹</span>Serie A</button><button class="league" data-league="champions-league"><span class="flag">🏆</span>Champions</button><button class="league" data-league="europa-league"><span class="flag">🏆</span>Europa League</button><button class="league" data-league="conference-league"><span class="flag">🏆</span>Conference</button>
         </div>
+        <section class="featured-section" aria-labelledby="featured-title">
+          <div class="featured-heading"><div><span class="section-kicker">SELECCIÓN DEL DÍA</span><h2 id="featured-title">Partidos destacados</h2></div><span id="featured-count" class="subtle">Esperando calendario</span></div>
+          <div id="featured-matches" class="featured-grid"><div class="featured-empty">Los partidos destacados aparecerán al cargar el calendario real.</div></div>
+        </section>
         <div class="grid dashboard-grid">
           <section class="card fixtures-card" id="calendar">
             <div class="section-heading"><div><span class="section-kicker">AGENDA DE FÚTBOL</span><h2 id="matchTitle">Partidos de hoy</h2><p>Selecciona un encuentro para abrir su análisis.</p></div><div class="day-control"><button id="day-prev" aria-label="Día anterior">‹</button><button id="day-today">Hoy</button><button id="day-next" aria-label="Día siguiente">›</button></div></div>
@@ -1300,8 +1334,27 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(-
       if(!form.length)return '<span class="team-form-empty">Racha no disponible</span>';
       return '<span class="team-form" aria-label="Últimos '+form.length+' resultados">'+form.map((v,i)=>'<i class="form-'+v.toLowerCase()+'" title="'+(['Victoria','Empate','Derrota'][['W','D','L'].indexOf(v)])+' · '+(i+1)+' partido reciente">'+v+'</i>').join('')+'</span>';
     }
+    function renderFeaturedMatches(rows){
+      const root=$('#featured-matches'),count=$('#featured-count');if(!root)return;
+      const upcoming=(rows??[]).filter(m=>!['FINISHED','CANCELLED','POSTPONED'].includes(String(m.estado??'').toUpperCase()));
+      const selected=(upcoming.length?upcoming:rows??[]).slice(0,4);
+      if(count)count.textContent=selected.length?selected.length+' encuentros':'Sin encuentros';
+      if(!selected.length){root.innerHTML='<div class="featured-empty">No hay encuentros para destacar en esta fecha y competición. No se muestran partidos de ejemplo.</div>';return;}
+      root.innerHTML=selected.map(m=>{
+        const home=m.equipo_local?.nombre??m.home_name??'Local',away=m.equipo_visitante?.nombre??m.away_name??'Visitante';
+        const kick=m.fecha_utc?new Intl.DateTimeFormat('es-ES',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Madrid'}).format(new Date(m.fecha_utc)):'Hora pendiente';
+        const status=m.estado==='LIVE'?'En directo':m.estado==='FINISHED'?'Finalizado':m.estado==='POSTPONED'?'Aplazado':kick;
+        return '<button type="button" class="featured-match" data-featured-match="'+esc(m.id)+'" aria-label="Abrir análisis de '+esc(home)+' contra '+esc(away)+'"><div class="featured-meta"><span>'+esc(m.competition_name??competitionsById(m.competid_id))+'</span><span>'+esc(kick)+'</span></div><div class="featured-teams"><span class="featured-team">'+teamCrest(m.equipo_local,home)+'<span>'+esc(home)+'</span></span><span class="featured-vs">VS</span><span class="featured-team">'+teamCrest(m.equipo_visitante,away)+'<span>'+esc(away)+'</span></span></div><span class="featured-status"><i class="live-indicator"></i>'+esc(status)+'</span></button>';
+      }).join('');
+    }
+    function applyFixtureSearch(){
+      const q=($('#fixture-search')?.value??'').trim().toLocaleLowerCase('es');
+      document.querySelectorAll('#fixtures .fixture').forEach(card=>{card.hidden=!!q&&!card.textContent.toLocaleLowerCase('es').includes(q)});
+      document.querySelectorAll('#featured-matches .featured-match').forEach(card=>{card.hidden=!!q&&!card.textContent.toLocaleLowerCase('es').includes(q)});
+    }
     function render(){
       const rows=matchesForView().sort((a,b)=>new Date(a.fecha_utc)-new Date(b.fecha_utc)),box=$('#fixtures');
+      renderFeaturedMatches(rows);
       $('#matchTitle').textContent=state.competition.id==='all'?'Partidos de todas las competiciones':`Partidos de ${state.competition.name}`;
       $('#day-label').textContent=dayTitle(state.date);$('#match-date').value=state.date;
       if(!rows.length){setEmpty('No hay partidos en '+state.competition.name,'No se han encontrado encuentros para esta fecha. Prueba otra competición o consulta el calendario de mañana.');$('#connection-hint').innerHTML='<button class="action-btn" type="button" id="empty-tomorrow">Ver mañana</button> <button class="action-btn" type="button" id="empty-all-leagues">Ver todas las ligas</button>';setTimeout(()=>{const t=$('#empty-tomorrow'),a=$('#empty-all-leagues');if(t)t.onclick=()=>{const d=new Date(state.date+'T12:00:00');d.setDate(d.getDate()+1);state.date=localDate(d);loadMatches()};if(a)a.onclick=()=>{state.competition=competitions.all;document.querySelectorAll('.league').forEach(x=>x.classList.toggle('active',x.dataset.league==='all'));loadMatches()}},0);}
@@ -1921,7 +1974,9 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(-
     let imageUrl=null;$('#match-image').addEventListener('change',e=>{const f=e.target.files?.[0];if(!f)return;if(imageUrl)URL.revokeObjectURL(imageUrl);imageUrl=URL.createObjectURL(f);$('#image-preview').src=imageUrl;$('#image-preview').style.display='block';$('#ocr-status').textContent='Captura cargada localmente. Pulsa «Leer texto» y revisa el resultado.'});
     $('#read-image').addEventListener('click',async()=>{const f=$('#match-image').files?.[0];if(!f){$('#ocr-status').textContent='Primero selecciona una captura.';return}$('#read-image').disabled=true;$('#ocr-status').textContent='Descargando el lector OCR y procesando la captura…';try{const {createWorker}=await import('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.esm.min.js');const worker=await createWorker('spa+eng');const result=await worker.recognize(f);$('#ocr-text').value=result.data.text;await worker.terminate();$('#ocr-status').textContent='Texto reconocido. Verifica cada cifra y completa los campos antes de guardar.'}catch(e){$('#ocr-status').textContent='No se pudo leer automáticamente. Puedes transcribir los datos en los campos.';console.error(e)}finally{$('#read-image').disabled=false}});
     document.querySelectorAll('.league').forEach(btn=>btn.addEventListener('click',()=>{document.querySelectorAll('.league').forEach(x=>x.classList.remove('active'));btn.classList.add('active');state.competition=competitions[btn.dataset.league];loadMatches()}));
-    $('#match-date').value=state.date;$('#match-date').addEventListener('change',e=>{state.date=e.target.value||localDate(new Date());$('#entry-date').value=`${state.date}T12:00`;loadMatches()});$('#day-today').addEventListener('click',()=>{state.date=localDate(new Date());$('#entry-date').value=`${state.date}T12:00`;loadMatches()});for(const [id,n] of [['day-prev',-1],['day-next',1]])$(`#${id}`).addEventListener('click',()=>{const d=new Date(`${state.date}T12:00:00`);d.setDate(d.getDate()+n);state.date=localDate(d);$('#entry-date').value=`${state.date}T12:00`;loadMatches()});
+    $('#match-date').value=state.date;$('#match-date').addEventListener('change',e=>{state.date=e.target.value||localDate(new Date());$('#entry-date').value=`${state.date}T12:00`;loadMatches()});
+    $('#fixture-search').addEventListener('input',applyFixtureSearch);
+    $('#featured-matches').addEventListener('click',e=>{const card=e.target.closest('[data-featured-match]');if(card)openMatchDetail(card.dataset.featuredMatch)});$('#day-today').addEventListener('click',()=>{state.date=localDate(new Date());$('#entry-date').value=`${state.date}T12:00`;loadMatches()});for(const [id,n] of [['day-prev',-1],['day-next',1]])$(`#${id}`).addEventListener('click',()=>{const d=new Date(`${state.date}T12:00:00`);d.setDate(d.getDate()+n);state.date=localDate(d);$('#entry-date').value=`${state.date}T12:00`;loadMatches()});
     $('#entry-competition').innerHTML=Object.values(competitions).filter(c=>c.id!=='all').map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');$('#entry-date').value=`${state.date}T12:00`;
     $('#fixtures').addEventListener('click',e=>{const card=e.target.closest('.fixture[data-match]');if(card)openMatchDetail(card.dataset.match)});
     $('#fixtures').addEventListener('keydown',e=>{const card=e.target.closest('.fixture[data-match]');if(card&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openMatchDetail(card.dataset.match)}});
