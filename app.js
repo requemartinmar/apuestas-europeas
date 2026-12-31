@@ -78,10 +78,28 @@ function renderRecent(home,away,statsH,statsA){
  const mk=(name,stats)=>'<div><h4>'+esc(name)+'</h4><div class="met">'+metrics.map((m,i)=>'<div><small>'+m[0]+'</small><b>'+fmt(stats[i])+'</b></div>').join('')+'</div></div>';
  $('recent').innerHTML='<h3>'+ic('bars')+'Estadísticas recientes <span class="unit">· últimos 5 partidos de la misma competición</span></h3><div class="rs">'+mk(home,statsH)+mk(away,statsA)+'</div>';
 }
-function renderKeys(m,snap,stats){
- const list=[];if(m.estado==='FINISHED')list.push('Partido finalizado: resultado registrado en la base de datos.');else list.push('Partido pendiente: el análisis se basa únicamente en históricos disponibles.');
- if(snap){const p=snap.prediction_payload||{},sm=p.sample||{};list.push('Muestra del modelo: '+(sm.home??'—')+' partidos locales y '+(sm.away??'—')+' visitantes.')}
- if(!stats)list.push(m.estado==='FINISHED'?'Estadísticas del encuentro aún no recibidas desde la fuente de datos.':'Estadísticas propias del encuentro pendientes: se incorporarán cuando se juegue y la fuente publique los datos.');
+function renderKeys(m,snap,stats,homeRows,awayRows,statsH,statsA){
+ const list=[];
+ const recent=(rows,tid)=>{const a=(rows||[]).slice().sort((x,y)=>new Date(y.fecha_utc)-new Date(x.fecha_utc));let gf=0,ga=0,w=0,d=0,l=0,n=0;const form=[];
+  a.forEach(x=>{const home=Number(x.equipo_local_id)===Number(tid),f=Number(home?x.goles_local:x.goles_visitante),c=Number(home?x.goles_visitante:x.goles_local);if(!Number.isFinite(f)||!Number.isFinite(c))return;n++;gf+=f;ga+=c;const r=f>c?'V':f===c?'E':'D';form.push(r);if(r==='V')w++;else if(r==='E')d++;else l++;});
+  return {n,gf:n?gf/n:null,ga:n?ga/n:null,form:form.join(' · '),w,d,l};
+ };
+ const h=recent(homeRows,teamId(m,'home')),a=recent(awayRows,teamId(m,'away'));
+ const home=teamName(m,'home'),away=teamName(m,'away');
+ const avgTxt=v=>v==null?'—':v.toFixed(2).replace('.',',');
+ if(h.n)list.push(home+' · últimos '+h.n+': '+h.form+'. Media de '+avgTxt(h.gf)+' goles a favor y '+avgTxt(h.ga)+' en contra.');
+ if(a.n)list.push(away+' · últimos '+a.n+': '+a.form+'. Media de '+avgTxt(a.gf)+' goles a favor y '+avgTxt(a.ga)+' en contra.');
+ if(h.n&&a.n){
+  const dg=h.gf-a.gf,dc=a.ga-h.ga;
+  if(Math.abs(dg)>=0.35)list.push((dg>0?home:away)+' llega con mejor producción goleadora reciente ('+avgTxt(Math.max(h.gf,a.gf))+' goles por partido frente a '+avgTxt(Math.min(h.gf,a.gf))+').');
+  if(Math.abs(dc)>=0.35)list.push((dc>0?home:away)+' presenta mejor registro defensivo reciente: encaja '+avgTxt(Math.min(h.ga,a.ga))+' goles por partido frente a '+avgTxt(Math.max(h.ga,a.ga))+'.');
+ }
+ const metric=(label,i,threshold)=>{const hv=statsH?.[i],av=statsA?.[i];if(hv==null||av==null||!Number.isFinite(Number(hv))||!Number.isFinite(Number(av))||Math.abs(Number(hv)-Number(av))<threshold)return;list.push((Number(hv)>Number(av)?home:away)+' promedia más '+label+' en sus últimos partidos ('+avgTxt(Number(hv))+' vs '+avgTxt(Number(av))+').');};
+ metric('tiros a puerta',2,0.8);metric('córners',3,1);
+ if(snap){const p=snap.prediction_payload||{},sm=p.sample||{};if(sm.home!=null||sm.away!=null)list.push('Muestra del modelo: '+(sm.home??'—')+' partidos locales y '+(sm.away??'—')+' visitantes.');}
+ if(!list.length)list.push('Aún no hay suficientes resultados históricos de esta competición para extraer claves fiables.');
+ if(m.estado==='FINISHED'&&!stats)list.push('Estadísticas del encuentro aún no recibidas desde la fuente de datos.');
+ if(m.estado!=='FINISHED')list.push('Partido pendiente: las estadísticas propias del encuentro se añadirán cuando se dispute y la fuente oficial las publique.');
  $('keys').innerHTML='<h3>'+ic('bulb')+'Claves del partido</h3><ul class="ck">'+list.map(x=>'<li>'+ic('check')+'<span>'+esc(x)+'</span></li>').join('')+'</ul>';
 }
 async function loadMatchDetails(m,version){
@@ -94,7 +112,7 @@ async function loadMatchDetails(m,version){
  if(version!==state.selectionVersion)return;
  if(snapR.error&&snapR.error.code!=='PGRST116')console.warn('Snapshots:',snapR.error.message);
  const snap=(snapR.data||[])[0]||null;state.prediction=snap;
- renderPred(snap);renderOdds(oddsR.data||[],m);renderKeys(m,snap,statsR.data);
+ renderPred(snap);renderOdds(oddsR.data||[],m);
  const hId=teamId(m,'home'),aId=teamId(m,'away');
  const [hR,aR]=await Promise.all([
   db.from('partidos').select('id,fecha_utc,goles_local,goles_visitante,equipo_local_id,equipo_visitante_id,estadisticas:estadisticas_partido(*)').eq('competid_id',m.competid_id).eq('temporada',m.temporada).eq('estado','FINISHED').or('equipo_local_id.eq.'+hId+',equipo_visitante_id.eq.'+hId).lt('fecha_utc',m.fecha_utc).order('fecha_utc',{ascending:false}).limit(5),
@@ -102,7 +120,7 @@ async function loadMatchDetails(m,version){
  ]);
  if(version!==state.selectionVersion)return;
  const calc=(rows,tid)=>{const s=rows||[];const st=x=>Array.isArray(x.estadisticas)?x.estadisticas[0]:x.estadisticas;return [avg(s.map(x=>({v:Number(x.equipo_local_id)===Number(tid)?x.goles_local:x.goles_visitante})), 'v'),avg(s.map(x=>({v:Number(x.equipo_local_id)===Number(tid)?st(x)?.tiros_totales_local:st(x)?.tiros_totales_visitante})), 'v'),avg(s.map(x=>({v:Number(x.equipo_local_id)===Number(tid)?st(x)?.tiros_puerta_local:st(x)?.tiros_puerta_visitante})), 'v'),avg(s.map(x=>({v:Number(x.equipo_local_id)===Number(tid)?st(x)?.corners_local:st(x)?.corners_visitante})), 'v'),avg(s.map(x=>({v:Number(x.equipo_local_id)===Number(tid)?(Number(st(x)?.tarjetas_amarillas_local||0)+Number(st(x)?.tarjetas_rojas_local||0)):(Number(st(x)?.tarjetas_amarillas_visitante||0)+Number(st(x)?.tarjetas_rojas_visitante||0))})), 'v')];};
- renderRecent(teamName(m,'home'),teamName(m,'away'),calc(hR.data,hId),calc(aR.data,aId));
+ const statsH=calc(hR.data,hId),statsA=calc(aR.data,aId);renderRecent(teamName(m,'home'),teamName(m,'away'),statsH,statsA);renderKeys(m,snap,statsR.data,hR.data,aR.data,statsH,statsA);
  if(statsR.data){$('recent').insertAdjacentHTML('beforeend','<p class="hint">Estadísticas del encuentro seleccionado · '+esc(statsR.data.fuente||'fuente no especificada')+'</p>')}
 }
 async function renderTable(m,version){
