@@ -1,0 +1,31 @@
+name: Recuperar historico de la temporada
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmar:
+        description: "Confirmo recuperar los resultados de toda la temporada actual en Supabase"
+        required: true
+        type: boolean
+        default: false
+
+jobs:
+  backfill:
+    if: ${{ inputs.confirmar }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Recuperar partidos y resultados desde el inicio de temporada
+        env:
+          SUPABASE_URL: https://ieqwkcznmbvewtavbpbn.supabase.co
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          SYNC_FUNCTION_SECRET: ${{ secrets.SYNC_FUNCTION_SECRET }}
+        run: |
+          test -n "$SUPABASE_ANON_KEY"
+          test -n "$SYNC_FUNCTION_SECRET"
+          curl --fail-with-body --silent --show-error \
+            -X POST "$SUPABASE_URL/functions/v1/sync-current-round" \
+            -H "apikey: $SUPABASE_ANON_KEY" \
+            -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            -H "x-sync-secret: $SYNC_FUNCTION_SECRET" \
+            -H "Content-Type: application/json" \
+            -d '{"full_season":true}' | tee resultado-backfill.json
