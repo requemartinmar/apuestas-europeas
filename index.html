@@ -1030,7 +1030,7 @@
     }
   }
 </style>
-  <style id="cancha-2-visual-refresh">\n
+  <style id="cancha-2-visual-refresh">
   /* CANCHA 2.0 · visual system refresh */
   :root{
     --bg:#070d18;--panel:#0e1929;--panel2:#142239;--line:#25364d;
@@ -1127,19 +1127,68 @@
     .fixture{padding:12px 9px}
     .top3-grid{grid-template-columns:1fr}
   }
-\n  </style>\n</head>
+\n  </style>\n
+<style id="cancha-dashboard-layout">
+  :root{--cancha-lime:#b8f36b;--cancha-bg:#080e18;--cancha-panel:#101b2b;--cancha-line:#25364b;--cancha-muted:#91a0b5}
+  body{background:radial-gradient(ellipse at 68% -12%,rgba(55,102,150,.18),transparent 35%),#080e18!important}
+  .shell{width:100%;max-width:1760px;margin:0 auto;padding:18px clamp(18px,2.6vw,42px) 54px}
+  .topbar{position:relative;z-index:5;display:flex;align-items:center;padding:3px 0 17px;border-bottom:1px solid rgba(148,170,198,.13)}
+  .brand{font-size:22px;letter-spacing:-.9px}.brand-mark{background:var(--cancha-lime);box-shadow:0 0 25px rgba(184,243,107,.16)}
+  .layout{display:grid!important;grid-template-columns:232px minmax(0,1fr)!important;gap:30px!important;align-items:start;padding-top:0!important}
+  .app-sidebar{position:sticky;top:18px;display:flex;flex-direction:column;min-width:0;height:calc(100vh - 36px);padding:24px 18px 18px 0;border-right:1px solid rgba(148,170,198,.13)}
+  .sidebar-section-label{padding:0 12px;color:#718198;font-size:10px;font-weight:800;letter-spacing:1.45px}
+  .product-nav{display:flex!important;flex-direction:column;align-items:stretch!important;gap:6px!important;overflow:visible!important;margin:16px 0 0!important;padding:0!important;border:0!important;background:transparent!important;position:static!important}
+  .product-nav-link{width:100%;justify-content:flex-start;gap:12px;padding:12px 13px!important;border:1px solid transparent!important;border-radius:10px!important;background:transparent;color:#9aa9bd;text-align:left;font-size:13px;font-weight:650;cursor:pointer}
+  .product-nav-link span{display:inline-grid;place-items:center;width:20px;font-size:16px;color:#8495aa}
+  .product-nav-link:hover{background:#121f30;border-color:#26394e!important;color:#eef4fb}
+  .product-nav-link.is-active{background:rgba(184,243,107,.10)!important;border-color:rgba(184,243,107,.22)!important;color:#eaffd7!important}
+  .product-nav-link.is-active span{color:var(--cancha-lime)}
+  .sidebar-note{display:flex;gap:10px;align-items:flex-start;margin:26px 5px 0;padding:13px 11px;border:1px solid #26384c;border-radius:11px;background:#0d1827}
+  .sidebar-note-dot{flex:0 0 7px;width:7px;height:7px;margin-top:5px;border-radius:50%;background:var(--cancha-lime);box-shadow:0 0 12px #b8f36b88}
+  .sidebar-note b,.sidebar-note small{display:block}.sidebar-note b{font-size:11px;color:#dfe9f4}.sidebar-note small{margin-top:3px;color:#8292a8;font-size:10px;line-height:1.45}
+  .sidebar-footer{margin-top:auto;padding:17px 12px 0;border-top:1px solid rgba(148,170,198,.12);color:#eaf1f8;font-size:12px;font-weight:850;letter-spacing:.1em}
+  .sidebar-footer span{color:var(--cancha-lime)}.sidebar-footer small{display:block;margin-top:4px;color:#718198;font-size:9px;font-weight:500;letter-spacing:.08em;text-transform:uppercase}
+  .main{width:100%;max-width:1480px;min-width:0;padding:8px 0 0}
+  .heading{align-items:flex-end;margin:3px 0 19px}
+  .heading h1{font-size:clamp(31px,3vw,42px);letter-spacing:-1.7px}
+  .heading p{max-width:720px}
+  .cancha-hero{min-height:180px;margin-bottom:20px}
+  .grid{display:grid!important;grid-template-columns:minmax(0,1.35fr) minmax(300px,.78fr)!important;grid-template-areas:"calendar summary" "predictions predictions" "comparison comparison" "stats stats";gap:17px!important;align-items:start}
+  #calendar{grid-area:calendar;min-width:0}#summary-card{grid-area:summary;min-width:0}
+  #predictions-card{grid-area:predictions;min-width:0}#comparison-card{grid-area:comparison;min-width:0}#stats-card{grid-area:stats;min-width:0}
+  #predictions-card,#comparison-card,#stats-card{grid-column:auto!important}
+  .card{min-width:0}.metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .oddster-bottom-nav{display:none!important}.responsible-note{margin-top:12px;text-align:center;font-size:10px}
+  @media(max-width:1050px){.layout{grid-template-columns:190px minmax(0,1fr)!important;gap:22px!important}.grid{grid-template-columns:minmax(0,1fr)!important;grid-template-areas:"calendar" "summary" "predictions" "comparison" "stats"!important}#calendar,#summary-card,#predictions-card,#comparison-card,#stats-card{grid-column:1!important}}
+  @media(max-width:700px){
+    .shell{padding:10px 12px 34px}.layout{display:block!important}
+    .app-sidebar{position:relative;top:auto;height:auto;padding:0 0 10px;border:0;border-bottom:1px solid rgba(148,170,198,.13);margin-bottom:15px}
+    .sidebar-section-label,.sidebar-note,.sidebar-footer{display:none}
+    .product-nav{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px!important;margin:0!important}
+    .product-nav-link{justify-content:center;gap:5px;padding:9px 5px!important;font-size:11px}
+    .product-nav-link span{width:auto;font-size:14px}.main{padding-top:0}.heading{margin-top:5px}
+    .cancha-hero{padding:18px 16px}.grid{gap:12px!important}.card{padding:14px}
+    .oddster-bottom-nav{display:none!important}
+  }
+</style>
+</head>
 <body>
   <div class="shell">
     <header class="topbar"><div class="brand"><span class="brand-mark">◉</span> Cancha <small>· análisis</small></div><div class="top-actions"><span class="source-pill" id="supabase-status"><i class="dot"></i> Conectando datos…</span><div class="avatar">P</div></div></header>
-    <nav class="product-nav" aria-label="Navegación principal">
-      <a class="product-nav-link is-active" href="#calendar"><span>▦</span> Partidos</a>
-      <a class="product-nav-link" href="#predictions-card"><span>✦</span> Top 3 / Análisis</a>
-      <a class="product-nav-link" href="#stats-card"><span>▤</span> Stats</a>
-      
-      <a class="product-nav-link" href="#personal-card"><span>◎</span> Cuenta</a>
-    </nav>
     <div class="layout">
-      <aside class="side"><div class="side-label">MI CUENTA</div><a class="nav" href="#personal-card"><span class="ico">✎</span> Añadir datos</a><a class="nav" href="#saved-card"><span class="ico">◷</span> Mis registros</a><div class="side-note"><b>Datos verificables</b>Las estadísticas ausentes se dejan en blanco. Tus apuntes manuales se guardan en este navegador.</div></aside>
+      <aside class="app-sidebar" aria-label="Navegación CANCHA">
+        <div class="sidebar-section-label">MENÚ PRINCIPAL</div>
+        <nav class="product-nav" aria-label="Navegación principal">
+          <button type="button" class="product-nav-link is-active" data-tab="home"><span>⌂</span> Inicio</button>
+          <button type="button" class="product-nav-link" data-tab="matches"><span>⚽</span> Partidos</button>
+          <button type="button" class="product-nav-link" data-tab="predictions"><span>✦</span> Predicciones</button>
+          <button type="button" class="product-nav-link" data-tab="stats"><span>▤</span> Estadísticas</button>
+          <button type="button" class="product-nav-link" data-tab="leagues"><span>🏆</span> Ligas</button>
+          <button type="button" class="product-nav-link" data-tab="history"><span>◷</span> Histórico</button>
+        </nav>
+        <div class="sidebar-note"><span class="sidebar-note-dot"></span><div><b>Datos verificables</b><small>Sin estadísticas ni cuotas inventadas.</small></div></div>
+        <div class="sidebar-footer">CANCHA <span>2.0</span><small>Match intelligence</small></div>
+      </aside>
       <main class="main">
         
         <div class="heading"><div><div class="eyebrow">Centro de análisis</div><h1>CANCHA 2.0</h1><p>Inteligencia deportiva para analizar partidos, estadísticas y mercados con datos verificables.</p><span class="demo-banner" id="demo-banner" role="status">Datos de ejemplo</span></div><div class="date">TEMPORADA ACTUAL<br><strong id="season-label" style="color:#dce7f5;font-size:13px">2026/27</strong></div></div>
@@ -1150,7 +1199,7 @@
           <section class="card" id="calendar"><div class="card-title"><div><h2 id="matchTitle">Partidos de hoy</h2><span class="subtle">Jornada diaria de las competiciones seleccionadas</span></div><div class="day-control"><button id="day-prev" aria-label="Día anterior">‹</button><input id="match-date" type="date" aria-label="Fecha de partidos"><button id="day-next" aria-label="Día siguiente">›</button><button id="day-today">Hoy</button></div></div><div class="today-label">● <span id="day-label">Hoy</span> · hora peninsular</div><div id="fixtures" class="empty"><div><div class="empty-icon">⚽</div><h3 id="connection-title">Comprobando base de datos</h3><p id="connection-description">Consultando la jornada seleccionada en Supabase.</p><span class="hint" id="connection-hint">Sin resultados ficticios · Sin cuotas inventadas</span></div></div><p id="connection-message" class="connection-message" role="status" aria-live="polite"></p></section>
           <section class="card wide" id="predictions-card"><div class="card-title"><div><h2>✦ Top 3 · Señales estadísticas</h2><span class="subtle">Los tres próximos partidos con mejores referencias históricas en la fecha seleccionada</span></div><span class="not-ready" id="top3-status">Calculando</span></div><div id="top3-list"><p class="muted-note">Buscando señales en el histórico de Supabase…</p></div><details class="disclosure"><summary>ⓘ Cómo se calcula el modelo</summary><div class="disclosure-content"><p class="muted-note">El modelo Poisson estima goles a partir del ataque reciente y la defensa del rival. Es una referencia estadística orientativa, no una probabilidad calibrada ni una garantía de resultado. Consulta la muestra de partidos que acompaña a cada análisis.</p></div></details><div style="height:1px;background:#26364b;margin:20px 0"></div><div class="card-title"><div><h2>Referencias estadísticas por partido</h2><span class="subtle">Forma reciente de ambos equipos y rendimiento local / visitante</span></div><span class="not-ready" id="predictions-status">Calculando</span></div><div id="predicciones"><p class="muted-note">Consultando el histórico de la competición…</p></div><p class="muted-note">Estimaciones calculadas con hasta los últimos 12 partidos de cada equipo, dando más peso a sus encuentros como local o visitante. Muestra mínima: 5 partidos por equipo. El histórico individual disponible cubre LaLiga, Premier League, Bundesliga y Serie A; en otras competiciones no se inventan datos.</p><div class="bookmaker-panel"><div class="card-title"><div><h2>◉ Cuotas reales · Comparador de casas</h2><span class="subtle">Betfair · Bet365</span></div><button class="action-btn" id="refresh-bookmaker-odds" type="button">Actualizar cuotas</button></div><p class="muted-note">Datos recibidos de la fuente de cuotas. Betfair se muestra como Exchange; no se sustituye por Betfair Sportsbook. Si una casa o mercado no ofrece precio, aparecerá «—».</p><div id="bookmaker-odds"><p class="muted-note">Esperando consulta de cuotas reales. No se mostrarán ejemplos ni estimaciones como si fueran precios.</p></div><p class="muted-note" id="bookmaker-odds-source">Fuente: OddsPapi · cuotas prepartido; actualización limitada por el plan gratuito.</p><div class="historical-panel" style="margin-top:18px;padding-top:16px;border-top:1px solid #26364b"><div class="card-title"><div><h3 style="margin:0">Histórico de cuotas · evolución</h3><span class="subtle">Apertura, movimientos y últimas cuotas registradas para un partido asociado previamente a OddsPapi.</span></div></div><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0"><select id="historical-match-select" class="match-picker" style="flex:1;min-width:220px"><option value="">Selecciona un partido</option></select><button class="action-btn" id="load-historical-odds" type="button">Consultar histórico</button></div><div id="historical-odds-result"><p class="muted-note">Selecciona un partido para consultar su histórico. Solo se mostrarán movimientos recibidos de OddsPapi.</p></div></div></div></section>
           <section class="card wide" id="comparison-card"><div class="card-title"><div><h2>◉ Comparativa · Pronóstico vs realidad</h2><span class="subtle">Aciertos del modelo y diferencia frente a las estadísticas finales</span></div><span class="not-ready" id="comparison-status">Cargando</span></div><div id="comparison-summary" class="comparison-grid"><div class="comparison-metric"><span>Pronósticos guardados</span><strong>—</strong></div></div><div class="table-wrap" style="margin-top:14px"><table class="comparison-table"><thead><tr><th>PARTIDO</th><th>PRONÓSTICO</th><th>RESULTADO</th><th>ESTADO</th><th>ERROR GOLES</th></tr></thead><tbody id="comparison-body"><tr><td colspan="5" style="text-align:center;color:#77889f;padding:18px">Consultando comparativas.</td></tr></tbody></table></div><p class="muted-note">Los pronósticos se guardan una sola vez antes del inicio. Los resultados se completan desde partidos y estadísticas verificadas; los mercados sin datos reales no cuentan como aciertos ni errores.</p></section>
-          <section class="card"><div class="card-title"><h2>Resumen de competición</h2><span class="status" id="sync-status">Cargando</span></div><div class="metric-grid"><div class="metric"><span>Jornada seleccionada</span><strong class="muted" id="metric-round">—</strong></div><div class="metric"><span>Partidos disputados</span><strong class="muted" id="metric-finished">—</strong></div><div class="metric"><span>Equipos en competición</span><strong class="muted" id="metric-teams">—</strong></div><div class="metric"><span>Última actualización</span><strong class="muted" id="metric-updated">—</strong></div></div><div class="notice"><span class="notice-icon">ⓘ</span><div><b>Las cuotas dependen de una fuente autorizada.</b><br>Se guardarán con proveedor y hora de captura para distinguirlas de las estadísticas del partido.</div></div></section>
+          <section class="card" id="summary-card"><div class="card-title"><h2>Resumen de competición</h2><span class="status" id="sync-status">Cargando</span></div><div class="metric-grid"><div class="metric"><span>Jornada seleccionada</span><strong class="muted" id="metric-round">—</strong></div><div class="metric"><span>Partidos disputados</span><strong class="muted" id="metric-finished">—</strong></div><div class="metric"><span>Equipos en competición</span><strong class="muted" id="metric-teams">—</strong></div><div class="metric"><span>Última actualización</span><strong class="muted" id="metric-updated">—</strong></div></div><div class="notice"><span class="notice-icon">ⓘ</span><div><b>Las cuotas dependen de una fuente autorizada.</b><br>Se guardarán con proveedor y hora de captura para distinguirlas de las estadísticas del partido.</div></div></section>
           <section class="card wide" id="stats-card"><div class="card-title"><div><h2>Estadísticas por partido</h2><span class="subtle">Posesión · remates · córners · tarjetas · faltas</span></div><span class="not-ready" id="stats-status">Sin datos</span></div><div class="table-wrap"><table><thead><tr><th>COMPETICIÓN / PARTIDO</th><th>MARCADOR</th><th>POSESIÓN</th><th>REMATES</th><th>A PUERTA</th><th>CÓRNERS</th><th>TARJETAS</th><th>FALTAS</th><th>FUENTE</th></tr></thead><tbody id="stats-body"><tr><td colspan="9" style="text-align:center;color:#77889f;padding:22px">Todavía no hay estadísticas verificadas.</td></tr></tbody></table></div><p class="muted-note">Las estadísticas se incorporan desde fuentes disponibles y se muestran solo cuando hay datos verificables. Pulsa cualquier partido para abrir su ficha postpartido.</p></section>
           <section class="card personal" id="personal-card"><div class="card-title"><div><h2>Añadir estadísticas de un partido</h2><span class="subtle">Manual o leyendo una captura; revisa y corrige los campos antes de guardar.</span></div></div><label class="span4 muted-note">Partido de la fecha elegida (opcional)<select id="match-picker" class="match-picker"><option value="">Introducir equipos manualmente</option></select></label><div class="personal-grid"><label>Competición<select id="entry-competition"></select></label><label>Fecha y hora<input id="entry-date" type="datetime-local"></label><label>Equipo local<input id="entry-home" placeholder="Equipo local"></label><label>Equipo visitante<input id="entry-away" placeholder="Equipo visitante"></label><label>Goles local<input id="entry-home-goals" type="number" min="0" placeholder="—"></label><label>Goles visitante<input id="entry-away-goals" type="number" min="0" placeholder="—"></label><label>Posesión local %<input id="entry-pos-home" type="number" min="0" max="100" step="0.1"></label><label>Posesión visitante %<input id="entry-pos-away" type="number" min="0" max="100" step="0.1"></label><label>Tiros a puerta local<input id="entry-shots-home" type="number" min="0"></label><label>Tiros a puerta visitante<input id="entry-shots-away" type="number" min="0"></label><label>Córners local<input id="entry-corners-home" type="number" min="0"></label><label>Córners visitante<input id="entry-corners-away" type="number" min="0"></label><label>Amarillas local<input id="entry-yellow-home" type="number" min="0"></label><label>Amarillas visitante<input id="entry-yellow-away" type="number" min="0"></label><label>Rojas local<input id="entry-red-home" type="number" min="0"></label><label>Rojas visitante<input id="entry-red-away" type="number" min="0"></label><label class="span4">Notas para futuros análisis<textarea id="entry-notes" placeholder="Fuente de la captura, observaciones del partido…"></textarea></label><label class="span4">Captura del partido<input id="match-image" type="file" accept="image/*" capture="environment"><img id="image-preview" class="upload-preview" alt="Vista previa de la captura"><div class="personal-actions"><button type="button" class="action-btn" id="read-image">Leer texto de la captura</button><span id="ocr-status" class="muted-note">El OCR se ejecuta en este navegador; comprueba las cifras reconocidas.</span></div></label><label class="span4">Texto reconocido (editable)<textarea id="ocr-text" placeholder="El texto de la imagen aparecerá aquí; comprueba los datos y rellena los campos arriba."></textarea></label></div><div class="personal-actions"><button class="action-btn" id="save-entry" type="button">Guardar registro</button><button class="action-btn" id="clear-entry" type="button">Limpiar formulario</button><span id="save-status" class="muted-note" role="status"></span></div><p class="muted-note">Los registros personales se guardan en el almacenamiento de este navegador y no se envían a Supabase. La captura permanece en el dispositivo.</p></section>
           <section class="card personal" id="saved-card"><div class="card-title"><div><h2>Mis registros</h2><span class="subtle">Apuntes locales disponibles para tus futuros análisis</span></div><span class="not-ready" id="saved-count">0 registros</span></div><div id="saved-records"><p class="muted-note">Todavía no has guardado registros.</p></div></section>
@@ -2073,10 +2122,12 @@
 <script id="oddster-ui-script">
 (function () {
   const TABS = [
+    { id: "home", label: "Inicio", icon: "⌂" },
     { id: "matches", label: "Partidos", icon: "⚽" },
-    { id: "predictions", label: "Pronósticos", icon: "🎯" },
-    { id: "stats", label: "Estadísticas", icon: "📊" },
-    { id: "leagues", label: "Ligas", icon: "🏆" }
+    { id: "predictions", label: "Predicciones", icon: "✦" },
+    { id: "stats", label: "Estadísticas", icon: "▤" },
+    { id: "leagues", label: "Ligas", icon: "🏆" },
+    { id: "history", label: "Histórico", icon: "◷" }
   ];
 
   // Crear tarjeta de Ligas (Clasificación y rachas) dentro de .grid
@@ -2111,7 +2162,7 @@
     grid.appendChild(leaguesCard);
   }
 
-  // Reemplazar navegación superior con las 4 pestañas
+  // La navegación principal se conserva en el rail lateral del dashboard.
   const topNav = document.querySelector(".product-nav");
   if (topNav) {
     topNav.innerHTML = TABS.map((t, i) =>
@@ -2263,19 +2314,18 @@ const leagues = [...grouped.keys()].sort((a, b) => {
     document.querySelectorAll("[data-tab]").forEach((el) => {
       el.classList.toggle("is-active", el.dataset.tab === tabId);
     });
-
     const allCards = Array.from(document.querySelectorAll(".grid > .card, .grid > details.disclosure"));
     allCards.forEach((card) => {
       const id = card.id || "";
       let show = false;
-      if (tabId === "matches") show = (id === "calendar");
-      else if (tabId === "predictions") show = (id === "predictions-card" || id === "comparison-card" || card.tagName === "DETAILS");
-      else if (tabId === "stats") show = (id === "comp-aciertos-card" || id === "sportmonks-props-card" || id === "top-averages-card" || id === "stats-card" || id === "personal-card" || id === "saved-card");
-      else if (tabId === "value") show = (id === "value-pinnacle-card");
-      else if (tabId === "leagues") show = (id === "leagues-card");
+      if (tabId === "home") show = ["calendar", "summary-card", "predictions-card"].includes(id);
+      else if (tabId === "matches") show = id === "calendar";
+      else if (tabId === "predictions") show = id === "predictions-card";
+      else if (tabId === "stats") show = ["stats-card", "top-averages-card", "sportmonks-props-card", "comp-aciertos-card"].includes(id);
+      else if (tabId === "leagues") show = id === "leagues-card";
+      else if (tabId === "history") show = id === "comparison-card";
       card.classList.toggle("oddster-hidden", !show);
     });
-
     if (tabId === "leagues") loadLeaguesOnce();
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
