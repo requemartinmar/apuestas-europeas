@@ -106,7 +106,7 @@ async function renderScorers(m){
  const ids=(games||[]).map(x=>x.id);if(!ids.length){$('scorers').innerHTML=empty('Goleadores','No hay partidos finalizados para esta competición.');return}
  const {data,error}=await db.from('partido_eventos').select('jugador,equipo,tipo,detalle').in('partido_id',ids).limit(5000);
  if(error)throw error;
- const counts=new Map();(data||[]).forEach(x=>{const t=String(x.tipo||'').toLowerCase()+' '+String(x.detalle||'').toLowerCase();if(!/goal|gol|penalt[ií] convertido|own goal|autogol/.test(t)||!x.jugador)return;const k=x.jugador;counts.set(k,(counts.get(k)||0)+1)});
+ const counts=new Map();(data||[]).forEach(x=>{const t=String(x.tipo||'').toLowerCase()+' '+String(x.detalle||'').toLowerCase();if(/own goal|autogol/.test(t)||!/goal|gol|penalt[ií] convertido/.test(t)||!x.jugador)return;const k=x.jugador;counts.set(k,(counts.get(k)||0)+1)});
  const top=[...counts].sort((a,b)=>b[1]-a[1]).slice(0,5);
  $('scorers').innerHTML='<h3>'+ic('ball')+'Goleadores · '+esc(compName(m.competid_id))+'</h3>'+(top.length?'<div class="tw"><table class="lt"><thead><tr><th>#</th><th>Jugador</th><th>G</th></tr></thead><tbody>'+top.map((x,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(x[0])+'</td><td><b>'+x[1]+'</b></td></tr>').join('')+'</tbody></table></div><p class="hint">Contados desde eventos guardados en Supabase.</p>':empty('Goleadores no disponibles','No se han encontrado eventos de gol registrados para esta competición.')) ;
 }
