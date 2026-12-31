@@ -1030,7 +1030,104 @@
     }
   }
 </style>
-</head>
+  <style id="cancha-2-visual-refresh">\n
+  /* CANCHA 2.0 · visual system refresh */
+  :root{
+    --bg:#070d18;--panel:#0e1929;--panel2:#142239;--line:#25364d;
+    --muted:#91a1b7;--text:#f2f6fc;--green:#a8ef61;--accent:#a8ef61;
+    --blue:#72b7ff;--surface:#0b1524;
+  }
+  body{
+    background:
+      radial-gradient(ellipse at 78% -12%,rgba(55,102,150,.22),transparent 34%),
+      radial-gradient(ellipse at 12% 18%,rgba(62,115,78,.10),transparent 30%),
+      var(--bg);
+  }
+  .shell{max-width:1540px;padding:20px clamp(16px,3vw,44px) 64px}
+  .topbar{position:relative;padding:5px 0 17px;border-bottom:1px solid rgba(148,170,198,.14)}
+  .brand{font-size:22px;letter-spacing:-.9px}
+  .brand-mark{width:39px;height:39px;border-radius:13px;box-shadow:0 0 24px rgba(168,239,97,.18)}
+  .product-nav{position:sticky;top:0;z-index:30;background:rgba(7,13,24,.88);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);padding:10px 0 13px;margin-bottom:21px;border-bottom:1px solid rgba(148,170,198,.12)}
+  .product-nav-link{padding:10px 16px;border:1px solid transparent}
+  .product-nav-link.is-active{background:rgba(168,239,97,.11);border-color:rgba(168,239,97,.24);color:#eaffd4}
+  .product-nav-link.is-active span{color:var(--green)}
+  .heading{margin:8px 0 20px}
+  .heading h1{font-size:clamp(30px,3.4vw,43px);letter-spacing:-1.8px}
+  .heading p{max-width:720px;line-height:1.65}
+  .cancha-hero{
+    position:relative;overflow:hidden;isolation:isolate;
+    min-height:188px;margin:0 0 19px;padding:26px 30px;
+    display:flex;align-items:center;justify-content:space-between;gap:24px;
+    border:1px solid #30445c;border-radius:18px;
+    background:linear-gradient(112deg,rgba(18,37,56,.98),rgba(12,24,39,.96) 58%,rgba(20,43,50,.92));
+    box-shadow:0 18px 48px rgba(0,0,0,.2);
+  }
+  .cancha-hero:after{content:"";position:absolute;inset:0;z-index:-1;opacity:.24;background:radial-gradient(ellipse at 83% 45%,rgba(168,239,97,.22),transparent 32%),linear-gradient(120deg,transparent 55%,rgba(117,166,218,.12))}
+  .cancha-hero-copy{max-width:720px}
+  .cancha-hero-copy h2{font-size:clamp(22px,2.4vw,31px);letter-spacing:-1px;line-height:1.17;margin:8px 0}
+  .cancha-hero-copy h2 em{font-style:normal;color:var(--green)}
+  .cancha-hero-copy p{color:#a7b6c9;max-width:610px;line-height:1.65}
+  .cancha-hero-tags{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+  .cancha-hero-tags span{padding:6px 10px;border:1px solid #344b5c;border-radius:30px;background:#0b1928;color:#c5d5e5;font-size:10px}
+  .cancha-hero-art{opacity:.9}
+  .hero-ball{filter:drop-shadow(0 10px 22px rgba(0,0,0,.45));font-size:76px}
+  .hero-chip{border-color:#49624b;background:#12271e;color:#c9f39d}
+  .leaguebar{padding-bottom:17px}
+  .league{border-radius:30px;padding:9px 15px}
+  .league.active{background:var(--green);border-color:var(--green);color:#13200d}
+  .grid{gap:17px}
+  .card{background:linear-gradient(155deg,rgba(17,30,48,.98),rgba(11,21,35,.98));border-color:#263950;border-radius:16px;padding:20px;box-shadow:0 12px 32px rgba(0,0,0,.14)}
+  .card-title h2{font-size:15px;letter-spacing:-.3px}
+  .card-title{align-items:center}
+  #calendar{background:linear-gradient(145deg,#122238,#0e1929 70%);border-color:#314a61}
+  #calendar .card-title h2{font-size:17px}
+  .fixture{background:#0b1727;border-color:#263b53;border-radius:13px;padding:15px 16px}
+  .fixture:hover{border-color:#8ebd65;box-shadow:0 8px 22px rgba(0,0,0,.2)}
+  .fixture-score{font-variant-numeric:tabular-nums}
+  #predictions-card{border-color:#3a503e;background:linear-gradient(145deg,rgba(19,38,31,.96),rgba(12,24,36,.98) 54%,rgba(12,22,36,.98))}
+  #predictions-card>.card-title:first-child h2{color:#eaffd7}
+  .pr-card{background:rgba(8,19,31,.72);border-color:#30465b;border-radius:14px}
+  .pr-card:hover{border-color:#78985a;box-shadow:0 10px 25px rgba(0,0,0,.2)}
+  .top3-card{background:linear-gradient(145deg,#15283a,#101c2c);border-color:#3a5265;border-radius:14px}
+  .top3-score{color:var(--green)}
+  .metric,.comparison-metric{background:#0b1727;border-color:#293d54;border-radius:12px}
+  .table-wrap{border-color:#2a3d54;border-radius:12px}
+  th{letter-spacing:.045em;font-size:10px;text-transform:uppercase}
+  td{font-variant-numeric:tabular-nums}
+  .action-btn,.day-control button{border-radius:9px}
+  .action-btn:focus-visible,.day-control button:focus-visible,.product-nav-link:focus-visible,.league:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+  .status,.not-ready{border-radius:30px}
+  .notice{border-radius:12px}
+  .match-modal-panel{border:1px solid #3b5068;box-shadow:0 25px 80px #000b}
+  .foot,.responsible-note{color:#73849b}
+  /* El formulario manual antiguo se conserva en el DOM por compatibilidad,
+     pero deja de ocupar espacio en la experiencia principal. */
+  #personal-card,.product-nav-link[href="#personal-card"]{display:none!important}
+  @media(min-width:1200px){
+    .grid{grid-template-columns:minmax(0,1.55fr) minmax(330px,.8fr)}
+    #predictions-card,#comparison-card,#stats-card{grid-column:1/-1}
+  }
+  @media(max-width:900px){
+    .shell{padding:16px 18px 46px}
+    .cancha-hero{padding:22px}
+    .grid{grid-template-columns:1fr}
+  }
+  @media(max-width:600px){
+    .shell{padding:10px 12px 34px}
+    .topbar{padding-bottom:12px}
+    .brand{font-size:19px}
+    .product-nav{top:0;margin-left:-12px;margin-right:-12px;padding:7px 5px 10px}
+    .product-nav-link{border:0}
+    .cancha-hero{min-height:0;padding:19px 17px;border-radius:14px}
+    .cancha-hero-copy h2{font-size:22px}
+    .cancha-hero-copy p{font-size:12px}
+    .cancha-hero-art{display:none}
+    .card{padding:14px;border-radius:13px}
+    .card-title{align-items:flex-start}
+    .fixture{padding:12px 9px}
+    .top3-grid{grid-template-columns:1fr}
+  }
+\n  </style>\n</head>
 <body>
   <div class="shell">
     <header class="topbar"><div class="brand"><span class="brand-mark">◉</span> Cancha <small>· análisis</small></div><div class="top-actions"><span class="source-pill" id="supabase-status"><i class="dot"></i> Conectando datos…</span><div class="avatar">P</div></div></header>
