@@ -56,11 +56,21 @@ function renderPred(snap){
  const rows=[['1 · Local',x.home_win_pct],['X · Empate',x.draw_pct],['2 · Visitante',x.away_win_pct],['+1,5 goles',x.over_1_5_pct],['+2,5 goles',x.over_2_5_pct],['Ambos marcan',x.btts_pct]];
  $('pred').innerHTML='<h3>'+ic('chart')+'Predicciones CANCHA</h3>'+rows.map(r=>'<div class="pr"><div class="t"><span>'+r[0]+'</span><span>'+pct(r[1])+'</span></div>'+ (r[1]==null?'<p class="hint">No disponible</p>':'<div class="bar"><i style="width:'+Math.max(0,Math.min(100,Number(r[1])))+'%"></i></div>')+'</div>').join('')+'<div class="cf">'+ic('shield')+'Confianza: '+(Math.min(Number(sample.home),Number(sample.away))>=10?'Muestra ≥ 10':'Muestra limitada')+'</div><p class="hint">Marcador estimado: '+esc(payload.scoreline||'No disponible')+' · Muestra local '+esc(sample.home)+' / visitante '+esc(sample.away)+'</p>';
 }
-function renderOdds(rows){
- const allowed=(rows||[]).filter(r=>/betfair|bet365/i.test(r.casa_apuestas||r.proveedor||''));
- const map=new Map();allowed.sort((a,b)=>new Date(b.hora_captura||0)-new Date(a.hora_captura||0)).forEach(r=>{const k=r.casa_apuestas||r.proveedor;if(!map.has(k))map.set(k,[]);map.get(k).push(r)});
- const lines=[];map.forEach((items,k)=>{const vals={};items.forEach(r=>{const m=String(r.mercado||'').toLowerCase(),s=String(r.seleccion||'').toLowerCase();if(m.includes('1x2')||m.includes('h2h')){if(['1','home','local'].includes(s))vals.one=r.cuota;if(['x','draw','empate'].includes(s))vals.draw=r.cuota;if(['2','away','visitante'].includes(s))vals.two=r.cuota}});lines.push([k,vals.one,vals.draw,vals.two])});
- $('odds').innerHTML='<h3>'+ic('bars')+'Cuotas de mercado</h3>'+(lines.length?'<div class="tw"><table class="od"><thead><tr><th>Casa</th><th>1</th><th>X</th><th>2</th></tr></thead><tbody>'+lines.map(r=>'<tr><td>'+esc(r[0])+'</td><td>'+fmt(r[1],2)+'</td><td>'+fmt(r[2],2)+'</td><td>'+fmt(r[3],2)+'</td></tr>').join('')+'</tbody></table></div><p class="hint">Última captura disponible · Betfair / Bet365</p>':empty('Cuotas no disponibles','No hay cuotas actuales de Betfair o Bet365 para este partido.'));
+function renderOdds(rows,match){
+ const home=String(teamName(match,'home')||'').toLowerCase().replace(/\\b(fc|cf|afc|cfc|sc)\\b/g,'').trim();
+ const away=String(teamName(match,'away')||'').toLowerCase().replace(/\\b(fc|cf|afc|cfc|sc)\\b/g,'').trim();
+ const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/\\b(fc|cf|afc|cfc|sc)\\b/g,'').replace(/[^a-z0-9 ]/g,' ').replace(/\\s+/g,' ').trim();
+ const matchName=(selection,name)=>{const a=norm(selection),b=norm(name);return !!a&&!!b&&(a===b||a.startsWith(b)||b.startsWith(a))};
+ const allowed=(rows||[]).filter(r=>/betfair|bet365/i.test(r.casa_apuestas||r.proveedor||'')&&!/lay/i.test(r.mercado||'')&&(/1x2|h2h|resultado/i.test(r.mercado||'')));
+ const newest=allowed.reduce((v,r)=>Math.max(v,new Date(r.hora_captura||0).getTime()||0),0);
+ const fresh=allowed.filter(r=>new Date(r.hora_captura||0).getTime()>=Date.now()-24*60*60*1000);
+ if(!fresh.length){
+  const stamp=newest?new Date(newest).toLocaleString('es-ES'):'sin captura registrada';
+  $('odds').innerHTML='<h3>'+ic('bars')+'Cuotas de mercado</h3>'+empty('No hay cuotas recientes','La última captura disponible es '+stamp+'. No se muestran como cuotas actuales.');return;
+ }
+ const map=new Map();fresh.sort((a,b)=>new Date(b.hora_captura||0)-new Date(a.hora_captura||0)).forEach(r=>{const k=r.casa_apuestas||r.proveedor;if(!map.has(k))map.set(k,[]);map.get(k).push(r)});
+ const lines=[];map.forEach((items,k)=>{const vals={};items.forEach(r=>{const s=String(r.seleccion||'').toLowerCase().trim();if(['x','draw','empate'].includes(s))vals.draw=r.cuota;else if(matchName(s,home))vals.one=r.cuota;else if(matchName(s,away))vals.two=r.cuota});lines.push([k,vals.one,vals.draw,vals.two])});
+ $('odds').innerHTML='<h3>'+ic('bars')+'Cuotas de mercado</h3>'+(lines.length?'<div class="tw"><table class="od"><thead><tr><th>Casa</th><th>1</th><th>X</th><th>2</th></tr></thead><tbody>'+lines.map(r=>'<tr><td>'+esc(r[0])+'</td><td>'+fmt(r[1],2)+'</td><td>'+fmt(r[2],2)+'</td><td>'+fmt(r[3],2)+'</td></tr>').join('')+'</tbody></table></div><p class="hint">Capturas de las últimas 24 horas · Betfair / Bet365</p>':empty('Cuotas no disponibles','No hay cuotas 1X2 válidas para este partido.'));
 }
 function avg(list,key){const v=list.map(x=>x?.[key]).filter(x=>x!=null&&Number.isFinite(Number(x))).map(Number);return v.length? v.reduce((a,b)=>a+b,0)/v.length:null}
 function renderRecent(home,away,statsH,statsA){
@@ -83,7 +93,7 @@ async function loadMatchDetails(m){
  ]);
  if(snapR.error&&snapR.error.code!=='PGRST116')console.warn('Snapshots:',snapR.error.message);
  const snap=(snapR.data||[])[0]||null;state.prediction=snap;
- renderPred(snap);renderOdds(oddsR.data||[]);renderKeys(m,snap,statsR.data);
+ renderPred(snap);renderOdds(oddsR.data||[],m);renderKeys(m,snap,statsR.data);
  const hId=teamId(m,'home'),aId=teamId(m,'away');
  const [hR,aR]=await Promise.all([
   db.from('partidos').select('id,fecha_utc,goles_local,goles_visitante,equipo_local_id,equipo_visitante_id,estadisticas:estadisticas_partido(*)').eq('competid_id',m.competid_id).eq('temporada',m.temporada).eq('estado','FINISHED').or('equipo_local_id.eq.'+hId+',equipo_visitante_id.eq.'+hId).lt('fecha_utc',m.fecha_utc).order('fecha_utc',{ascending:false}).limit(5),
@@ -114,7 +124,7 @@ async function renderPerformance(){
  const {data,error}=await db.from('cancha_prediction_snapshots').select('status,actual_payload,prediction_payload').eq('status','SETTLED').limit(1000);
  if(error){$('perf').innerHTML=empty('Rendimiento del modelo','No se pudo consultar el histórico de predicciones.');return}
  const rows=data||[];
- $('perf').innerHTML='<h3>'+ic('trend')+'Rendimiento del modelo</h3><div class="pf"><div><div class="big">'+rows.length+'</div><div style="margin-top:6px">Predicciones liquidadas</div></div><ul><li>'+ic('check')+'Datos reales contrastados</li><li>'+ic('check')+'Sin métricas inventadas</li></ul></div><p class="hint">'+(rows.length?'El panel mostrará métricas cuando haya resultados y predicciones comparables suficientes.':'Aún no hay predicciones liquidadas para calcular precisión.')+'</p>';
+ $('perf').innerHTML='<h3>'+ic('trend')+'Rendimiento del modelo</h3><div class="pf"><div><div class="big">'+rows.length+'</div><div style="margin-top:6px">Predicciones liquidadas</div></div><ul><li>'+ic('check')+'Registros guardados</li><li>'+ic('info')+'Precisión pendiente de cálculo</li></ul></div><p class="hint">'+(rows.length?'Hay predicciones liquidadas, pero aún no se presenta un porcentaje de acierto sin comparar sus pronósticos con los resultados reales.':'Aún no hay predicciones liquidadas para calcular precisión.')+'</p>';
 }
 async function loadDay(){
  const matches=state.matches.filter(m=>dateKey(m.fecha_utc)===state.selectedDate);
