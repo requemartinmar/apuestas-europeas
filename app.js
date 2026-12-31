@@ -133,7 +133,8 @@ async function loadMatchDetails(m,version){
      const all=rows.filter(x=>valid(x)&&x.match_date<dateKey(m.fecha_utc)&&(x.home_team===name||x.away_team===name)).slice(0,12);
      const at=all.filter(x=>venue==='home'?x.home_team===name:x.away_team===name).slice(0,8);
      const val=(x,k)=>{const isHome=x.home_team===name;if(k==='gf')return isHome?x.home_goals:x.away_goals;if(k==='ga')return isHome?x.away_goals:x.home_goals;if(k==='shots')return isHome?x.home_shots:x.away_shots;if(k==='sot')return isHome?x.home_shots_on_target:x.away_shots_on_target;if(k==='corner')return isHome?x.home_corners:x.away_corners;if(k==='card'){const y=isHome?x.home_yellow:x.away_yellow,z=isHome?x.home_red:x.away_red;return y==null&&z==null?null:Number(y??0)+Number(z??0)}return null};
-     const metric=k=>{const x=avg(all.map(r=>val(r,k))),y=avg(at.map(r=>val(r,k)));return y!=null&&at.length>=3&&x!=null?.7*y+.3*x:y??x};
+     const mean=values=>{const nums=values.filter(v=>v!=null&&Number.isFinite(Number(v))).map(Number);return nums.length?nums.reduce((sum,v)=>sum+v,0)/nums.length:null};
+     const metric=k=>{const x=mean(all.map(r=>val(r,k))),y=mean(at.map(r=>val(r,k)));return y!=null&&at.length>=3&&x!=null?.7*y+.3*x:y??x};
      return {n:all.length,gf:metric('gf'),ga:metric('ga'),shots:metric('shots'),sot:metric('sot'),corner:metric('corner'),card:metric('card')};
     };
     const h=team(ah.hist_team,'home'),a=team(aa.hist_team,'away');model={h,a};
