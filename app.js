@@ -75,7 +75,7 @@ function renderOdds(rows,match){
 function avg(list,key){const v=list.map(x=>x?.[key]).filter(x=>x!=null&&Number.isFinite(Number(x))).map(Number);return v.length? v.reduce((a,b)=>a+b,0)/v.length:null}
 function renderRecent(home,away,statsH,statsA){
  const metrics=[['Goles', 'gf'],['Tiros','shots'],['T. puerta','sot'],['Córners','corners'],['Tarjetas','cards']];
- const mk=(name,stats)=>'<div><h4>'+badge(name)+' '+esc(name)+'</h4><div class="met">'+metrics.map((m,i)=>'<div><small>'+m[0]+'</small><b>'+fmt(stats[i])+'</b></div>').join('')+'</div></div>';
+ const mk=(name,stats)=>'<div><h4>'+esc(name)+'</h4><div class="met">'+metrics.map((m,i)=>'<div><small>'+m[0]+'</small><b>'+fmt(stats[i])+'</b></div>').join('')+'</div></div>';
  $('recent').innerHTML='<h3>'+ic('bars')+'Estadísticas recientes <span class="unit">· últimos 5 partidos de la misma competición</span></h3><div class="rs">'+mk(home,statsH)+mk(away,statsA)+'</div>';
 }
 function renderKeys(m,snap,stats){
