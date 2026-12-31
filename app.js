@@ -81,7 +81,7 @@ function renderRecent(home,away,statsH,statsA){
 function renderKeys(m,snap,stats){
  const list=[];if(m.estado==='FINISHED')list.push('Partido finalizado: resultado registrado en la base de datos.');else list.push('Partido pendiente: el análisis se basa únicamente en históricos disponibles.');
  if(snap){const p=snap.prediction_payload||{},sm=p.sample||{};list.push('Muestra del modelo: '+(sm.home??'—')+' partidos locales y '+(sm.away??'—')+' visitantes.')}
- if(!stats)list.push('Estadísticas avanzadas no disponibles todavía para este encuentro.');
+ if(!stats)list.push(m.estado==='FINISHED'?'Estadísticas del encuentro aún no recibidas desde la fuente de datos.':'Estadísticas propias del encuentro pendientes: se incorporarán cuando se juegue y la fuente publique los datos.');
  $('keys').innerHTML='<h3>'+ic('bulb')+'Claves del partido</h3><ul class="ck">'+list.map(x=>'<li>'+ic('check')+'<span>'+esc(x)+'</span></li>').join('')+'</ul>';
 }
 async function loadMatchDetails(m,version){
