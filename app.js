@@ -13,14 +13,14 @@ const timeLabel=d=>new Intl.DateTimeFormat('es-ES',{timeZone:'Europe/Madrid',hou
 const today=dateKey(new Date());
 const ICON={home:'M3 11l9-8 9 8v9h-6v-6H9v6H3z',trophy:'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3',trend:'M3 17l6-6 4 4 8-8M15 7h6v6',bars:'M5 21V10M12 21V4M19 21v-8',globe:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM2 12h20',star:'M12 2l3 7 7 .6-5.3 4.7 1.6 7.2-6.3-3.7-6.3 3.7 1.6-7.2L2 9.6 9 9z',hist:'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5',info:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 11v6M12 7h.01',cal:'M5 4h14a2 2 0 0 1 2 2v13H3V6a2 2 0 0 1 2-2zM3 10h18M8 2v4M16 2v4',bell:'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21h4',user:'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21a8 8 0 0 1 16 0',search:'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5',check:'M5 12l5 5 9-10',shield:'M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5zM8.5 12l2.5 2.5 4.5-5',flame:'M12 2s5 4 5 9a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-8z',bulb:'M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10c1 1 1 2 1 3h6c0-1 0-2 1-3a6 6 0 0 0-4-10z',chart:'M4 20V10M10 20V4M16 20v-7M22 20H2',ball:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 8l4 3-1.5 5h-5L8 11z'};
 const ic=(n)=>'<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(ICON[n]||ICON.ball)+'"/></svg>';
-const state={competitions:[],matches:[],visible:[],selected:null,selectedDate:today,search:'',prediction:null};
+const state={competitions:[],matches:[],visible:[],selected:null,selectedDate:today,competition:'all',search:'',prediction:null};
 function setMsg(s,error){const el=$('demo');el.hidden=true;let node=$('connection-message');if(!node){node=document.createElement('div');node.id='connection-message';node.className='hint';$('tabs').after(node)}node.textContent=s;node.style.color=error?'#e98b8b':'var(--mu)'}
 function teamName(m,side){const x=side==='home'?m.equipo_local:m.equipo_visitante;return x&&x.nombre||'Equipo sin nombre'}
 function teamId(m,side){return side==='home'?m.equipo_local_id:m.equipo_visitante_id}
 function badge(name,url){const initials=String(name||'?').split(/\s+/).slice(0,2).map(x=>x[0]||'').join('').toUpperCase();return url?'<span class="cr" style="--c:#172b4d"><img src="'+esc(url)+'" alt="" style="width:100%;height:100%;object-fit:contain;border-radius:50%"></span>':'<span class="cr" style="--c:#17345b">'+esc(initials)+'</span>'}
 function compName(id){return (state.competitions.find(c=>String(c.id)===String(id))||{}).nombre||'Competición'}
 function empty(title,sub){return '<h3>'+esc(title)+'</h3><p class="hint">'+esc(sub||'Datos no disponibles en Supabase para este apartado.')+'</p>'}
-function activeMatches(){return state.matches.filter(m=>dateKey(m.fecha_utc)===state.selectedDate).sort((a,b)=>new Date(a.fecha_utc)-new Date(b.fecha_utc))}
+function activeMatches(){return state.matches.filter(m=>(state.competition==='all'||String(m.competid_id)===state.competition)&&dateKey(m.fecha_utc)===state.selectedDate).sort((a,b)=>new Date(a.fecha_utc)-new Date(b.fecha_utc))}
 function renderNav(){
  const items=[['home','Inicio','match'],['trophy','Partidos','feat'],['trend','Predicciones','pred'],['bars','Estadísticas','recent'],['globe','Ligas','table'],['star','Goleadores','scorers'],['hist','Histórico','perf'],['info','Sobre CANCHA','match']];
  $('nav').innerHTML=items.map((n,i)=>'<button type="button"'+(i===0?' class="on"':'')+' data-target="'+n[2]+'">'+ic(n[0])+n[1]+'</button>').join('');
@@ -28,11 +28,11 @@ function renderNav(){
  $('i-search').innerHTML=ic('search');$('i-bell').innerHTML=ic('bell');$('i-user').innerHTML=ic('user');$('i-star').innerHTML=ic('star');
 }
 function renderDates(){
- const dates=[...new Set(state.matches.filter(m=>m.estado!=='FINISHED'||dateKey(m.fecha_utc)===state.selectedDate).map(m=>dateKey(m.fecha_utc)))].sort();
+ const scoped=state.matches.filter(m=>state.competition==='all'||String(m.competid_id)===state.competition);const dates=[...new Set(scoped.filter(m=>m.estado!=='FINISHED'||dateKey(m.fecha_utc)===state.selectedDate).map(m=>dateKey(m.fecha_utc)))].sort();
  if(!dates.includes(state.selectedDate))dates.unshift(state.selectedDate);
  const show=dates.slice(0,7);
- $('tabs').innerHTML=show.map(d=>'<button type="button" class="tab'+(d===state.selectedDate?' on':'')+'" data-date="'+d+'" aria-pressed="'+(d===state.selectedDate)+'">'+ic('cal')+'<span>'+(d===today?'Hoy':dateLabel(d))+'<small>'+d.split('-').reverse().join('/')+'</small></span></button>').join('');
- $('tabs').onclick=e=>{const b=e.target.closest('[data-date]');if(!b)return;state.selectedDate=b.dataset.date;render();loadDay() .catch(err=>setMsg(err.message,true))};
+ $('tabs').innerHTML=show.map(d=>'<button type="button" class="tab'+(d===state.selectedDate?' on':'')+'" data-date="'+d+'" aria-pressed="'+(d===state.selectedDate)+'">'+ic('cal')+'<span>'+(d===today?'Hoy':dateLabel(d))+'<small>'+d.split('-').reverse().join('/')+'</small></span></button>').join('')+'<select id="competition-filter" class="tab" aria-label="Filtrar competición"><option value="all">Todas las competiciones</option>'+state.competitions.map(c=>'<option value="'+esc(c.id)+'"'+(String(c.id)===state.competition?' selected':'')+'>'+esc(c.nombre)+'</option>').join('')+'</select>'; 
+ $('tabs').onclick=e=>{const b=e.target.closest('[data-date]');if(!b)return;state.selectedDate=b.dataset.date;render();loadDay().catch(err=>setMsg(err.message,true))};$('tabs').onchange=e=>{if(e.target.id!=='competition-filter')return;state.competition=e.target.value;const days=state.matches.filter(m=>state.competition==='all'||String(m.competid_id)===state.competition).map(m=>dateKey(m.fecha_utc)).sort();if(!days.includes(state.selectedDate))state.selectedDate=days[0]||today;render()};
 }
 function renderFeatured(){
  const rows=activeMatches().filter(m=>m.estado!=='FINISHED');
