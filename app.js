@@ -57,9 +57,9 @@ function renderPred(snap){
  $('pred').innerHTML='<h3>'+ic('chart')+'Predicciones CANCHA</h3>'+rows.map(r=>'<div class="pr"><div class="t"><span>'+r[0]+'</span><span>'+pct(r[1])+'</span></div>'+ (r[1]==null?'<p class="hint">No disponible</p>':'<div class="bar"><i style="width:'+Math.max(0,Math.min(100,Number(r[1])))+'%"></i></div>')+'</div>').join('')+'<div class="cf">'+ic('shield')+'Confianza: '+(Math.min(Number(sample.home),Number(sample.away))>=10?'Muestra ≥ 10':'Muestra limitada')+'</div><p class="hint">Marcador estimado: '+esc(payload.scoreline||'No disponible')+' · Muestra local '+esc(sample.home)+' / visitante '+esc(sample.away)+'</p>';
 }
 function renderOdds(rows,match){
- const home=String(teamName(match,'home')||'').toLowerCase().replace(/\\b(fc|cf|afc|cfc|sc)\\b/g,'').trim();
- const away=String(teamName(match,'away')||'').toLowerCase().replace(/\\b(fc|cf|afc|cfc|sc)\\b/g,'').trim();
- const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/\\b(fc|cf|afc|cfc|sc)\\b/g,'').replace(/[^a-z0-9 ]/g,' ').replace(/\\s+/g,' ').trim();
+ const home=String(teamName(match,'home')||'').toLowerCase().replace(/\b(fc|cf|afc|cfc|sc)\b/g,'').trim();
+ const away=String(teamName(match,'away')||'').toLowerCase().replace(/\b(fc|cf|afc|cfc|sc)\b/g,'').trim();
+ const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\b(fc|cf|afc|cfc|sc)\b/g,'').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
  const matchName=(selection,name)=>{const a=norm(selection),b=norm(name);return !!a&&!!b&&(a===b||a.startsWith(b)||b.startsWith(a))};
  const allowed=(rows||[]).filter(r=>/betfair|bet365/i.test(r.casa_apuestas||r.proveedor||'')&&!/lay/i.test(r.mercado||'')&&(/1x2|h2h|resultado/i.test(r.mercado||'')));
  const newest=allowed.reduce((v,r)=>Math.max(v,new Date(r.hora_captura||0).getTime()||0),0);
