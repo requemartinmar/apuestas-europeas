@@ -41,7 +41,7 @@ function renderFeatured(){
  $('feat').onclick=e=>{const b=e.target.closest('[data-match]');if(!b)return;const m=state.matches.find(x=>String(x.id)===b.dataset.match);if(m)selectMatch(m)};
  if(!state.selected&&list[0])selectMatch(list[0]);
 }
-function selectMatch(m){state.selected=m;state.prediction=null;const version=++state.selectionVersion;renderFeatured();renderMatch();loadMatchDetails(m,version).catch(err=>{if(version===state.selectionVersion)setMsg('Partido cargado; algunos detalles no están disponibles: '+err.message,true)})}
+function selectMatch(m){state.selected=m;state.prediction=null;const version=++state.selectionVersion;renderFeatured();renderMatch();renderPerformance(m,version).catch(err=>{if(version===state.selectionVersion)$('perf').innerHTML=empty('Rendimiento del modelo',err.message)});loadMatchDetails(m,version).catch(err=>{if(version===state.selectionVersion)setMsg('Partido cargado; algunos detalles no están disponibles: '+err.message,true)})}
 function renderMatch(){
  const m=state.selected;if(!m){$('match').innerHTML=empty('Selecciona un partido');return}
  const h=teamName(m,'home'),a=teamName(m,'away'),finished=m.estado==='FINISHED';
@@ -106,11 +106,11 @@ async function loadMatchDetails(m,version){
  if(statsR.data){$('recent').insertAdjacentHTML('beforeend','<p class="hint">Estadísticas del encuentro seleccionado · '+esc(statsR.data.fuente||'fuente no especificada')+'</p>')}
 }
 async function renderTable(m,version){
- const {data,error}=await db.from('partidos').select('equipo_local_id,equipo_visitante_id,goles_local,goles_visitante,estado').eq('competid_id',m.competid_id).eq('temporada',m.temporada).eq('estado','FINISHED').limit(1000);
+ const {data,error}=await db.from('partidos').select('equipo_local_id,equipo_visitante_id,goles_local,goles_visitante,estado,jornada,jornada_nombre').eq('competid_id',m.competid_id).eq('temporada',m.temporada).eq('estado','FINISHED').limit(1000);
  if(error)throw error;
  if(version!==state.selectionVersion)return;
  const teams=new Map();(data||[]).forEach(x=>{[[x.equipo_local_id,x.goles_local,x.goles_visitante],[x.equipo_visitante_id,x.goles_visitante,x.goles_local]].forEach(v=>{if(v[0]==null)return;const t=teams.get(String(v[0]))||{id:v[0],pj:0,w:0,d:0,l:0,gf:0,ga:0,pts:0};t.pj++;if(v[1]!=null&&v[2]!=null){t.gf+=v[1];t.ga+=v[2];if(v[1]>v[2]){t.w++;t.pts+=3}else if(v[1]===v[2]){t.d++;t.pts++}else t.l++}teams.set(String(v[0]),t)})});
- const ids=[...teams.values()].map(x=>x.id);const names={};if(ids.length){const {data:es}=await db.from('equipos').select('id,nombre,escudo_url').in('id',ids);(es||[]).forEach(x=>names[String(x.id)]=x)}
+ const domesticTeamCount=teams.size;const roundNumbers=(data||[]).map(x=>Number(String(x.jornada??x.jornada_nombre??'').match(/\\d+/)?.[0]||0)).filter(x=>Number.isFinite(x)&&x>0);const latestRound=roundNumbers.length?Math.max(...roundNumbers):0;const minPlayed=teams.size?Math.min(...[...teams.values()].map(x=>x.pj)):0;if([18,20].includes(domesticTeamCount)&&latestRound>=8&&minPlayed<latestRound-2){$('table').innerHTML='<h3>'+ic('ball')+'Clasificación · '+esc(compName(m.competid_id))+'</h3>'+empty('Clasificación incompleta','El histórico solo cubre '+minPlayed+' partidos por equipo, pero el calendario ya alcanza la jornada '+latestRound+'. Ocultamos la tabla para no mostrar posiciones ni puntos engañosos. Primero hay que recuperar los resultados que faltan.');return;}const ids=[...teams.values()].map(x=>x.id);const names={};if(ids.length){const {data:es}=await db.from('equipos').select('id,nombre,escudo_url').in('id',ids);(es||[]).forEach(x=>names[String(x.id)]=x)}
  if(version!==state.selectionVersion)return;
  const rows=[...teams.values()].sort((a,b)=>b.pts-a.pts||(b.gf-b.ga)-(a.gf-a.ga)||b.gf-a.gf).slice(0,20);
  $('table').innerHTML='<h3>'+ic('ball')+'Clasificación · '+esc(compName(m.competid_id))+'</h3>'+(rows.length?'<div class="tw"><table class="lt"><thead><tr><th>#</th><th>Equipo</th><th>PJ</th><th>Pts</th><th>DG</th></tr></thead><tbody>'+rows.map((r,i)=>'<tr><td>'+(i+1)+'</td><td><span class="nm">'+badge(names[String(r.id)]?.nombre,names[String(r.id)]?.escudo_url)+esc(names[String(r.id)]?.nombre||'Equipo')+'</span></td><td>'+r.pj+'</td><td><b>'+r.pts+'</b></td><td>'+ (r.gf-r.ga)+'</td></tr>').join('')+'</tbody></table></div>':empty('Clasificación no disponible')) ;
@@ -128,16 +128,18 @@ async function renderScorers(m,version){
  const top=[...counts].sort((a,b)=>b[1]-a[1]).slice(0,5);
  $('scorers').innerHTML='<h3>'+ic('ball')+'Goleadores · '+esc(compName(m.competid_id))+'</h3>'+(coverage<0.7?empty('Cobertura insuficiente para publicar el ranking','Hay eventos de gol registrados en '+covered+' de '+ids.length+' partidos finalizados ('+fmt(coverage*100,1)+'%). No mostramos una clasificación parcial como si fuese completa.'):(top.length?'<div class="tw"><table class="lt"><thead><tr><th>#</th><th>Jugador</th><th>G</th></tr></thead><tbody>'+top.map((x,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(x[0])+'</td><td><b>'+x[1]+'</b></td></tr>').join('')+'</tbody></table></div><p class="hint">Eventos de gol oficiales guardados en Supabase · cobertura '+covered+'/'+ids.length+' partidos.</p>':empty('Goleadores no disponibles','No se han encontrado eventos de gol registrados para esta competición.')));
 }
-async function renderPerformance(){
- const {data,error}=await db.from('cancha_prediction_snapshots').select('status,actual_payload,prediction_payload').eq('status','SETTLED').limit(1000);
+async function renderPerformance(match,version){
+ if(!match){$('perf').innerHTML=empty('Rendimiento del modelo','Selecciona un partido para consultar el rendimiento de su competición.');return}
+ const {data,error}=await db.from('cancha_prediction_snapshots').select('status,actual_payload,prediction_payload').eq('competition_id',Number(match.competid_id)).eq('status','SETTLED').limit(1000);
  if(error){$('perf').innerHTML=empty('Rendimiento del modelo','No se pudo consultar el histórico de predicciones.');return}
+ if(version!==state.selectionVersion)return;
  const rows=data||[];const score={oneXtwo:{ok:0,n:0},over15:{ok:0,n:0},over25:{ok:0,n:0},btts:{ok:0,n:0}};
  rows.forEach(r=>{const p=r.prediction_payload||{},m=p.metrics||{},a=r.actual_payload||{};const probs=[['home',Number(m.home_win_pct)],['draw',Number(m.draw_pct)],['away',Number(m.away_win_pct)]].filter(x=>Number.isFinite(x[1]));if(a.result&&probs.length===3){probs.sort((x,y)=>y[1]-x[1]);score.oneXtwo.n++;if(probs[0][0]===String(a.result).toLowerCase())score.oneXtwo.ok++}const goals=Number(a.total_goals??(Number(a.home_goals)+Number(a.away_goals)));if(Number.isFinite(goals)){if(m.over_1_5_pct!=null){score.over15.n++;if((Number(m.over_1_5_pct)>=50)===(goals>=2))score.over15.ok++}if(m.over_2_5_pct!=null){score.over25.n++;if((Number(m.over_2_5_pct)>=50)===(goals>=3))score.over25.ok++}if(m.btts_pct!=null&&a.home_goals!=null&&a.away_goals!=null){score.btts.n++;if((Number(m.btts_pct)>=50)===((Number(a.home_goals)>0)&&(Number(a.away_goals)>0)))score.btts.ok++}}});
  const rate=x=>x.n?fmt(x.ok/x.n*100,1)+'%':'—';
- $('perf').innerHTML='<h3>'+ic('trend')+'Rendimiento del modelo</h3><div class="pf"><div><div class="big">'+rows.length+'</div><div style="margin-top:6px">Predicciones liquidadas</div></div><ul><li>'+ic('check')+'1X2: <b>'+rate(score.oneXtwo)+'</b> <span class="hint">('+score.oneXtwo.ok+'/'+score.oneXtwo.n+')</span></li><li>'+ic('check')+'Más de 1,5: <b>'+rate(score.over15)+'</b> <span class="hint">('+score.over15.ok+'/'+score.over15.n+')</span></li><li>'+ic('check')+'Más de 2,5: <b>'+rate(score.over25)+'</b> <span class="hint">('+score.over25.ok+'/'+score.over25.n+')</span></li><li>'+ic('check')+'Ambos marcan: <b>'+rate(score.btts)+'</b> <span class="hint">('+score.btts.ok+'/'+score.btts.n+')</span></li></ul></div><p class="hint">Acierto binario por mercado: se considera acertado si la probabilidad publicada era ≥ 50% y el resultado se produjo (o no) según corresponda. No equivale a rentabilidad ni a calibración del modelo.</p>';
+ $('perf').innerHTML='<h3>'+ic('trend')+'Rendimiento · '+esc(compName(match.competid_id))+'</h3><div class="pf"><div><div class="big">'+rows.length+'</div><div style="margin-top:6px">Predicciones liquidadas</div></div><ul><li>'+ic('check')+'1X2: <b>'+rate(score.oneXtwo)+'</b> <span class="hint">('+score.oneXtwo.ok+'/'+score.oneXtwo.n+')</span></li><li>'+ic('check')+'Más de 1,5: <b>'+rate(score.over15)+'</b> <span class="hint">('+score.over15.ok+'/'+score.over15.n+')</span></li><li>'+ic('check')+'Más de 2,5: <b>'+rate(score.over25)+'</b> <span class="hint">('+score.over25.ok+'/'+score.over25.n+')</span></li><li>'+ic('check')+'Ambos marcan: <b>'+rate(score.btts)+'</b> <span class="hint">('+score.btts.ok+'/'+score.btts.n+')</span></li></ul></div><p class="hint">Acierto binario por mercado: se considera acertado si la probabilidad publicada era ≥ 50% y el resultado se produjo (o no) según corresponda. No equivale a rentabilidad ni a calibración del modelo.</p>';
 }
 async function loadDay(){
- const matches=state.matches.filter(m=>dateKey(m.fecha_utc)===state.selectedDate);
+ const matches=state.matches.filter(m=>(state.competition==='all'||String(m.competid_id)===state.competition)&&dateKey(m.fecha_utc)===state.selectedDate);
  if(matches.length){if(!state.selected||!matches.some(m=>String(m.id)===String(state.selected.id)))selectMatch(matches.find(m=>m.estado!=='FINISHED')||matches[0]);}
  else {state.selected=null;renderMatch();$('pred').innerHTML=empty('Predicciones CANCHA');$('keys').innerHTML=empty('Claves del partido');$('odds').innerHTML=empty('Cuotas de mercado');$('recent').innerHTML=empty('Estadísticas recientes');}
 }
@@ -151,7 +153,6 @@ async function loadAll(){
  if(error)throw error;state.matches=data||[];
  const next=state.matches.filter(m=>m.estado!=='FINISHED'&&dateKey(m.fecha_utc)>=today).sort((a,b)=>new Date(a.fecha_utc)-new Date(b.fecha_utc))[0];if(!state.matches.some(m=>dateKey(m.fecha_utc)===today)&&next)state.selectedDate=dateKey(next.fecha_utc);
  state.visible=state.matches;renderNav();renderDates();render();
- await renderPerformance();
  setMsg(state.matches.length+' partidos cargados · '+state.competitions.length+' competiciones activas · Supabase conectado',false);
 }
 function render(){
