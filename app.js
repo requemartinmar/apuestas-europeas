@@ -1,75 +1,150 @@
-﻿/* ===== DATOS DE EJEMPLO (sustituye este objeto por datos de Supabase). ===== */
-const DATA={demo:true,season:'2026/27',accuracy:73.8,
- teams:{RMA:['Real Madrid','#ece6d2','#18233c'],SEV:['Sevilla','#d8232a'],MCI:['Man. City','#6cabdd','#10243d'],EVE:['Everton','#1b4aa3'],FCB:['Bayern Múnich','#dc052d'],RBL:['Leipzig','#c3161c'],INT:['Inter','#0a2a6b'],NAP:['Napoli','#12a0d7'],BAR:['Barcelona','#a50044'],VIL:['Villarreal','#f5d300','#2a2400'],OSA:['Osasuna','#c8102e']},
- dates:[['Ayer'],['Hoy','21 Dic'],['Mañana','22 Dic']],activeDate:1,
- featured:[['LaLiga · Jornada 18','16:15','RMA','SEV','flame','Alta expectación','f'],['Premier League · Jornada 18','16:00','MCI','EVE','star','Partido clave',''],['Bundesliga · Jornada 15','17:30','FCB','RBL','trophy','Duelo top','t'],['Serie A · Jornada 16','18:00','INT','NAP','star','Gran partido','']],
- match:{lg:'LaLiga · Jornada 18',when:'Hoy, 21 Dic · 16:15',home:{id:'RMA',form:'GGEGG',pos:'2º',pts:36,streak:'5 G seguidos'},away:{id:'SEV',form:'EPGEG',pos:'13º',pts:19,streak:'2 E, 1 P'},score:'2 - 0',xg:'2.1 – 0.7'},
- pred:{p1:68.4,px:19.2,p2:12.4,o15:82.1,o25:58.7,btts:52.3,conf:'Alta'},
- keys:['Real Madrid llega en gran forma (5 victorias seguidas).','Sevilla ha marcado solo 1.0 goles de media.','Alta probabilidad de victoria local (68.4%).','Más de 1.5 goles: 82.1%'],
- odds:[['Bet365',1.25,6.5,11],['Betfair',1.28,6.2,10.5],['Bwin',1.27,6.25,10]],
- recent:{RMA:[2.4,15.8,6.9,6.1,2.2],SEV:[1.0,10.2,3.7,4.1,3.1]},metrics:['Goles','Tiros','T. puerta','Córners','Tarjetas'],
- table:{name:'LaLiga',rows:[[1,'BAR',17,40,'GGGGG'],[2,'RMA',17,36,'GGGGG'],[3,'VIL',17,34,'GEPGG']]},
- scorers:[[1,'Lewandowski','BAR',19],[2,'Mbappé','RMA',16],[3,'Ante Budimir','OSA',14]],
- model:{brier:.196,logloss:.99,n:629,series:[40,46,44,52,50,58,55,64,60,70,66,74]}};
-/* ===== utilidades ===== */
-const P={home:'M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',trophy:'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3',trend:'M3 17l6-6 4 4 8-8M15 7h6v6',bars:'M5 21V10M12 21V4M19 21v-8',globe:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM2 12h20M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20',star:'M12 2l3 7 7 .6-5.3 4.7 1.6 7.2-6.3-3.7-6.3 3.7 1.6-7.2L2 9.6 9 9z',hist:'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2',info:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 11v6M12 7.5h.01',cal:'M5 4h14a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM3 10h18M8 2v4M16 2v4',bell:'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21h4',user:'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21a8 8 0 0 1 16 0',search:'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5',check:'M5 12l5 5 9-10',shield:'M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5zM8.5 12l2.5 2.5 4.5-5',flame:'M12 2s5 4 5 9a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-8z',bulb:'M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10c1 1 1 2 1 3h6c0-1 0-2 1-3a6 6 0 0 0-4-10z',chart:'M4 20V10M10 20V4M16 20v-7M22 20H2',ball:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 8l4 3-1.5 5h-5L8 11z'};
-const e=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const ic=(n,c='')=>`<svg class="ic ${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[n]||P.ball}"/></svg>`;
-const f=(n,d=1)=>Number(n??0).toLocaleString('es-ES',{minimumFractionDigits:d,maximumFractionDigits:d});
-const T=id=>DATA.teams[id]||[id,'#556'];
-const cr=(id,s=32)=>{const t=T(id);return `<span class="cr" style="--c:${t[1]};--t:${t[2]||'#fff'};--s:${s}px" title="${e(t[0])}">${e(id.slice(0,3))}</span>`};
-const frm=(s='',c='')=>`<span class="${c}">${[...s].map(x=>`<span class="fb ${x}">${x}</span>`).join('')}</span>`;
-const bar=p=>`<div class="bar" role="progressbar" aria-valuenow="${p}" aria-valuemin="0" aria-valuemax="100"><i style="width:${p}%"></i></div>`;
-const spark=(s,w=130,h=46)=>{const mx=Math.max(...s),mn=Math.min(...s),pts=s.map((v,i)=>[i*w/Math.max(1,s.length-1),h-4-(v-mn)/(mx-mn||1)*(h-8)]);return `<div class="spwrap"><svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true"><path d="M${pts.map(p=>p.join(',')).join('L')}" fill="none" stroke="#58e068" stroke-width="2.4" stroke-linejoin="round"/></svg><div class="ends"><span>${f(s[0],0)}%</span><span>${f(s[s.length-1],0)}%</span></div></div>`};
+/* CANCHA · datos reales de Supabase. Sin datos de demostración. */
+(function(){
+'use strict';
+const SUPABASE_URL='https://ieqwkcznmbvewtavbpbn.supabase.co';
+const SUPABASE_KEY='sb_publishable_b1DCBTU0VrJz0pAY4Gx3lg_2mpCB-ev';
+const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 const $=id=>document.getElementById(id);
-/* ===== render ===== */
-const D=DATA,m=D.match,p=D.pred;
-['search','bell','user','star'].forEach(k=>{const el=$('i-'+k);if(el)el.innerHTML=ic(k)});
-$('demo').hidden=!D.demo;
-const NAV=[['home','Inicio'],['trophy','Partidos'],['trend','Predicciones'],['bars','Estadísticas'],['globe','Ligas'],['star','Goleadores'],['hist','Histórico'],['info','Sobre CANCHA']];
-$('nav').innerHTML=NAV.map((n,i)=>`<button type="button"${i?'':' class="on" aria-current="page"'}>${ic(n[0])}${n[1]}</button>`).join('');
-$('nav').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;$('nav').querySelectorAll('button').forEach(x=>{x.classList.remove('on');x.removeAttribute('aria-current')});b.classList.add('on');b.setAttribute('aria-current','page')});
-$('gacc').innerHTML=`<div style="display:flex;gap:10px;align-items:center;color:var(--g)">${ic('trend')}<span style="color:#dbe6fb">Precisión global</span></div><b>${f(D.accuracy)}%</b><small>en ${e(D.season)}</small>${spark(D.model.series,150,34)}`;
-$('tabs').innerHTML=D.dates.map((d,i)=>`<button type="button" class="tab${i===D.activeDate?' on':''}" aria-pressed="${i===D.activeDate}">${ic('cal')}<span>${e(d[0])}${d[1]?`<small>${e(d[1])}</small>`:''}</span></button>`).join('');
-$('tabs').addEventListener('click',ev=>{const b=ev.target.closest('.tab');if(!b)return;$('tabs').querySelectorAll('.tab').forEach(x=>{x.classList.remove('on');x.setAttribute('aria-pressed','false')});b.classList.add('on');b.setAttribute('aria-pressed','true')});
-
-const side=(s,c='')=>`<div class="tm ${c}">${cr(s.id,84)}<div><h4>${e(T(s.id)[0])}</h4>${frm(s.form,'frm')}</div></div>`;
-const blk=id=>{const vals=D.recent[id]||[0,0,0,0,0];return `<div><h4>${cr(id,24)}${e(T(id)[0])}</h4><div class="met">${D.metrics.map((k,i)=>`<div><small>${e(k)}</small><b>${f(vals[i])}</b></div>`).join('')}</div></div>`;};
-const row=(l,v)=>`<div class="pr"><div class="t"><span>${l}</span><span>${f(v)}%</span></div>${bar(v)}</div>`;
-
-function renderMatch(homeId,awayId,lg,when){
-  const h=homeId===m.home.id?m.home:{id:homeId,form:'GGEGP',pos:'—',pts:'—',streak:'—'};
-  const a=awayId===m.away.id?m.away:{id:awayId,form:'EGPGE',pos:'—',pts:'—',streak:'—'};
-  const isDefault=homeId===m.home.id&&awayId===m.away.id;
-  $('match').innerHTML=`<div class="mh"><span>${ic('ball')} ${e(lg||m.lg)}</span><span>● ${e(when||m.when)}</span></div><div class="vs">${side(h)}<span class="vsx">VS</span>${side(a,'r')}</div><div class="mi"><div class="l">Clasificación<b>${e(h.pos)} · ${e(h.pts)} pts</b>Racha<b style="margin:0">${e(h.streak)}</b></div><div class="sc"><small style="color:#fff;font-weight:600">Marcador probable</small><b>${e(isDefault?m.score:'—')}</b><small>xG: ${e(isDefault?m.xg:'—')}</small></div><div class="l r">Clasificación<b>${e(a.pos)} · ${e(a.pts)} pts</b>Racha<b style="margin:0">${e(a.streak)}</b></div></div>`;
-  $('recent').innerHTML=`<h3>${ic('bars')}Estadísticas recientes (últimos 5 partidos) <span class="unit">· media por partido</span></h3><div class="rs">${blk(h.id)}${blk(a.id)}</div>`;
+const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=(v,d=1)=>v==null||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString('es-ES',{minimumFractionDigits:d,maximumFractionDigits:d});
+const dateKey=d=>{const x=new Date(d);return new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Madrid',year:'numeric',month:'2-digit',day:'2-digit'}).format(x)};
+const dateLabel=d=>new Intl.DateTimeFormat('es-ES',{timeZone:'Europe/Madrid',weekday:'short',day:'2-digit',month:'short'}).format(new Date(d));
+const timeLabel=d=>new Intl.DateTimeFormat('es-ES',{timeZone:'Europe/Madrid',hour:'2-digit',minute:'2-digit'}).format(new Date(d));
+const today=dateKey(new Date());
+const ICON={home:'M3 11l9-8 9 8v9h-6v-6H9v6H3z',trophy:'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3',trend:'M3 17l6-6 4 4 8-8M15 7h6v6',bars:'M5 21V10M12 21V4M19 21v-8',globe:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM2 12h20',star:'M12 2l3 7 7 .6-5.3 4.7 1.6 7.2-6.3-3.7-6.3 3.7 1.6-7.2L2 9.6 9 9z',hist:'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5',info:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 11v6M12 7h.01',cal:'M5 4h14a2 2 0 0 1 2 2v13H3V6a2 2 0 0 1 2-2zM3 10h18M8 2v4M16 2v4',bell:'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21h4',user:'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21a8 8 0 0 1 16 0',search:'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5',check:'M5 12l5 5 9-10',shield:'M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5zM8.5 12l2.5 2.5 4.5-5',flame:'M12 2s5 4 5 9a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-8z',bulb:'M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10c1 1 1 2 1 3h6c0-1 0-2 1-3a6 6 0 0 0-4-10z',chart:'M4 20V10M10 20V4M16 20v-7M22 20H2',ball:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 8l4 3-1.5 5h-5L8 11z'};
+const ic=(n)=>'<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(ICON[n]||ICON.ball)+'"/></svg>';
+const state={competitions:[],matches:[],visible:[],selected:null,selectedDate:today,search:'',prediction:null};
+function setMsg(s,error){const el=$('demo');el.hidden=true;let node=$('connection-message');if(!node){node=document.createElement('div');node.id='connection-message';node.className='hint';$('tabs').after(node)}node.textContent=s;node.style.color=error?'#e98b8b':'var(--mu)'}
+function teamName(m,side){const x=side==='home'?m.equipo_local:m.equipo_visitante;return x&&x.nombre||'Equipo sin nombre'}
+function teamId(m,side){return side==='home'?m.equipo_local_id:m.equipo_visitante_id}
+function badge(name,url){const initials=String(name||'?').split(/\s+/).slice(0,2).map(x=>x[0]||'').join('').toUpperCase();return url?'<span class="cr" style="--c:#172b4d"><img src="'+esc(url)+'" alt="" style="width:100%;height:100%;object-fit:contain;border-radius:50%"></span>':'<span class="cr" style="--c:#17345b">'+esc(initials)+'</span>'}
+function compName(id){return (state.competitions.find(c=>String(c.id)===String(id))||{}).nombre||'Competición'}
+function empty(title,sub){return '<h3>'+esc(title)+'</h3><p class="hint">'+esc(sub||'Datos no disponibles en Supabase para este apartado.')+'</p>'}
+function activeMatches(){return state.matches.filter(m=>dateKey(m.fecha_utc)===state.selectedDate).sort((a,b)=>new Date(a.fecha_utc)-new Date(b.fecha_utc))}
+function renderNav(){
+ const items=[['home','Inicio','match'],['trophy','Partidos','feat'],['trend','Predicciones','pred'],['bars','Estadísticas','recent'],['globe','Ligas','table'],['star','Goleadores','scorers'],['hist','Histórico','perf'],['info','Sobre CANCHA','match']];
+ $('nav').innerHTML=items.map((n,i)=>'<button type="button"'+(i===0?' class="on"':'')+' data-target="'+n[2]+'">'+ic(n[0])+n[1]+'</button>').join('');
+ $('nav').onclick=e=>{const b=e.target.closest('button[data-target]');if(!b)return;$('nav').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));$(b.dataset.target).scrollIntoView({behavior:'smooth',block:'start'})};
+ $('i-search').innerHTML=ic('search');$('i-bell').innerHTML=ic('bell');$('i-user').innerHTML=ic('user');$('i-star').innerHTML=ic('star');
 }
-
-function renderFeat(filter=''){
-  const entries=D.featured.map((x,idx)=>({x,idx})).filter(({x})=>{
-    const hay=(x[0]+' '+T(x[2])[0]+' '+T(x[3])[0]).toLowerCase();
-    return hay.includes(filter.toLowerCase());
-  });
-  $('feat').innerHTML=entries.length?entries.map(({x,idx},i)=>`<button type="button" class="fc${i===0?' sel':''}" data-idx="${idx}"><div class="fm"><span>${e(x[0])}</span><span>${e(x[1])}</span></div><div class="fv">${cr(x[2],46)}<span>VS</span>${cr(x[3],46)}</div><div class="fn">${e(T(x[2])[0])} – ${e(T(x[3])[0])}</div><div class="pill ${x[6]}">${ic(x[4])}${e(x[5])}</div></button>`).join(''):`<p class="hint">Sin resultados para "${e(filter)}".</p>`;
-  const first=entries[0]?.x;
-  if(first)renderMatch(first[2],first[3],first[0],`${D.dates[D.activeDate]?.[0]||'Hoy'} · ${first[1]}`);
+function renderDates(){
+ const dates=[...new Set(state.matches.filter(m=>m.estado!=='FINISHED'||dateKey(m.fecha_utc)===state.selectedDate).map(m=>dateKey(m.fecha_utc)))].sort();
+ if(!dates.includes(state.selectedDate))dates.unshift(state.selectedDate);
+ const show=dates.slice(0,7);
+ $('tabs').innerHTML=show.map(d=>'<button type="button" class="tab'+(d===state.selectedDate?' on':'')+'" data-date="'+d+'" aria-pressed="'+(d===state.selectedDate)+'">'+ic('cal')+'<span>'+(d===today?'Hoy':dateLabel(d))+'<small>'+d.split('-').reverse().join('/')+'</small></span></button>').join('');
+ $('tabs').onclick=e=>{const b=e.target.closest('[data-date]');if(!b)return;state.selectedDate=b.dataset.date;render();loadDay() .catch(err=>setMsg(err.message,true))};
 }
-
-$('feat').addEventListener('click',ev=>{
-  const b=ev.target.closest('.fc');if(!b)return;
-  $('feat').querySelectorAll('.fc').forEach(x=>x.classList.remove('sel'));
-  b.classList.add('sel');
-  const x=D.featured[Number(b.dataset.idx)];
-  if(x)renderMatch(x[2],x[3],x[0],`${D.dates[D.activeDate]?.[0]||'Hoy'} · ${x[1]}`);
-});
-
-renderFeat();
-const q=$('q')||document.querySelector('.search input');
-if(q)q.addEventListener('input',ev=>renderFeat(ev.target.value));
-
-$('pred').innerHTML=`<h3>${ic('chart')}Predicciones CANCHA</h3><div class="x3"><div class="o"><small>1 · Local</small><b>${f(p.p1)}%</b>${bar(p.p1)}</div><div class="o"><small>X · Empate</small><b>${f(p.px)}%</b>${bar(p.px)}</div><div class="o"><small>2 · Visitante</small><b>${f(p.p2)}%</b>${bar(p.p2)}</div></div>${row('+1,5 goles',p.o15)}${row('+2,5 goles',p.o25)}${row('Ambos marcan',p.btts)}<div class="cf">${ic('shield')}Confianza: ${e(p.conf)}</div>`;
-$('keys').innerHTML=`<h3 style="color:#fff">${ic('bulb')}Claves del partido</h3><ul class="ck">${D.keys.map(k=>`<li>${ic('check')}<span>${e(k)}</span></li>`).join('')}</ul>`;
-$('odds').innerHTML=`<h3>${ic('bars')}Cuotas de mercado</h3><div class="tw"><table class="od"><tbody>${D.odds.map(o=>`<tr><td>${e(o[0])}</td><td>${f(o[1],2)}</td><td>${f(o[2],2)}</td><td>${f(o[3],2)}</td></tr>`).join('')}</tbody></table></div><a class="link" href="#">Ver más cuotas →</a>`;
-$('table').innerHTML=`<h3>${ic('ball')}Tabla de ${e(D.table.name)}<a href="#">Ver clasificación →</a></h3><div class="tw"><table class="lt"><thead><tr><th>#</th><th>Equipo</th><th>PJ</th><th>Pts</th><th>Forma</th></tr></thead><tbody>${D.table.rows.map(r=>`<tr><td>${r[0]}</td><td><span class="nm">${cr(r[1],22)}${e(T(r[1])[0])}</span></td><td>${r[2]}</td><td><b>${r[3]}</b></td><td>${frm(r[4],'mf')}</td></tr>`).join('')}</tbody></table></div>`;
-$('scorers').innerHTML=`<h3>${ic('ball')}Top Goleadores<a href="#">Ver todos →</a></h3><div class="tw"><table class="lt"><thead><tr><th>#</th><th>Jugador</th><th style="text-align:left">Equipo</th><th>G</th></tr></thead><tbody>${D.scorers.map(r=>`<tr><td>${r[0]}</td><td><span class="nm">${ic('user')}${e(r[1])}</span></td><td style="text-align:left"><span class="nm">${cr(r[2],22)}${e(T(r[2])[0])}</span></td><td><b>${r[3]}</b></td></tr>`).join('')}</tbody></table></div>`;
-$('perf').innerHTML=`<h3>${ic('trend')}Rendimiento del modelo</h3><div class="pf"><div><div class="big">${f(D.accuracy)}%</div><div style="margin-top:6px">Acierto en ${e(D.season)}</div></div>${spark(D.model.series,110,60)}<ul><li>${ic('check')}Brier 1X2: ${f(D.model.brier,3)}</li><li>${ic('check')}Log Loss: ${f(D.model.logloss,2)}</li><li>${ic('check')}Muestras: ${f(D.model.n,0)}</li></ul></div>`;
+function renderFeatured(){
+ const rows=activeMatches().filter(m=>m.estado!=='FINISHED');
+ const list=(rows.length?rows:activeMatches()).slice(0,4);
+ $('feat').innerHTML=list.length?list.map((m,i)=>'<button type="button" class="fc'+(String(m.id)===String(state.selected?.id)?' sel':'')+'" data-match="'+m.id+'"><div class="fm"><span>'+esc(compName(m.competid_id))+(m.jornada_nombre?' · '+esc(m.jornada_nombre):'')+'</span><span>'+timeLabel(m.fecha_utc)+'</span></div><div class="fv">'+badge(teamName(m,'home'),m.equipo_local?.escudo_url)+'<span>VS</span>'+badge(teamName(m,'away'),m.equipo_visitante?.escudo_url)+'</div><div class="fn">'+esc(teamName(m,'home'))+' – '+esc(teamName(m,'away'))+'</div><div class="pill">'+(m.estado==='FINISHED'?'Finalizado':'Programado')+'</div></button>').join(''):empty('No hay partidos para esta fecha','Selecciona otro día o espera a la próxima jornada.');
+ $('feat').onclick=e=>{const b=e.target.closest('[data-match]');if(!b)return;const m=state.matches.find(x=>String(x.id)===b.dataset.match);if(m)selectMatch(m)};
+ if(!state.selected&&list[0])selectMatch(list[0]);
+}
+function selectMatch(m){state.selected=m;state.prediction=null;renderFeatured();renderMatch();loadMatchDetails(m).catch(err=>setMsg('Partido cargado; algunos detalles no están disponibles: '+err.message,true))}
+function renderMatch(){
+ const m=state.selected;if(!m){$('match').innerHTML=empty('Selecciona un partido');return}
+ const h=teamName(m,'home'),a=teamName(m,'away'),finished=m.estado==='FINISHED';
+ const score=finished&&m.goles_local!=null&&m.goles_visitante!=null?m.goles_local+' – '+m.goles_visitante:'VS';
+ $('match').innerHTML='<div class="mh"><span>'+ic('ball')+esc(compName(m.competid_id))+(m.jornada_nombre?' · '+esc(m.jornada_nombre):'')+'</span><span>'+esc(dateLabel(m.fecha_utc))+' · '+timeLabel(m.fecha_utc)+'</span></div><div class="vs"><div class="tm">'+badge(h,m.equipo_local?.escudo_url)+'<div><h4>'+esc(h)+'</h4><p class="hint">Local</p></div></div><span class="vsx">'+score+'</span><div class="tm r">'+badge(a,m.equipo_visitante?.escudo_url)+'<div><h4>'+esc(a)+'</h4><p class="hint">Visitante</p></div></div></div><div class="mi"><div class="l">Estado<b>'+esc(m.estado||'—')+'</b>Jornada<b style="margin:0">'+esc(m.jornada_nombre||m.jornada||'—')+'</b></div><div class="sc"><small>Resultado</small><b>'+score+'</b><small>'+ (finished?'Marcador oficial':'Pendiente de jugar')+'</small></div><div class="l r">Competición<b>'+esc(compName(m.competid_id))+'</b>Temporada<b style="margin:0">'+esc(m.temporada||'—')+'</b></div></div>';
+}
+function pct(v){return v==null?'—':fmt(v,1)+'%'}
+function renderPred(snap){
+ const payload=snap?.prediction_payload||{},x=payload.metrics||{},sample=payload.sample||{};
+ const enough=Number(sample.home)>=5&&Number(sample.away)>=5;
+ if(!snap||!enough){$('pred').innerHTML='<h3>'+ic('chart')+'Predicciones CANCHA</h3>'+empty('Pronóstico no disponible','No hay una predicción guardada con una muestra mínima de 5 partidos válidos por equipo.');return}
+ const rows=[['1 · Local',x.home_win_pct],['X · Empate',x.draw_pct],['2 · Visitante',x.away_win_pct],['+1,5 goles',x.over_1_5_pct],['+2,5 goles',x.over_2_5_pct],['Ambos marcan',x.btts_pct]];
+ $('pred').innerHTML='<h3>'+ic('chart')+'Predicciones CANCHA</h3>'+rows.map(r=>'<div class="pr"><div class="t"><span>'+r[0]+'</span><span>'+pct(r[1])+'</span></div>'+ (r[1]==null?'<p class="hint">No disponible</p>':'<div class="bar"><i style="width:'+Math.max(0,Math.min(100,Number(r[1])))+'%"></i></div>')+'</div>').join('')+'<div class="cf">'+ic('shield')+'Confianza: '+(Math.min(Number(sample.home),Number(sample.away))>=10?'Muestra ≥ 10':'Muestra limitada')+'</div><p class="hint">Marcador estimado: '+esc(payload.scoreline||'No disponible')+' · Muestra local '+esc(sample.home)+' / visitante '+esc(sample.away)+'</p>';
+}
+function renderOdds(rows){
+ const allowed=(rows||[]).filter(r=>/betfair|bet365/i.test(r.casa_apuestas||r.proveedor||''));
+ const map=new Map();allowed.sort((a,b)=>new Date(b.hora_captura||0)-new Date(a.hora_captura||0)).forEach(r=>{const k=r.casa_apuestas||r.proveedor;if(!map.has(k))map.set(k,[]);map.get(k).push(r)});
+ const lines=[];map.forEach((items,k)=>{const vals={};items.forEach(r=>{const m=String(r.mercado||'').toLowerCase(),s=String(r.seleccion||'').toLowerCase();if(m.includes('1x2')||m.includes('h2h')){if(['1','home','local'].includes(s))vals.one=r.cuota;if(['x','draw','empate'].includes(s))vals.draw=r.cuota;if(['2','away','visitante'].includes(s))vals.two=r.cuota}});lines.push([k,vals.one,vals.draw,vals.two])});
+ $('odds').innerHTML='<h3>'+ic('bars')+'Cuotas de mercado</h3>'+(lines.length?'<div class="tw"><table class="od"><thead><tr><th>Casa</th><th>1</th><th>X</th><th>2</th></tr></thead><tbody>'+lines.map(r=>'<tr><td>'+esc(r[0])+'</td><td>'+fmt(r[1],2)+'</td><td>'+fmt(r[2],2)+'</td><td>'+fmt(r[3],2)+'</td></tr>').join('')+'</tbody></table></div><p class="hint">Última captura disponible · Betfair / Bet365</p>':empty('Cuotas no disponibles','No hay cuotas actuales de Betfair o Bet365 para este partido.'));
+}
+function avg(list,key){const v=list.map(x=>x?.[key]).filter(x=>x!=null&&Number.isFinite(Number(x))).map(Number);return v.length? v.reduce((a,b)=>a+b,0)/v.length:null}
+function renderRecent(home,away,statsH,statsA){
+ const metrics=[['Goles', 'gf'],['Tiros','shots'],['T. puerta','sot'],['Córners','corners'],['Tarjetas','cards']];
+ const mk=(name,stats)=>'<div><h4>'+badge(name)+' '+esc(name)+'</h4><div class="met">'+metrics.map((m,i)=>'<div><small>'+m[0]+'</small><b>'+fmt(stats[i])+'</b></div>').join('')+'</div></div>';
+ $('recent').innerHTML='<h3>'+ic('bars')+'Estadísticas recientes <span class="unit">· últimos 5 partidos de la misma competición</span></h3><div class="rs">'+mk(home,statsH)+mk(away,statsA)+'</div>';
+}
+function renderKeys(m,snap,stats){
+ const list=[];if(m.estado==='FINISHED')list.push('Partido finalizado: resultado registrado en la base de datos.');else list.push('Partido pendiente: el análisis se basa únicamente en históricos disponibles.');
+ if(snap){const p=snap.prediction_payload||{},sm=p.sample||{};list.push('Muestra del modelo: '+(sm.home??'—')+' partidos locales y '+(sm.away??'—')+' visitantes.')}
+ if(!stats)list.push('Estadísticas avanzadas no disponibles todavía para este encuentro.');
+ $('keys').innerHTML='<h3>'+ic('bulb')+'Claves del partido</h3><ul class="ck">'+list.map(x=>'<li>'+ic('check')+'<span>'+esc(x)+'</span></li>').join('')+'</ul>';
+}
+async function loadMatchDetails(m){
+ const id=Number(m.id);
+ const [snapR,oddsR,statsR]=await Promise.all([
+  db.from('cancha_prediction_snapshots').select('match_id,prediction_payload,actual_payload,status,captured_at').eq('match_id',id).order('captured_at',{ascending:false}).limit(1),
+  db.from('cuotas_mercado').select('casa_apuestas,mercado,seleccion,cuota,proveedor,hora_captura').eq('partido_id',id).order('hora_captura',{ascending:false}).limit(300),
+  db.from('estadisticas_partido').select('*').eq('partido_id',id).maybeSingle()
+ ]);
+ if(snapR.error&&snapR.error.code!=='PGRST116')console.warn('Snapshots:',snapR.error.message);
+ const snap=(snapR.data||[])[0]||null;state.prediction=snap;
+ renderPred(snap);renderOdds(oddsR.data||[]);renderKeys(m,snap,statsR.data);
+ const hId=teamId(m,'home'),aId=teamId(m,'away');
+ const [hR,aR]=await Promise.all([
+  db.from('partidos').select('id,fecha_utc,goles_local,goles_visitante,equipo_local_id,equipo_visitante_id,estadisticas:estadisticas_partido(*)').eq('competid_id',m.competid_id).eq('temporada',m.temporada).eq('estado','FINISHED').or('equipo_local_id.eq.'+hId+',equipo_visitante_id.eq.'+hId).lt('fecha_utc',m.fecha_utc).order('fecha_utc',{ascending:false}).limit(5),
+  db.from('partidos').select('id,fecha_utc,goles_local,goles_visitante,equipo_local_id,equipo_visitante_id,estadisticas:estadisticas_partido(*)').eq('competid_id',m.competid_id).eq('temporada',m.temporada).eq('estado','FINISHED').or('equipo_local_id.eq.'+aId+',equipo_visitante_id.eq.'+aId).lt('fecha_utc',m.fecha_utc).order('fecha_utc',{ascending:false}).limit(5)
+ ]);
+ const calc=(rows,tid)=>{const s=rows||[];return [avg(s.map(x=>({v:Number(x.equipo_local_id)===Number(tid)?x.goles_local:x.goles_visitante})), 'v'),avg(s.map(x=>({v:Number(x.equipo_local_id)===Number(tid)?x.estadisticas?.[0]?.tiros_totales_local:x.estadisticas?.[0]?.tiros_totales_visitante})), 'v'),avg(s.map(x=>({v:Number(x.equipo_local_id)===Number(tid)?x.estadisticas?.[0]?.tiros_puerta_local:x.estadisticas?.[0]?.tiros_puerta_visitante})), 'v'),avg(s.map(x=>({v:Number(x.equipo_local_id)===Number(tid)?x.estadisticas?.[0]?.corners_local:x.estadisticas?.[0]?.corners_visitante})), 'v'),avg(s.map(x=>({v:Number(x.equipo_local_id)===Number(tid)?(Number(x.estadisticas?.[0]?.tarjetas_amarillas_local||0)+Number(x.estadisticas?.[0]?.tarjetas_rojas_local||0)):(Number(x.estadisticas?.[0]?.tarjetas_amarillas_visitante||0)+Number(x.estadisticas?.[0]?.tarjetas_rojas_visitante||0))})), 'v')];};
+ renderRecent(teamName(m,'home'),teamName(m,'away'),calc(hR.data,hId),calc(aR.data,aId));
+ if(statsR.data){$('recent').insertAdjacentHTML('beforeend','<p class="hint">Estadísticas del encuentro seleccionado · '+esc(statsR.data.fuente||'fuente no especificada')+'</p>')}
+}
+async function renderTable(m){
+ const {data,error}=await db.from('partidos').select('equipo_local_id,equipo_visitante_id,goles_local,goles_visitante,estado').eq('competid_id',m.competid_id).eq('temporada',m.temporada).eq('estado','FINISHED').limit(1000);
+ if(error)throw error;
+ const teams=new Map();(data||[]).forEach(x=>{[[x.equipo_local_id,x.goles_local,x.goles_visitante],[x.equipo_visitante_id,x.goles_visitante,x.goles_local]].forEach(v=>{if(v[0]==null)return;const t=teams.get(String(v[0]))||{id:v[0],pj:0,w:0,d:0,l:0,gf:0,ga:0,pts:0};t.pj++;if(v[1]!=null&&v[2]!=null){t.gf+=v[1];t.ga+=v[2];if(v[1]>v[2]){t.w++;t.pts+=3}else if(v[1]===v[2]){t.d++;t.pts++}else t.l++}teams.set(String(v[0]),t)})});
+ const ids=[...teams.values()].map(x=>x.id);const names={};if(ids.length){const {data:es}=await db.from('equipos').select('id,nombre,escudo_url').in('id',ids);(es||[]).forEach(x=>names[String(x.id)]=x)}
+ const rows=[...teams.values()].sort((a,b)=>b.pts-a.pts||(b.gf-b.ga)-(a.gf-a.ga)||b.gf-a.gf).slice(0,10);
+ $('table').innerHTML='<h3>'+ic('ball')+'Clasificación · '+esc(compName(m.competid_id))+'</h3>'+(rows.length?'<div class="tw"><table class="lt"><thead><tr><th>#</th><th>Equipo</th><th>PJ</th><th>Pts</th><th>DG</th></tr></thead><tbody>'+rows.map((r,i)=>'<tr><td>'+(i+1)+'</td><td><span class="nm">'+badge(names[String(r.id)]?.nombre,names[String(r.id)]?.escudo_url)+esc(names[String(r.id)]?.nombre||'Equipo')+'</span></td><td>'+r.pj+'</td><td><b>'+r.pts+'</b></td><td>'+ (r.gf-r.ga)+'</td></tr>').join('')+'</tbody></table></div>':empty('Clasificación no disponible')) ;
+}
+async function renderScorers(m){
+ const {data:games}=await db.from('partidos').select('id').eq('competid_id',m.competid_id).eq('temporada',m.temporada).eq('estado','FINISHED').limit(1000);
+ const ids=(games||[]).map(x=>x.id);if(!ids.length){$('scorers').innerHTML=empty('Goleadores','No hay partidos finalizados para esta competición.');return}
+ const {data,error}=await db.from('partido_eventos').select('jugador,equipo,tipo,detalle').in('partido_id',ids).limit(5000);
+ if(error)throw error;
+ const counts=new Map();(data||[]).forEach(x=>{const t=String(x.tipo||'').toLowerCase()+' '+String(x.detalle||'').toLowerCase();if(!/goal|gol|penalt[ií] convertido|own goal|autogol/.test(t)||!x.jugador)return;const k=x.jugador;counts.set(k,(counts.get(k)||0)+1)});
+ const top=[...counts].sort((a,b)=>b[1]-a[1]).slice(0,5);
+ $('scorers').innerHTML='<h3>'+ic('ball')+'Goleadores · '+esc(compName(m.competid_id))+'</h3>'+(top.length?'<div class="tw"><table class="lt"><thead><tr><th>#</th><th>Jugador</th><th>G</th></tr></thead><tbody>'+top.map((x,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(x[0])+'</td><td><b>'+x[1]+'</b></td></tr>').join('')+'</tbody></table></div><p class="hint">Contados desde eventos guardados en Supabase.</p>':empty('Goleadores no disponibles','No se han encontrado eventos de gol registrados para esta competición.')) ;
+}
+async function renderPerformance(){
+ const {data,error}=await db.from('cancha_prediction_snapshots').select('status,actual_payload,prediction_payload').eq('status','SETTLED').limit(1000);
+ if(error){$('perf').innerHTML=empty('Rendimiento del modelo','No se pudo consultar el histórico de predicciones.');return}
+ const rows=data||[];
+ $('perf').innerHTML='<h3>'+ic('trend')+'Rendimiento del modelo</h3><div class="pf"><div><div class="big">'+rows.length+'</div><div style="margin-top:6px">Predicciones liquidadas</div></div><ul><li>'+ic('check')+'Datos reales contrastados</li><li>'+ic('check')+'Sin métricas inventadas</li></ul></div><p class="hint">'+(rows.length?'El panel mostrará métricas cuando haya resultados y predicciones comparables suficientes.':'Aún no hay predicciones liquidadas para calcular precisión.')+'</p>';
+}
+async function loadDay(){
+ const matches=state.matches.filter(m=>dateKey(m.fecha_utc)===state.selectedDate);
+ if(matches.length){if(!state.selected||!matches.some(m=>String(m.id)===String(state.selected.id)))selectMatch(matches.find(m=>m.estado!=='FINISHED')||matches[0]);}
+ else {state.selected=null;renderMatch();$('pred').innerHTML=empty('Predicciones CANCHA');$('keys').innerHTML=empty('Claves del partido');$('odds').innerHTML=empty('Cuotas de mercado');$('recent').innerHTML=empty('Estadísticas recientes');}
+}
+async function loadAll(){
+ setMsg('Conectando con Supabase…',false);
+ const {data:comps,error:ce}=await db.from('competiciones').select('id,nombre,temporada_actual,activo').eq('activo',true).order('nombre');
+ if(ce)throw ce;state.competitions=comps||[];
+ const ids=state.competitions.map(c=>String(c.id));if(!ids.length)throw new Error('No hay competiciones activas visibles.');
+ const from=new Date(Date.now()-14*86400000).toISOString(),to=new Date(Date.now()+30*86400000).toISOString();
+ const {data,error}=await db.from('partidos').select('id,competid_id,temporada,jornada,jornada_nombre,fecha_utc,equipo_local_id,equipo_visitante_id,goles_local,goles_visitante,estado,equipo_local:equipos!partidos_equipo_local_id_fkey(nombre,escudo_url),equipo_visitante:equipos!partidos_equipo_visitante_id_fkey(nombre,escudo_url)').in('competid_id',ids).gte('fecha_utc',from).lte('fecha_utc',to).order('fecha_utc',{ascending:true}).limit(1000);
+ if(error)throw error;state.matches=data||[];
+ if(!state.matches.some(m=>dateKey(m.fecha_utc)===today)){const next=state.matches.find(m=>m.estado!=='FINISHED');if(next)state.selectedDate=dateKey(next.fecha_utc)}
+ state.visible=state.matches;renderNav();renderDates();render();
+ await renderPerformance();
+ setMsg(state.matches.length+' partidos cargados · '+state.competitions.length+' competiciones activas · Supabase conectado',false);
+}
+function render(){
+ renderDates();
+ const q=state.search.toLowerCase();
+ const cards=activeMatches().filter(m=>(teamName(m,'home')+' '+teamName(m,'away')+' '+compName(m.competid_id)).toLowerCase().includes(q));
+ const list=(cards.filter(m=>m.estado!=='FINISHED').length?cards.filter(m=>m.estado!=='FINISHED'):cards).slice(0,4);
+ $('feat').innerHTML=list.length?list.map(m=>'<button type="button" class="fc'+(String(m.id)===String(state.selected?.id)?' sel':'')+'" data-match="'+m.id+'"><div class="fm"><span>'+esc(compName(m.competid_id))+(m.jornada_nombre?' · '+esc(m.jornada_nombre):'')+'</span><span>'+timeLabel(m.fecha_utc)+'</span></div><div class="fv">'+badge(teamName(m,'home'),m.equipo_local?.escudo_url)+'<span>VS</span>'+badge(teamName(m,'away'),m.equipo_visitante?.escudo_url)+'</div><div class="fn">'+esc(teamName(m,'home'))+' – '+esc(teamName(m,'away'))+'</div><div class="pill">'+(m.estado==='FINISHED'?'Finalizado':'Programado')+'</div></button>').join(''):empty('No hay partidos para esta fecha','Prueba otra fecha o competición.');
+ $('feat').onclick=e=>{const b=e.target.closest('[data-match]');if(!b)return;const m=state.matches.find(x=>String(x.id)===b.dataset.match);if(m)selectMatch(m)};
+ if(state.selected&&state.matches.some(m=>String(m.id)===String(state.selected.id))){renderMatch()}else if(list[0])selectMatch(list[0]);else renderMatch();
+ if(state.selected){renderTable(state.selected).catch(e=>$('table').innerHTML=empty('Clasificación no disponible',e.message));renderScorers(state.selected).catch(e=>$('scorers').innerHTML=empty('Goleadores no disponibles',e.message));}
+}
+$('q').addEventListener('input',e=>{state.search=e.target.value;render()});
+['i-bell','i-user'].forEach(id=>$(id).addEventListener('click',()=>setMsg('Esta función estará disponible cuando se configure el acceso de usuario.',false)));
+loadAll().catch(err=>{console.error('CANCHA Supabase:',err);setMsg('Error de conexión con Supabase: '+err.message,true);$('feat').innerHTML=empty('No se pudieron cargar los partidos',err.message);$('match').innerHTML=empty('Sin conexión con Supabase');});
+})();
