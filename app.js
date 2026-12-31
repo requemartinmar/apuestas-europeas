@@ -78,28 +78,27 @@ function renderRecent(home,away,statsH,statsA){
  const mk=(name,stats)=>'<div><h4>'+esc(name)+'</h4><div class="met">'+metrics.map((m,i)=>'<div><small>'+m[0]+'</small><b>'+fmt(stats[i])+'</b></div>').join('')+'</div></div>';
  $('recent').innerHTML='<h3>'+ic('bars')+'Estadísticas recientes <span class="unit">· últimos 5 partidos de la misma competición</span></h3><div class="rs">'+mk(home,statsH)+mk(away,statsA)+'</div>';
 }
-function renderKeys(m,snap,stats,homeRows,awayRows,statsH,statsA){
- const list=[];
- const recent=(rows,tid)=>{const a=(rows||[]).slice().sort((x,y)=>new Date(y.fecha_utc)-new Date(x.fecha_utc));let gf=0,ga=0,w=0,d=0,l=0,n=0;const form=[];
-  a.forEach(x=>{const home=Number(x.equipo_local_id)===Number(tid),f=Number(home?x.goles_local:x.goles_visitante),c=Number(home?x.goles_visitante:x.goles_local);if(!Number.isFinite(f)||!Number.isFinite(c))return;n++;gf+=f;ga+=c;const r=f>c?'V':f===c?'E':'D';form.push(r);if(r==='V')w++;else if(r==='E')d++;else l++;});
-  return {n,gf:n?gf/n:null,ga:n?ga/n:null,form:form.join(' · '),w,d,l};
- };
- const h=recent(homeRows,teamId(m,'home')),a=recent(awayRows,teamId(m,'away'));
- const home=teamName(m,'home'),away=teamName(m,'away');
- const avgTxt=v=>v==null?'—':v.toFixed(2).replace('.',',');
- if(h.n)list.push(home+' · últimos '+h.n+': '+h.form+'. Media de '+avgTxt(h.gf)+' goles a favor y '+avgTxt(h.ga)+' en contra.');
- if(a.n)list.push(away+' · últimos '+a.n+': '+a.form+'. Media de '+avgTxt(a.gf)+' goles a favor y '+avgTxt(a.ga)+' en contra.');
- if(h.n&&a.n){
-  const dg=h.gf-a.gf,dc=a.ga-h.ga;
-  if(Math.abs(dg)>=0.35)list.push((dg>0?home:away)+' llega con mejor producción goleadora reciente ('+avgTxt(Math.max(h.gf,a.gf))+' goles por partido frente a '+avgTxt(Math.min(h.gf,a.gf))+').');
-  if(Math.abs(dc)>=0.35)list.push((dc>0?home:away)+' presenta mejor registro defensivo reciente: encaja '+avgTxt(Math.min(h.ga,a.ga))+' goles por partido frente a '+avgTxt(Math.max(h.ga,a.ga))+'.');
- }
- const metric=(label,i,threshold)=>{const hv=statsH?.[i],av=statsA?.[i];if(hv==null||av==null||!Number.isFinite(Number(hv))||!Number.isFinite(Number(av))||Math.abs(Number(hv)-Number(av))<threshold)return;list.push((Number(hv)>Number(av)?home:away)+' promedia más '+label+' en sus últimos partidos ('+avgTxt(Number(hv))+' vs '+avgTxt(Number(av))+').');};
- metric('tiros a puerta',2,0.8);metric('córners',3,1);
- if(snap){const p=snap.prediction_payload||{},sm=p.sample||{};if(sm.home!=null||sm.away!=null)list.push('Muestra del modelo: '+(sm.home??'—')+' partidos locales y '+(sm.away??'—')+' visitantes.');}
- if(!list.length)list.push('Aún no hay suficientes resultados históricos de esta competición para extraer claves fiables.');
+function renderKeys(m,snap,stats,model){
+ const list=[],home=teamName(m,'home'),away=teamName(m,'away');
+ const f=v=>v==null?'—':Number(v).toFixed(1).replace('.',',');
+ if(model?.h&&model?.a){
+  const h=model.h,a=model.a;
+  list.push('Muestra histórica del modelo: '+h.n+' partidos de '+home+' y '+a.n+' de '+away+'.');
+  if(h.n>=5&&a.n>=5){
+   list.push(home+' (local): '+f(h.gf)+' goles a favor y '+f(h.ga)+' en contra por partido.');
+   list.push(away+' (visitante): '+f(a.gf)+' goles a favor y '+f(a.ga)+' en contra por partido.');
+   list.push('Medias recientes · remates: '+f(h.shots)+' / '+f(a.shots)+' · a puerta: '+f(h.sot)+' / '+f(a.sot)+'.');
+   list.push('Medias recientes · córners: '+f(h.corner)+' / '+f(a.corner)+' · tarjetas: '+f(h.card)+' / '+f(a.card)+'.');
+   const dif=(x,y)=>x!=null&&y!=null&&Math.abs(Number(x)-Number(y))>=0.5;
+   if(dif(h.gf,a.gf))list.push((h.gf>a.gf?home:away)+' presenta mayor producción goleadora reciente.');
+   if(dif(h.ga,a.ga))list.push((h.ga<a.ga?home:away)+' llega con mejor dato defensivo: encaja menos goles por partido.');
+   if(dif(h.sot,a.sot))list.push((h.sot>a.sot?home:away)+' genera más remates a puerta de media.');
+   if(dif(h.corner,a.corner))list.push((h.corner>a.corner?home:away)+' obtiene más córners de media.');
+  }else list.push('La muestra histórica no alcanza los 5 partidos por equipo exigidos por el modelo; no se extraen conclusiones adicionales.');
+ }else list.push('No hay datos históricos suficientes o equivalencias de equipos para reproducir el análisis de Telegram.');
+ if(snap){const p=snap.prediction_payload||{},sm=p.sample||{};if(sm.home!=null||sm.away!=null)list.push('Muestra de la predicción guardada: '+(sm.home??'—')+' partidos locales y '+(sm.away??'—')+' visitantes.');}
  if(m.estado==='FINISHED'&&!stats)list.push('Estadísticas del encuentro aún no recibidas desde la fuente de datos.');
- if(m.estado!=='FINISHED')list.push('Partido pendiente: las estadísticas propias del encuentro se añadirán cuando se dispute y la fuente oficial las publique.');
+ if(m.estado!=='FINISHED')list.push('Partido pendiente: las estadísticas propias del encuentro se añadirán cuando se dispute y la fuente las publique.');
  $('keys').innerHTML='<h3>'+ic('bulb')+'Claves del partido</h3><ul class="ck">'+list.map(x=>'<li>'+ic('check')+'<span>'+esc(x)+'</span></li>').join('')+'</ul>';
 }
 async function loadMatchDetails(m,version){
@@ -120,7 +119,29 @@ async function loadMatchDetails(m,version){
  ]);
  if(version!==state.selectionVersion)return;
  const calc=(rows,tid)=>{const s=rows||[];const st=x=>Array.isArray(x.estadisticas)?x.estadisticas[0]:x.estadisticas;return [avg(s.map(x=>({v:Number(x.equipo_local_id)===Number(tid)?x.goles_local:x.goles_visitante})), 'v'),avg(s.map(x=>({v:Number(x.equipo_local_id)===Number(tid)?st(x)?.tiros_totales_local:st(x)?.tiros_totales_visitante})), 'v'),avg(s.map(x=>({v:Number(x.equipo_local_id)===Number(tid)?st(x)?.tiros_puerta_local:st(x)?.tiros_puerta_visitante})), 'v'),avg(s.map(x=>({v:Number(x.equipo_local_id)===Number(tid)?st(x)?.corners_local:st(x)?.corners_visitante})), 'v'),avg(s.map(x=>({v:Number(x.equipo_local_id)===Number(tid)?(Number(st(x)?.tarjetas_amarillas_local||0)+Number(st(x)?.tarjetas_rojas_local||0)):(Number(st(x)?.tarjetas_amarillas_visitante||0)+Number(st(x)?.tarjetas_rojas_visitante||0))})), 'v')];};
- const statsH=calc(hR.data,hId),statsA=calc(aR.data,aId);renderRecent(teamName(m,'home'),teamName(m,'away'),statsH,statsA);renderKeys(m,snap,statsR.data,hR.data,aR.data,statsH,statsA);
+ const statsH=calc(hR.data,hId),statsA=calc(aR.data,aId);renderRecent(teamName(m,'home'),teamName(m,'away'),statsH,statsA);
+ const aliasR=await db.from('equipo_alias').select('equipo_id,hist_league,hist_team').in('equipo_id',[hId,aId]);
+ let model=null;
+ if(!aliasR.error&&aliasR.data?.length){
+  const ah=aliasR.data.find(x=>String(x.equipo_id)===String(hId)),aa=aliasR.data.find(x=>String(x.equipo_id)===String(aId));
+  if(ah?.hist_league&&ah.hist_league===aa?.hist_league&&ah.hist_team&&aa.hist_team){
+   const rpcR=await db.rpc('get_historical_model_inputs',{p_league_codes:[ah.hist_league],p_teams:[ah.hist_team,aa.hist_team],p_before_date:dateKey(m.fecha_utc)});
+   if(!rpcR.error){
+    const data=Array.isArray(rpcR.data)?rpcR.data[0]:rpcR.data,rows=(data?.matches||[]).slice().sort((x,y)=>String(y.match_date).localeCompare(String(x.match_date)));
+    const valid=x=>x.home_goals!=null&&x.away_goals!=null&&Number.isInteger(Number(x.home_goals))&&Number.isInteger(Number(x.away_goals))&&Number(x.home_goals)>=0&&Number(x.away_goals)>=0;
+    const team=(name,venue)=>{
+     const all=rows.filter(x=>valid(x)&&x.match_date<dateKey(m.fecha_utc)&&(x.home_team===name||x.away_team===name)).slice(0,12);
+     const at=all.filter(x=>venue==='home'?x.home_team===name:x.away_team===name).slice(0,8);
+     const val=(x,k)=>{const isHome=x.home_team===name;if(k==='gf')return isHome?x.home_goals:x.away_goals;if(k==='ga')return isHome?x.away_goals:x.home_goals;if(k==='shots')return isHome?x.home_shots:x.away_shots;if(k==='sot')return isHome?x.home_shots_on_target:x.away_shots_on_target;if(k==='corner')return isHome?x.home_corners:x.away_corners;if(k==='card'){const y=isHome?x.home_yellow:x.away_yellow,z=isHome?x.home_red:x.away_red;return y==null&&z==null?null:Number(y??0)+Number(z??0)}return null};
+     const metric=k=>{const x=avg(all.map(r=>val(r,k))),y=avg(at.map(r=>val(r,k)));return y!=null&&at.length>=3&&x!=null?.7*y+.3*x:y??x};
+     return {n:all.length,gf:metric('gf'),ga:metric('ga'),shots:metric('shots'),sot:metric('sot'),corner:metric('corner'),card:metric('card')};
+    };
+    const h=team(ah.hist_team,'home'),a=team(aa.hist_team,'away');model={h,a};
+   }
+  }
+ }
+ if(version!==state.selectionVersion)return;
+ renderKeys(m,snap,statsR.data,model);
  if(statsR.data){$('recent').insertAdjacentHTML('beforeend','<p class="hint">Estadísticas del encuentro seleccionado · '+esc(statsR.data.fuente||'fuente no especificada')+'</p>')}
 }
 async function renderTable(m,version){
