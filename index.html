@@ -884,140 +884,149 @@
 </style>
 
 <style id="cancha-visual-upgrade">
-  /* === Mejora visual Cancha · Tarjetas predictivas y fichas === */
+  /* === Cancha · Rediseño visual global en español === */
+  body {
+    background: radial-gradient(1200px 600px at 15% -10%, rgba(16, 185, 129, 0.14), transparent 60%),
+                radial-gradient(900px 500px at 90% 0%, rgba(56, 189, 248, 0.12), transparent 55%),
+                #070d17 !important;
+  }
+
+  .topbar {
+    background: rgba(9, 15, 26, 0.88) !important;
+    backdrop-filter: blur(12px) !important;
+    border-bottom: 1px solid rgba(56, 84, 118, 0.45) !important;
+  }
+
+  .cancha-hero {
+    background: linear-gradient(135deg, rgba(16, 30, 48, 0.96), rgba(9, 20, 34, 0.98)) !important;
+    border: 1px solid rgba(52, 211, 153, 0.35) !important;
+    border-radius: 20px !important;
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.38) !important;
+  }
+
+  .cancha-hero em {
+    color: #34d399 !important;
+    font-style: normal !important;
+  }
+
+  .leaguebar .league {
+    border-radius: 999px !important;
+    border: 1px solid rgba(56, 84, 118, 0.45) !important;
+    background: rgba(14, 24, 38, 0.85) !important;
+    transition: all 0.16s ease !important;
+  }
+
+  .leaguebar .league.active,
+  .leaguebar .league:hover {
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.24), rgba(56, 189, 248, 0.18)) !important;
+    border-color: rgba(52, 211, 153, 0.65) !important;
+    color: #f0fdf4 !important;
+  }
+
+  .card {
+    background: linear-gradient(170deg, rgba(15, 24, 38, 0.95), rgba(10, 17, 28, 0.98)) !important;
+    border: 1px solid rgba(56, 84, 118, 0.42) !important;
+    border-radius: 18px !important;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28) !important;
+  }
+
+  .card-title h2 {
+    letter-spacing: -0.01em !important;
+    color: #f1f7ff !important;
+  }
+
+  .action-btn {
+    background: linear-gradient(135deg, #10b981, #059669) !important;
+    color: #04130d !important;
+    font-weight: 700 !important;
+    border: none !important;
+    border-radius: 10px !important;
+    transition: transform 0.15s ease, filter 0.15s ease !important;
+  }
+
+  .action-btn:hover {
+    transform: translateY(-1px) !important;
+    filter: brightness(1.08) !important;
+  }
+
+  /* === Tarjetas predictivas y picks IA === */
   .pr-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
-    gap: 16px;
-    margin-top: 14px;
+    display: grid !important;
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)) !important;
+    gap: 16px !important;
+    margin-top: 14px !important;
   }
+
   .pr-card {
-    background: linear-gradient(165deg, rgba(19, 30, 46, 0.96), rgba(12, 20, 32, 0.98));
-    border: 1px solid rgba(56, 84, 118, 0.55);
-    border-radius: 16px;
-    padding: 18px;
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
-    transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    background: linear-gradient(165deg, rgba(19, 32, 50, 0.98), rgba(11, 19, 31, 0.99)) !important;
+    border: 1px solid rgba(56, 189, 248, 0.32) !important;
+    border-radius: 16px !important;
+    padding: 18px !important;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.34) !important;
+    transition: transform 0.18s ease, border-color 0.18s ease !important;
   }
+
   .pr-card:hover {
-    transform: translateY(-2px);
-    border-color: rgba(56, 189, 248, 0.55);
-    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.36);
+    transform: translateY(-2px) !important;
+    border-color: rgba(52, 211, 153, 0.7) !important;
   }
+
   .pr-card header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 8px;
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-    color: #8aa4c2;
-    margin-bottom: 10px;
-    padding-bottom: 8px;
-    border-bottom: 1px solid rgba(56, 84, 118, 0.3);
+    display: flex !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.05em !important;
+    text-transform: uppercase !important;
+    color: #93b0d0 !important;
+    padding-bottom: 8px !important;
+    margin-bottom: 10px !important;
+    border-bottom: 1px solid rgba(56, 84, 118, 0.35) !important;
   }
-  .pr-card h3 {
-    font-size: 17px;
-    line-height: 1.3;
-    color: #eef5ff;
-    margin: 0 0 8px 0;
-  }
-  .pr-card h3 small {
-    color: #647f9e;
-    font-weight: 600;
-    margin: 0 4px;
-  }
+
   .pr-auto-picks {
-    background: rgba(16, 185, 129, 0.07);
-    border: 1px solid rgba(16, 185, 129, 0.26);
-    border-radius: 12px;
-    padding: 12px;
-    margin: 12px 0;
+    background: rgba(16, 185, 129, 0.09) !important;
+    border: 1px solid rgba(16, 185, 129, 0.35) !important;
+    border-radius: 12px !important;
+    padding: 12px !important;
+    margin: 12px 0 !important;
   }
-  .pr-auto-picks h4 {
-    font-size: 11px;
-    letter-spacing: 0.06em;
-    color: #34d399;
-    margin: 0 0 10px 0;
-  }
+
   .pr-pick, .pr-super-pick {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    background: rgba(10, 18, 29, 0.72);
-    border: 1px solid rgba(56, 84, 118, 0.38);
-    border-radius: 10px;
-    padding: 10px 12px;
-    margin-bottom: 8px;
+    display: flex !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+    gap: 12px !important;
+    background: rgba(8, 15, 25, 0.85) !important;
+    border: 1px solid rgba(56, 84, 118, 0.45) !important;
+    border-radius: 10px !important;
+    padding: 10px 12px !important;
+    margin-bottom: 8px !important;
   }
-  .pr-pick:last-of-type, .pr-super-pick:last-of-type {
-    margin-bottom: 0;
-  }
-  .pr-pick b, .pr-super-pick b {
-    display: block;
-    color: #f1f7ff;
-    font-size: 13px;
-    margin-bottom: 2px;
-  }
-  .pr-pick small, .pr-super-pick small {
-    display: block;
-    color: #93acc8;
-    font-size: 11.5px;
-    line-height: 1.4;
-  }
+
   .pr-pick strong, .pr-super-pick strong {
-    flex-shrink: 0;
-    background: linear-gradient(135deg, rgba(16, 185, 129, 0.22), rgba(5, 150, 105, 0.32));
-    border: 1px solid rgba(52, 211, 153, 0.45);
-    color: #6ee7b7;
-    font-size: 14px;
-    font-weight: 800;
-    padding: 6px 10px;
-    border-radius: 9px;
-    min-width: 52px;
-    text-align: center;
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.25), rgba(5, 150, 105, 0.38)) !important;
+    border: 1px solid rgba(52, 211, 153, 0.55) !important;
+    color: #6ee7b7 !important;
+    font-size: 14px !important;
+    font-weight: 800 !important;
+    padding: 6px 10px !important;
+    border-radius: 9px !important;
+    min-width: 52px !important;
+    text-align: center !important;
   }
-  .pr-table {
-    width: 100%;
-    border-collapse: collapse;
-    margin-top: 10px;
-    font-size: 12.5px;
-  }
-  .pr-table th {
-    text-align: left;
-    color: #7d96b3;
-    font-size: 11px;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    padding: 6px 4px;
-    border-bottom: 1px solid rgba(56, 84, 118, 0.4);
-  }
-  .pr-table td {
-    padding: 7px 4px;
-    border-bottom: 1px solid rgba(56, 84, 118, 0.18);
-    color: #cfddee;
-  }
-  .pr-table td.pr-value {
-    text-align: right;
-    font-weight: 700;
-    color: #e2eeff;
-    font-variant-numeric: tabular-nums;
-  }
+
   .match-detail-card {
-    background: rgba(15, 25, 40, 0.92);
-    border: 1px solid rgba(56, 84, 118, 0.45);
-    border-radius: 14px;
-    padding: 16px;
+    background: rgba(13, 22, 36, 0.96) !important;
+    border: 1px solid rgba(56, 189, 248, 0.32) !important;
+    border-radius: 14px !important;
+    padding: 16px !important;
   }
+
   @media (max-width: 640px) {
     .pr-grid {
-      grid-template-columns: 1fr;
-    }
-    .pr-card {
-      padding: 14px;
+      grid-template-columns: 1fr !important;
     }
   }
 </style>
