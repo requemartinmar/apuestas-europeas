@@ -10,7 +10,8 @@ const fmt=(v,d=1)=>v==null||!Number.isFinite(Number(v))?'—':Number(v).toLocale
 const dateKey=d=>{const x=new Date(d);return new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Madrid',year:'numeric',month:'2-digit',day:'2-digit'}).format(x)};
 const dateLabel=d=>new Intl.DateTimeFormat('es-ES',{timeZone:'Europe/Madrid',weekday:'short',day:'2-digit',month:'short'}).format(new Date(d));
 const timeLabel=d=>new Intl.DateTimeFormat('es-ES',{timeZone:'Europe/Madrid',hour:'2-digit',minute:'2-digit'}).format(new Date(d));
-const today=dateKey(new Date());
+let serverNow=new Date();
+let today=dateKey(serverNow);
 const ICON={home:'M3 11l9-8 9 8v9h-6v-6H9v6H3z',trophy:'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3',trend:'M3 17l6-6 4 4 8-8M15 7h6v6',bars:'M5 21V10M12 21V4M19 21v-8',globe:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM2 12h20',star:'M12 2l3 7 7 .6-5.3 4.7 1.6 7.2-6.3-3.7-6.3 3.7 1.6-7.2L2 9.6 9 9z',hist:'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5',info:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 11v6M12 7h.01',cal:'M5 4h14a2 2 0 0 1 2 2v13H3V6a2 2 0 0 1 2-2zM3 10h18M8 2v4M16 2v4',bell:'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21h4',user:'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21a8 8 0 0 1 16 0',search:'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5',check:'M5 12l5 5 9-10',shield:'M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5zM8.5 12l2.5 2.5 4.5-5',flame:'M12 2s5 4 5 9a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-8z',bulb:'M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10c1 1 1 2 1 3h6c0-1 0-2 1-3a6 6 0 0 0-4-10z',chart:'M4 20V10M10 20V4M16 20v-7M22 20H2',ball:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 8l4 3-1.5 5h-5L8 11z'};
 const ic=(n)=>'<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(ICON[n]||ICON.ball)+'"/></svg>';
 const state={competitions:[],matches:[],visible:[],selected:null,selectionVersion:0,selectedDate:today,competition:'all',search:'',prediction:null};
@@ -63,7 +64,7 @@ function renderOdds(rows,match){
  const matchName=(selection,name)=>{const a=norm(selection),b=norm(name);return !!a&&!!b&&(a===b||a.startsWith(b)||b.startsWith(a))};
  const allowed=(rows||[]).filter(r=>/betfair|bet365/i.test(r.casa_apuestas||r.proveedor||'')&&!/lay/i.test(r.mercado||'')&&(/1x2|h2h|resultado/i.test(r.mercado||'')));
  const newest=allowed.reduce((v,r)=>Math.max(v,new Date(r.hora_captura||0).getTime()||0),0);
- const fresh=allowed.filter(r=>new Date(r.hora_captura||0).getTime()>=Date.now()-24*60*60*1000);
+ const fresh=allowed.filter(r=>new Date(r.hora_captura||0).getTime()>=serverNow.getTime()-24*60*60*1000);
  if(!fresh.length){
   const stamp=newest?new Date(newest).toLocaleString('es-ES'):'sin captura registrada';
   $('odds').innerHTML='<h3>'+ic('bars')+'Cuotas de mercado</h3>'+empty('No hay cuotas recientes','La última captura disponible es '+stamp+'. No se muestran como cuotas actuales.');return;
@@ -125,7 +126,7 @@ async function loadMatchDetails(m,version){
  if(!aliasR.error&&aliasR.data?.length){
   const ah=aliasR.data.find(x=>String(x.equipo_id)===String(hId)),aa=aliasR.data.find(x=>String(x.equipo_id)===String(aId));
   if(ah?.hist_league&&ah.hist_league===aa?.hist_league&&ah.hist_team&&aa.hist_team){
-   const rpcR=await db.rpc('get_historical_model_inputs',{p_league_codes:[ah.hist_league],p_teams:[ah.hist_team,aa.hist_team],p_before_date:new Date().toISOString().slice(0,10)});
+   const rpcR=await db.rpc('get_historical_model_inputs',{p_league_codes:[ah.hist_league],p_teams:[ah.hist_team,aa.hist_team],p_before_date:today});
    if(!rpcR.error){
     const data=Array.isArray(rpcR.data)?rpcR.data[0]:rpcR.data,rows=(data?.matches||[]).slice().sort((x,y)=>String(y.match_date).localeCompare(String(x.match_date)));
     const valid=x=>x.home_goals!=null&&x.away_goals!=null&&Number.isInteger(Number(x.home_goals))&&Number.isInteger(Number(x.away_goals))&&Number(x.home_goals)>=0&&Number(x.away_goals)>=0;
@@ -184,14 +185,22 @@ async function loadDay(){
  else {state.selected=null;renderMatch();$('pred').innerHTML=empty('Predicciones CANCHA');$('keys').innerHTML=empty('Claves del partido');$('odds').innerHTML=empty('Cuotas de mercado');$('recent').innerHTML=empty('Estadísticas recientes');}
 }
 async function loadAll(){
- setMsg('Conectando con Supabase…',false);
+ setMsg('Obteniendo hora oficial y conectando con Supabase…',false);
+ const clock=await db.rpc('cancha_server_time');
+ if(clock.error)throw new Error('No se pudo obtener la hora oficial de Supabase: '+clock.error.message);
+ const clockValue=Array.isArray(clock.data)?clock.data[0]:clock.data;
+ serverNow=new Date(clockValue);
+ if(!Number.isFinite(serverNow.getTime()))throw new Error('Supabase devolvió una hora no válida.');
+ today=dateKey(serverNow);
  const {data:comps,error:ce}=await db.from('competiciones').select('id,nombre,temporada_actual,activo').eq('activo',true).order('nombre');
  if(ce)throw ce;state.competitions=comps||[];
  const ids=state.competitions.map(c=>String(c.id));if(!ids.length)throw new Error('No hay competiciones activas visibles.');
- const start=new Date();start.setHours(0,0,0,0);const from=start.toISOString(),to=new Date(Date.now()+30*86400000).toISOString();
+ const from=new Date(serverNow.getTime()-14*86400000).toISOString(),to=new Date(serverNow.getTime()+30*86400000).toISOString();
  const {data,error}=await db.from('partidos').select('id,competid_id,temporada,jornada,jornada_nombre,fecha_utc,equipo_local_id,equipo_visitante_id,goles_local,goles_visitante,estado,equipo_local:equipos!partidos_equipo_local_id_fkey(nombre,escudo_url),equipo_visitante:equipos!partidos_equipo_visitante_id_fkey(nombre,escudo_url)').in('competid_id',ids).gte('fecha_utc',from).lte('fecha_utc',to).order('fecha_utc',{ascending:true}).limit(1000);
  if(error)throw error;state.matches=data||[];
- const next=state.matches.filter(m=>m.estado!=='FINISHED'&&dateKey(m.fecha_utc)>=today).sort((a,b)=>new Date(a.fecha_utc)-new Date(b.fecha_utc))[0];if(!state.matches.some(m=>dateKey(m.fecha_utc)===today)&&next)state.selectedDate=dateKey(next.fecha_utc);
+ const next=state.matches.filter(m=>m.estado!=='FINISHED'&&new Date(m.fecha_utc).getTime()>serverNow.getTime()).sort((a,b)=>new Date(a.fecha_utc)-new Date(b.fecha_utc))[0];
+ const pendingToday=state.matches.filter(m=>m.estado!=='FINISHED'&&dateKey(m.fecha_utc)===today&&new Date(m.fecha_utc).getTime()>serverNow.getTime()).sort((a,b)=>new Date(a.fecha_utc)-new Date(b.fecha_utc));
+ state.selectedDate=pendingToday.length?today:(next?dateKey(next.fecha_utc):today);
  state.visible=state.matches;renderNav();renderDates();render();
  setMsg(state.matches.length+' partidos cargados · '+state.competitions.length+' competiciones activas · Supabase conectado',false);
 }
