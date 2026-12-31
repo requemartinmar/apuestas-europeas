@@ -538,6 +538,9 @@ Deno.serve(async (request) => {
   if (request.method !== "POST") return reply({ error: "method_not_allowed" }, 405);
   const syncSecret = env("SYNC_FUNCTION_SECRET");
   if (!syncSecret || request.headers.get("x-sync-secret") !== syncSecret) return reply({ error: "unauthorized" }, 401);
+  let payload: { full_season?: boolean } = {};
+  try { payload = await request.json() as { full_season?: boolean }; } catch { /* cuerpo opcional */ }
+  const fullSeason = payload.full_season === true;
 
   const supabaseUrl = env("SUPABASE_URL");
   const serviceKey = env("SUPABASE_SERVICE_ROLE_KEY");
@@ -554,7 +557,10 @@ Deno.serve(async (request) => {
   if (runError) return reply({ error: "sync_log_insert_failed", detail: runError.message }, 500);
 
   const now = new Date();
-  const fromDate = new Date(now.getTime() - 30 * 86400000).toISOString().slice(0, 10);
+  // La sincronización ordinaria conserva su ventana ligera; full_season permite
+  // recuperar desde el inicio de la temporada sin depender de un límite de 30 días.
+  const seasonStartDate = new Date(Date.UTC(year, 6, 1)).toISOString().slice(0, 10);
+  const fromDate = fullSeason ? seasonStartDate : new Date(now.getTime() - 30 * 86400000).toISOString().slice(0, 10);
   // dateTo is exclusive in football-data.org v4.
   const toDate = new Date(now.getTime() + 15 * 86400000).toISOString().slice(0, 10);
   const outcomes: Array<Record<string, unknown>> = [];
@@ -690,7 +696,7 @@ Deno.serve(async (request) => {
       detalle: { outcomes, fuente: PROVIDER, ventana: { desde: fromDate, hasta_exclusiva: toDate }, nota: "El plan gratuito no incluye estadísticas detalladas." },
     }).eq("id", run.id);
     if (finishError) return reply({ error: "sync_log_update_failed", detail: finishError.message, outcomes }, 500);
-    return reply({ temporada: season, fuente: PROVIDER, ventana: { desde: fromDate, hasta_exclusiva: toDate }, outcomes });
+    return reply({ temporada: season, fuente: PROVIDER, modo: fullSeason ? "TEMPORADA_COMPLETA" : "VENTANA_RECIENTE", ventana: { desde: fromDate, hasta_exclusiva: toDate }, outcomes });
   } catch (error) {
     await db.from("sincronizaciones").update({ estado: "FAILED", terminada_at: new Date().toISOString(), error: String(error).slice(0, 500) }).eq("id", run.id);
     return reply({ error: String(error).slice(0, 500) }, 500);
