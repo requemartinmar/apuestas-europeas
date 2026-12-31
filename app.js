@@ -96,7 +96,7 @@ function renderKeys(m,snap,stats,model){
    if(dif(h.corner,a.corner))list.push((h.corner>a.corner?home:away)+' obtiene más córners de media.');
   }else list.push('La muestra histórica no alcanza los 5 partidos por equipo exigidos por el modelo; no se extraen conclusiones adicionales.');
  }else list.push('No hay datos históricos suficientes o equivalencias de equipos para reproducir el análisis de Telegram.');
- if(snap){const p=snap.prediction_payload||{},sm=p.sample||{};if(sm.home!=null||sm.away!=null)list.push('Muestra de la predicción guardada: '+(sm.home??'—')+' partidos locales y '+(sm.away??'—')+' visitantes.');}
+ 
  if(m.estado==='FINISHED'&&!stats)list.push('Estadísticas del encuentro aún no recibidas desde la fuente de datos.');
  if(m.estado!=='FINISHED')list.push('Partido pendiente: las estadísticas propias del encuentro se añadirán cuando se dispute y la fuente las publique.');
  $('keys').innerHTML='<h3>'+ic('bulb')+'Claves del partido</h3><ul class="ck">'+list.map(x=>'<li>'+ic('check')+'<span>'+esc(x)+'</span></li>').join('')+'</ul>';
@@ -125,7 +125,7 @@ async function loadMatchDetails(m,version){
  if(!aliasR.error&&aliasR.data?.length){
   const ah=aliasR.data.find(x=>String(x.equipo_id)===String(hId)),aa=aliasR.data.find(x=>String(x.equipo_id)===String(aId));
   if(ah?.hist_league&&ah.hist_league===aa?.hist_league&&ah.hist_team&&aa.hist_team){
-   const rpcR=await db.rpc('get_historical_model_inputs',{p_league_codes:[ah.hist_league],p_teams:[ah.hist_team,aa.hist_team],p_before_date:dateKey(m.fecha_utc)});
+   const rpcR=await db.rpc('get_historical_model_inputs',{p_league_codes:[ah.hist_league],p_teams:[ah.hist_team,aa.hist_team],p_before_date:new Date().toISOString().slice(0,10)});
    if(!rpcR.error){
     const data=Array.isArray(rpcR.data)?rpcR.data[0]:rpcR.data,rows=(data?.matches||[]).slice().sort((x,y)=>String(y.match_date).localeCompare(String(x.match_date)));
     const valid=x=>x.home_goals!=null&&x.away_goals!=null&&Number.isInteger(Number(x.home_goals))&&Number.isInteger(Number(x.away_goals))&&Number(x.home_goals)>=0&&Number(x.away_goals)>=0;
