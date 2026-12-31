@@ -28,11 +28,11 @@ function renderNav(){
  $('i-search').innerHTML=ic('search');$('i-bell').innerHTML=ic('bell');$('i-user').innerHTML=ic('user');$('i-star').innerHTML=ic('star');
 }
 function renderDates(){
- const scoped=state.matches.filter(m=>state.competition==='all'||String(m.competid_id)===state.competition);const dates=[...new Set(scoped.filter(m=>m.estado!=='FINISHED'||dateKey(m.fecha_utc)===state.selectedDate).map(m=>dateKey(m.fecha_utc)))].sort();
+ const scoped=state.matches.filter(m=>(state.competition==='all'||String(m.competid_id)===state.competition)&&dateKey(m.fecha_utc)>=today);const dates=[...new Set(scoped.map(m=>dateKey(m.fecha_utc)))].sort();
  if(!dates.includes(state.selectedDate))dates.unshift(state.selectedDate);
  const show=dates.slice(0,7);
  $('tabs').innerHTML=show.map(d=>'<button type="button" class="tab'+(d===state.selectedDate?' on':'')+'" data-date="'+d+'" aria-pressed="'+(d===state.selectedDate)+'">'+ic('cal')+'<span>'+(d===today?'Hoy':dateLabel(d))+'<small>'+d.split('-').reverse().join('/')+'</small></span></button>').join('')+'<select id="competition-filter" class="tab" aria-label="Filtrar competición"><option value="all">Todas las competiciones</option>'+state.competitions.map(c=>'<option value="'+esc(c.id)+'"'+(String(c.id)===state.competition?' selected':'')+'>'+esc(c.nombre)+'</option>').join('')+'</select>'; 
- $('tabs').onclick=e=>{const b=e.target.closest('[data-date]');if(!b)return;state.selectedDate=b.dataset.date;render();loadDay().catch(err=>setMsg(err.message,true))};$('tabs').onchange=e=>{if(e.target.id!=='competition-filter')return;state.competition=e.target.value;const days=state.matches.filter(m=>state.competition==='all'||String(m.competid_id)===state.competition).map(m=>dateKey(m.fecha_utc)).sort();if(!days.includes(state.selectedDate))state.selectedDate=days[0]||today;render()};
+ $('tabs').onclick=e=>{const b=e.target.closest('[data-date]');if(!b)return;state.selectedDate=b.dataset.date;render();loadDay().catch(err=>setMsg(err.message,true))};$('tabs').onchange=e=>{if(e.target.id!=='competition-filter')return;state.competition=e.target.value;const days=state.matches.filter(m=>(state.competition==='all'||String(m.competid_id)===state.competition)&&dateKey(m.fecha_utc)>=today).map(m=>dateKey(m.fecha_utc)).sort();if(!days.includes(state.selectedDate))state.selectedDate=days[0]||today;render()};
 }
 function renderFeatured(){
  const rows=activeMatches().filter(m=>m.estado!=='FINISHED');
@@ -101,7 +101,7 @@ async function loadMatchDetails(m,version){
   db.from('partidos').select('id,fecha_utc,goles_local,goles_visitante,equipo_local_id,equipo_visitante_id,estadisticas:estadisticas_partido(*)').eq('competid_id',m.competid_id).eq('temporada',m.temporada).eq('estado','FINISHED').or('equipo_local_id.eq.'+aId+',equipo_visitante_id.eq.'+aId).lt('fecha_utc',m.fecha_utc).order('fecha_utc',{ascending:false}).limit(5)
  ]);
  if(version!==state.selectionVersion)return;
- const calc=(rows,tid)=>{const s=rows||[];return [avg(s.map(x=>({v:Number(x.equipo_local_id)===Number(tid)?x.goles_local:x.goles_visitante})), 'v'),avg(s.map(x=>({v:Number(x.equipo_local_id)===Number(tid)?x.estadisticas?.[0]?.tiros_totales_local:x.estadisticas?.[0]?.tiros_totales_visitante})), 'v'),avg(s.map(x=>({v:Number(x.equipo_local_id)===Number(tid)?x.estadisticas?.[0]?.tiros_puerta_local:x.estadisticas?.[0]?.tiros_puerta_visitante})), 'v'),avg(s.map(x=>({v:Number(x.equipo_local_id)===Number(tid)?x.estadisticas?.[0]?.corners_local:x.estadisticas?.[0]?.corners_visitante})), 'v'),avg(s.map(x=>({v:Number(x.equipo_local_id)===Number(tid)?(Number(x.estadisticas?.[0]?.tarjetas_amarillas_local||0)+Number(x.estadisticas?.[0]?.tarjetas_rojas_local||0)):(Number(x.estadisticas?.[0]?.tarjetas_amarillas_visitante||0)+Number(x.estadisticas?.[0]?.tarjetas_rojas_visitante||0))})), 'v')];};
+ const calc=(rows,tid)=>{const s=rows||[];const st=x=>Array.isArray(x.estadisticas)?x.estadisticas[0]:x.estadisticas;return [avg(s.map(x=>({v:Number(x.equipo_local_id)===Number(tid)?x.goles_local:x.goles_visitante})), 'v'),avg(s.map(x=>({v:Number(x.equipo_local_id)===Number(tid)?st(x)?.tiros_totales_local:st(x)?.tiros_totales_visitante})), 'v'),avg(s.map(x=>({v:Number(x.equipo_local_id)===Number(tid)?st(x)?.tiros_puerta_local:st(x)?.tiros_puerta_visitante})), 'v'),avg(s.map(x=>({v:Number(x.equipo_local_id)===Number(tid)?st(x)?.corners_local:st(x)?.corners_visitante})), 'v'),avg(s.map(x=>({v:Number(x.equipo_local_id)===Number(tid)?(Number(st(x)?.tarjetas_amarillas_local||0)+Number(st(x)?.tarjetas_rojas_local||0)):(Number(st(x)?.tarjetas_amarillas_visitante||0)+Number(st(x)?.tarjetas_rojas_visitante||0))})), 'v')];};
  renderRecent(teamName(m,'home'),teamName(m,'away'),calc(hR.data,hId),calc(aR.data,aId));
  if(statsR.data){$('recent').insertAdjacentHTML('beforeend','<p class="hint">Estadísticas del encuentro seleccionado · '+esc(statsR.data.fuente||'fuente no especificada')+'</p>')}
 }
@@ -112,7 +112,7 @@ async function renderTable(m,version){
  const teams=new Map();(data||[]).forEach(x=>{[[x.equipo_local_id,x.goles_local,x.goles_visitante],[x.equipo_visitante_id,x.goles_visitante,x.goles_local]].forEach(v=>{if(v[0]==null)return;const t=teams.get(String(v[0]))||{id:v[0],pj:0,w:0,d:0,l:0,gf:0,ga:0,pts:0};t.pj++;if(v[1]!=null&&v[2]!=null){t.gf+=v[1];t.ga+=v[2];if(v[1]>v[2]){t.w++;t.pts+=3}else if(v[1]===v[2]){t.d++;t.pts++}else t.l++}teams.set(String(v[0]),t)})});
  const ids=[...teams.values()].map(x=>x.id);const names={};if(ids.length){const {data:es}=await db.from('equipos').select('id,nombre,escudo_url').in('id',ids);(es||[]).forEach(x=>names[String(x.id)]=x)}
  if(version!==state.selectionVersion)return;
- const rows=[...teams.values()].sort((a,b)=>b.pts-a.pts||(b.gf-b.ga)-(a.gf-a.ga)||b.gf-a.gf).slice(0,10);
+ const rows=[...teams.values()].sort((a,b)=>b.pts-a.pts||(b.gf-b.ga)-(a.gf-a.ga)||b.gf-a.gf).slice(0,20);
  $('table').innerHTML='<h3>'+ic('ball')+'Clasificación · '+esc(compName(m.competid_id))+'</h3>'+(rows.length?'<div class="tw"><table class="lt"><thead><tr><th>#</th><th>Equipo</th><th>PJ</th><th>Pts</th><th>DG</th></tr></thead><tbody>'+rows.map((r,i)=>'<tr><td>'+(i+1)+'</td><td><span class="nm">'+badge(names[String(r.id)]?.nombre,names[String(r.id)]?.escudo_url)+esc(names[String(r.id)]?.nombre||'Equipo')+'</span></td><td>'+r.pj+'</td><td><b>'+r.pts+'</b></td><td>'+ (r.gf-r.ga)+'</td></tr>').join('')+'</tbody></table></div>':empty('Clasificación no disponible')) ;
 }
 async function renderScorers(m,version){
@@ -131,8 +131,10 @@ async function renderScorers(m,version){
 async function renderPerformance(){
  const {data,error}=await db.from('cancha_prediction_snapshots').select('status,actual_payload,prediction_payload').eq('status','SETTLED').limit(1000);
  if(error){$('perf').innerHTML=empty('Rendimiento del modelo','No se pudo consultar el histórico de predicciones.');return}
- const rows=data||[];
- $('perf').innerHTML='<h3>'+ic('trend')+'Rendimiento del modelo</h3><div class="pf"><div><div class="big">'+rows.length+'</div><div style="margin-top:6px">Predicciones liquidadas</div></div><ul><li>'+ic('check')+'Registros guardados</li><li>'+ic('info')+'Precisión pendiente de cálculo</li></ul></div><p class="hint">'+(rows.length?'Hay predicciones liquidadas, pero aún no se presenta un porcentaje de acierto sin comparar sus pronósticos con los resultados reales.':'Aún no hay predicciones liquidadas para calcular precisión.')+'</p>';
+ const rows=data||[];const score={oneXtwo:{ok:0,n:0},over15:{ok:0,n:0},over25:{ok:0,n:0},btts:{ok:0,n:0}};
+ rows.forEach(r=>{const p=r.prediction_payload||{},m=p.metrics||{},a=r.actual_payload||{};const probs=[['home',Number(m.home_win_pct)],['draw',Number(m.draw_pct)],['away',Number(m.away_win_pct)]].filter(x=>Number.isFinite(x[1]));if(a.result&&probs.length===3){probs.sort((x,y)=>y[1]-x[1]);score.oneXtwo.n++;if(probs[0][0]===String(a.result).toLowerCase())score.oneXtwo.ok++}const goals=Number(a.total_goals??(Number(a.home_goals)+Number(a.away_goals)));if(Number.isFinite(goals)){if(m.over_1_5_pct!=null){score.over15.n++;if((Number(m.over_1_5_pct)>=50)===(goals>=2))score.over15.ok++}if(m.over_2_5_pct!=null){score.over25.n++;if((Number(m.over_2_5_pct)>=50)===(goals>=3))score.over25.ok++}if(m.btts_pct!=null&&a.home_goals!=null&&a.away_goals!=null){score.btts.n++;if((Number(m.btts_pct)>=50)===((Number(a.home_goals)>0)&&(Number(a.away_goals)>0)))score.btts.ok++}}});
+ const rate=x=>x.n?fmt(x.ok/x.n*100,1)+'%':'—';
+ $('perf').innerHTML='<h3>'+ic('trend')+'Rendimiento del modelo</h3><div class="pf"><div><div class="big">'+rows.length+'</div><div style="margin-top:6px">Predicciones liquidadas</div></div><ul><li>'+ic('check')+'1X2: <b>'+rate(score.oneXtwo)+'</b> <span class="hint">('+score.oneXtwo.ok+'/'+score.oneXtwo.n+')</span></li><li>'+ic('check')+'Más de 1,5: <b>'+rate(score.over15)+'</b> <span class="hint">('+score.over15.ok+'/'+score.over15.n+')</span></li><li>'+ic('check')+'Más de 2,5: <b>'+rate(score.over25)+'</b> <span class="hint">('+score.over25.ok+'/'+score.over25.n+')</span></li><li>'+ic('check')+'Ambos marcan: <b>'+rate(score.btts)+'</b> <span class="hint">('+score.btts.ok+'/'+score.btts.n+')</span></li></ul></div><p class="hint">Acierto binario por mercado: se considera acertado si la probabilidad publicada era ≥ 50% y el resultado se produjo (o no) según corresponda. No equivale a rentabilidad ni a calibración del modelo.</p>';
 }
 async function loadDay(){
  const matches=state.matches.filter(m=>dateKey(m.fecha_utc)===state.selectedDate);
@@ -144,10 +146,10 @@ async function loadAll(){
  const {data:comps,error:ce}=await db.from('competiciones').select('id,nombre,temporada_actual,activo').eq('activo',true).order('nombre');
  if(ce)throw ce;state.competitions=comps||[];
  const ids=state.competitions.map(c=>String(c.id));if(!ids.length)throw new Error('No hay competiciones activas visibles.');
- const from=new Date(Date.now()-14*86400000).toISOString(),to=new Date(Date.now()+30*86400000).toISOString();
+ const start=new Date();start.setHours(0,0,0,0);const from=start.toISOString(),to=new Date(Date.now()+30*86400000).toISOString();
  const {data,error}=await db.from('partidos').select('id,competid_id,temporada,jornada,jornada_nombre,fecha_utc,equipo_local_id,equipo_visitante_id,goles_local,goles_visitante,estado,equipo_local:equipos!partidos_equipo_local_id_fkey(nombre,escudo_url),equipo_visitante:equipos!partidos_equipo_visitante_id_fkey(nombre,escudo_url)').in('competid_id',ids).gte('fecha_utc',from).lte('fecha_utc',to).order('fecha_utc',{ascending:true}).limit(1000);
  if(error)throw error;state.matches=data||[];
- if(!state.matches.some(m=>dateKey(m.fecha_utc)===today)){const next=state.matches.find(m=>m.estado!=='FINISHED');if(next)state.selectedDate=dateKey(next.fecha_utc)}
+ const next=state.matches.filter(m=>m.estado!=='FINISHED'&&dateKey(m.fecha_utc)>=today).sort((a,b)=>new Date(a.fecha_utc)-new Date(b.fecha_utc))[0];if(!state.matches.some(m=>dateKey(m.fecha_utc)===today)&&next)state.selectedDate=dateKey(next.fecha_utc);
  state.visible=state.matches;renderNav();renderDates();render();
  await renderPerformance();
  setMsg(state.matches.length+' partidos cargados · '+state.competitions.length+' competiciones activas · Supabase conectado',false);
