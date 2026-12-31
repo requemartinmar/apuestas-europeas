@@ -1,0 +1,88 @@
+/* CANCHA · adaptación exclusiva para móviles. No altera el CSS de escritorio. */
+@media (max-width:700px){
+  html{scroll-padding-top:126px}
+  body{min-width:320px;font-size:13px}
+  .app{display:block;min-height:100vh}
+  .side{position:sticky;top:0;z-index:30;height:auto;display:block;padding:7px 10px 8px;border-right:0;border-bottom:1px solid var(--line);background:rgba(5,13,27,.97);backdrop-filter:blur(12px)}
+  .brand{display:flex;align-items:center;gap:8px;text-align:left;margin-bottom:7px}
+  .brand svg{width:34px;height:30px}
+  .logo{font-size:23px;letter-spacing:.2px}
+  .brand p,.box,.slogan{display:none}
+  .nav{display:flex;flex-direction:row;flex-wrap:nowrap;gap:5px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;padding:1px 0 3px}
+  .nav::-webkit-scrollbar,.tabs::-webkit-scrollbar,.feat::-webkit-scrollbar{display:none}
+  .nav button{flex:0 0 auto;gap:6px;padding:7px 9px;border:1px solid transparent;border-radius:8px;font-size:12px;white-space:nowrap}
+  .nav button .ic{width:16px;height:16px}
+  .main{padding:10px 10px 18px;gap:12px}
+  .top{display:grid;grid-template-columns:minmax(0,1fr) 38px 38px;gap:8px;align-items:center}
+  .tabs{grid-column:1/-1;display:flex;gap:7px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;padding-bottom:2px}
+  .tab{flex:0 0 auto;gap:7px;padding:8px 11px;font-size:12px;border-radius:9px;white-space:nowrap}
+  .tab .ic{width:17px;height:17px}
+  .tab small{font-size:10px}
+  #competition-filter{max-width:190px;min-width:150px}
+  .search{grid-column:1;min-width:0;width:100%;max-width:none;margin:0;padding:10px 11px;gap:8px}
+  .search input{min-width:0;width:100%;font-size:13px}
+  .ib,.ib+.ib{grid-column:auto;width:38px;height:38px;margin:0}
+  .ib .ic{width:18px;height:18px}
+  .sh{gap:8px;margin-bottom:8px}
+  .sh h2{font-size:16px}
+  .sh a{font-size:11px;white-space:nowrap}
+  .feat{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(235px,82%);grid-template-columns:none;gap:9px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;padding:1px 1px 5px}
+  .fc{scroll-snap-align:start;padding:11px}
+  .fv{gap:12px;margin:8px 0 5px}
+  .cr{--s:29px}
+  .grid{grid-template-columns:minmax(0,1fr);grid-template-areas:"match" "pred" "side" "recent" "table" "scorers" "perf";gap:10px}
+  .a-side{gap:10px}
+  .card{padding:12px;border-radius:11px}
+  .card h3{font-size:14px;margin-bottom:9px}
+  .mh{font-size:12px}
+  .vs{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:5px}
+  .tm,.tm.r{flex-direction:column;align-items:center;gap:6px;text-align:center;min-width:0}
+  .tm.r .frm{justify-content:center}
+  .tm h4{font-size:clamp(13px,3.8vw,17px);overflow-wrap:anywhere}
+  .tm .cr{--s:34px}
+  .vsx{font-size:18px}
+  .frm{margin-top:5px}
+  .fb{width:18px;height:18px;font-size:10px}
+  .mi{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:6px;align-items:center}
+  .mi .l b{font-size:16px;margin-bottom:7px}
+  .mi .r{text-align:right}
+  .sc{padding:8px 13px}
+  .sc b{font-size:27px}
+  .x3{gap:6px}
+  .x3 .o b{font-size:15px}
+  .x3 .o small{font-size:10px}
+  .ck{gap:10px}
+  .ck li{font-size:12px;gap:8px}
+  .ck .ic{width:18px;height:18px}
+  .rs{grid-template-columns:minmax(0,1fr);gap:10px}
+  .rs>div+div{border:0;border-top:1px solid var(--line);padding:10px 0 0}
+  .rs h4{font-size:13px}
+  .met{grid-template-columns:repeat(5,minmax(0,1fr));gap:2px}
+  .met small{font-size:9px}
+  .met b{font-size:14px}
+  .tw{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}
+  .tw table{min-width:330px;font-size:12px}
+  .tw th{font-size:10px;white-space:nowrap}
+  .tw td{white-space:nowrap;padding:7px 6px}
+  .lt .nm{gap:5px}
+  .lt .cr{--s:22px}
+  .od{min-width:285px}
+  .pf{gap:12px}
+  .pf>svg{max-width:125px}
+  .big{font-size:36px}
+  footer{font-size:10px;line-height:1.5;padding:0 4px}
+  .hint{font-size:11px;line-height:1.45}
+  #connection-message{font-size:11px;line-height:1.4}
+}
+@media (max-width:390px){
+  .main{padding-left:8px;padding-right:8px}
+  .side{padding-left:8px;padding-right:8px}
+  .nav button{padding:7px 8px;font-size:11px}
+  .feat{grid-auto-columns:minmax(225px,88%)}
+  .card{padding:10px}
+  .tm h4{font-size:13px}
+  .tm .cr{--s:30px}
+  .mi .l b{font-size:15px}
+  .met small{font-size:8px}
+  .met b{font-size:13px}
+}
