@@ -882,6 +882,145 @@
     border-radius: 12px;
   }
 </style>
+
+<style id="cancha-visual-upgrade">
+  /* === Mejora visual Cancha · Tarjetas predictivas y fichas === */
+  .pr-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    gap: 16px;
+    margin-top: 14px;
+  }
+  .pr-card {
+    background: linear-gradient(165deg, rgba(19, 30, 46, 0.96), rgba(12, 20, 32, 0.98));
+    border: 1px solid rgba(56, 84, 118, 0.55);
+    border-radius: 16px;
+    padding: 18px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+    transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+  }
+  .pr-card:hover {
+    transform: translateY(-2px);
+    border-color: rgba(56, 189, 248, 0.55);
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.36);
+  }
+  .pr-card header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: #8aa4c2;
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid rgba(56, 84, 118, 0.3);
+  }
+  .pr-card h3 {
+    font-size: 17px;
+    line-height: 1.3;
+    color: #eef5ff;
+    margin: 0 0 8px 0;
+  }
+  .pr-card h3 small {
+    color: #647f9e;
+    font-weight: 600;
+    margin: 0 4px;
+  }
+  .pr-auto-picks {
+    background: rgba(16, 185, 129, 0.07);
+    border: 1px solid rgba(16, 185, 129, 0.26);
+    border-radius: 12px;
+    padding: 12px;
+    margin: 12px 0;
+  }
+  .pr-auto-picks h4 {
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    color: #34d399;
+    margin: 0 0 10px 0;
+  }
+  .pr-pick, .pr-super-pick {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    background: rgba(10, 18, 29, 0.72);
+    border: 1px solid rgba(56, 84, 118, 0.38);
+    border-radius: 10px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+  }
+  .pr-pick:last-of-type, .pr-super-pick:last-of-type {
+    margin-bottom: 0;
+  }
+  .pr-pick b, .pr-super-pick b {
+    display: block;
+    color: #f1f7ff;
+    font-size: 13px;
+    margin-bottom: 2px;
+  }
+  .pr-pick small, .pr-super-pick small {
+    display: block;
+    color: #93acc8;
+    font-size: 11.5px;
+    line-height: 1.4;
+  }
+  .pr-pick strong, .pr-super-pick strong {
+    flex-shrink: 0;
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.22), rgba(5, 150, 105, 0.32));
+    border: 1px solid rgba(52, 211, 153, 0.45);
+    color: #6ee7b7;
+    font-size: 14px;
+    font-weight: 800;
+    padding: 6px 10px;
+    border-radius: 9px;
+    min-width: 52px;
+    text-align: center;
+  }
+  .pr-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 10px;
+    font-size: 12.5px;
+  }
+  .pr-table th {
+    text-align: left;
+    color: #7d96b3;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 6px 4px;
+    border-bottom: 1px solid rgba(56, 84, 118, 0.4);
+  }
+  .pr-table td {
+    padding: 7px 4px;
+    border-bottom: 1px solid rgba(56, 84, 118, 0.18);
+    color: #cfddee;
+  }
+  .pr-table td.pr-value {
+    text-align: right;
+    font-weight: 700;
+    color: #e2eeff;
+    font-variant-numeric: tabular-nums;
+  }
+  .match-detail-card {
+    background: rgba(15, 25, 40, 0.92);
+    border: 1px solid rgba(56, 84, 118, 0.45);
+    border-radius: 14px;
+    padding: 16px;
+  }
+  @media (max-width: 640px) {
+    .pr-grid {
+      grid-template-columns: 1fr;
+    }
+    .pr-card {
+      padding: 14px;
+    }
+  }
+</style>
 </head>
 <body>
   <div class="shell">
@@ -2025,7 +2164,7 @@ const leagues = [...grouped.keys()].sort((a, b) => {
       let show = false;
       if (tabId === "matches") show = (id === "calendar");
       else if (tabId === "predictions") show = (id === "predictions-card" || id === "comparison-card" || card.tagName === "DETAILS");
-      else if (tabId === "stats") show = (id === "comp-aciertos-card" || id === "top-averages-card" || id === "stats-card" || id === "personal-card" || id === "saved-card");
+      else if (tabId === "stats") show = (id === "comp-aciertos-card" || id === "sportmonks-props-card" || id === "top-averages-card" || id === "stats-card" || id === "personal-card" || id === "saved-card");
       else if (tabId === "value") show = (id === "value-pinnacle-card");
       else if (tabId === "leagues") show = (id === "leagues-card");
       card.classList.toggle("oddster-hidden", !show);
@@ -2802,6 +2941,263 @@ const leagues = [...grouped.keys()].sort((a, b) => {
     document.getElementById(id)?.addEventListener("input", renderVP);
   });
   setTimeout(renderVP, 1500);
+})();
+</script>
+<script id="sportmonks-props-js">
+(function () {
+  const statsCard = document.getElementById("stats-card");
+  if (!statsCard || !statsCard.parentNode) return;
+
+  let card = document.getElementById("sportmonks-props-card");
+  if (!card) {
+    card = document.createElement("section");
+    card.id = "sportmonks-props-card";
+    card.className = "card wide oddster-hidden";
+    card.innerHTML = `
+      <div class="card-title" style="flex-wrap:wrap;gap:10px">
+        <div>
+          <h2>📊 Promedios Sportmonks (L5 / L10)</h2>
+          <span class="subtle">Tiros a puerta · faltas · tarjetas de jugadores y córners por equipo</span>
+        </div>
+        <div class="filters" style="flex-wrap:wrap">
+          <select id="sm-mode">
+            <option value="players">Jugadores (Props)</option>
+            <option value="teams">Equipos (Córners / Tiros)</option>
+          </select>
+          <select id="sm-metric">
+            <option value="avg_sot_l5">Tiros a puerta (L5)</option>
+            <option value="avg_shots_l5">Tiros totales (L5)</option>
+            <option value="avg_fouls_committed_l5">Faltas cometidas (L5)</option>
+            <option value="avg_yellow_cards_l5">Tarjetas amarillas (L5)</option>
+          </select>
+          <select id="sm-min-mins">
+            <option value="45">Mín. 45' L5</option>
+            <option value="65">Mín. 65' L5</option>
+            <option value="30">Mín. 30' L5</option>
+            <option value="0">Todos los min</option>
+          </select>
+          <input id="sm-search" type="text" placeholder="Filtrar nombre..." style="background:#0d1726;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12px;color:#e8eef8;outline:none" />
+        </div>
+      </div>
+      <div class="table-wrap" id="sm-table-wrap">
+        <div style="padding:18px;color:#8fa1b9;font-size:12px">Cargando estadísticas de Sportmonks...</div>
+      </div>
+      <div id="sm-player-detail" style="display:none;margin-top:12px;padding:12px;border:1px solid #293b52;border-radius:11px;background:#0b1421"></div>
+    `;
+    statsCard.parentNode.insertBefore(card, statsCard);
+  }
+
+  const modeEl = document.getElementById("sm-mode");
+  const metricEl = document.getElementById("sm-metric");
+  const minsEl = document.getElementById("sm-min-mins");
+  const searchEl = document.getElementById("sm-search");
+  const wrapEl = document.getElementById("sm-table-wrap");
+  const detailEl = document.getElementById("sm-player-detail");
+
+  const esc = (v) => String(v ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+
+  function syncMetricOptions() {
+    if (modeEl.value === "teams") {
+      minsEl.style.display = "none";
+      metricEl.innerHTML = `
+        <option value="avg_corners_l5">Córners a favor (L5)</option>
+        <option value="avg_shots_l5">Tiros totales (L5)</option>
+        <option value="avg_sot_l5">Tiros a puerta (L5)</option>
+        <option value="avg_fouls_l5">Faltas cometidas (L5)</option>
+      `;
+    } else {
+      minsEl.style.display = "";
+      metricEl.innerHTML = `
+        <option value="avg_sot_l5">Tiros a puerta (L5)</option>
+        <option value="avg_shots_l5">Tiros totales (L5)</option>
+        <option value="avg_fouls_committed_l5">Faltas cometidas (L5)</option>
+        <option value="avg_yellow_cards_l5">Tarjetas amarillas (L5)</option>
+      `;
+    }
+  }
+
+  async function loadSportmonksProps() {
+    if (typeof db === "undefined") return;
+    detailEl.style.display = "none";
+    const term = (searchEl.value || "").trim();
+
+    try {
+      if (modeEl.value === "teams") {
+        let q = db
+          .from("v_team_averages")
+          .select("*")
+          .gte("games_l5", 2)
+          .order(metricEl.value, { ascending: false, nullsFirst: false })
+          .limit(30);
+        if (term) q = q.ilike("team_name", `%${term}%`);
+        const { data, error } = await q;
+        if (error) throw error;
+
+        if (!data || !data.length) {
+          wrapEl.innerHTML = `<div style="padding:18px;color:#8fa1b9;font-size:12px">Sin datos de equipos para ese filtro.</div>`;
+          return;
+        }
+
+        wrapEl.innerHTML = `
+          <table>
+            <thead>
+              <tr>
+                <th>EQUIPO</th>
+                <th>PJ L5/L10</th>
+                <th>CÓRNERS L5 (L10)</th>
+                <th>TIROS L5</th>
+                <th>A PUERTA L5</th>
+                <th>FALTAS L5</th>
+                <th>AMARILLAS L5</th>
+                <th>POSESIÓN L5</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${data.map((t) => `
+                <tr>
+                  <td>
+                    <div style="display:flex;align-items:center;gap:8px">
+                      ${t.image_path ? `<img src="${esc(t.image_path)}" alt="" style="width:18px;height:18px;object-fit:contain" />` : ""}
+                      <strong>${esc(t.team_name)}</strong>
+                    </div>
+                  </td>
+                  <td data-label="PJ">${t.games_l5}/${t.games_l10}</td>
+                  <td data-label="Córners"><strong style="color:#83e4b4">${t.avg_corners_l5}</strong> (${t.avg_corners_l10})</td>
+                  <td data-label="Tiros">${t.avg_shots_l5}</td>
+                  <td data-label="A puerta">${t.avg_sot_l5}</td>
+                  <td data-label="Faltas">${t.avg_fouls_l5}</td>
+                  <td data-label="Amarillas">${t.avg_yellow_cards_l5}</td>
+                  <td data-label="Posesión">${t.avg_possession_l5 != null ? t.avg_possession_l5 + "%" : "-"}</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        `;
+        return;
+      }
+
+      const minMins = Number(minsEl.value || 0);
+      let q = db
+        .from("v_player_averages")
+        .select("*")
+        .gte("games_l5", 2)
+        .gte("avg_minutes_l5", minMins)
+        .order(metricEl.value, { ascending: false, nullsFirst: false })
+        .limit(30);
+      if (term) q = q.ilike("player_name", `%${term}%`);
+
+      const { data, error } = await q;
+      if (error) throw error;
+
+      if (!data || !data.length) {
+        wrapEl.innerHTML = `<div style="padding:18px;color:#8fa1b9;font-size:12px">Sin jugadores que cumplan el filtro actual.</div>`;
+        return;
+      }
+
+      wrapEl.innerHTML = `
+        <table>
+          <thead>
+            <tr>
+              <th>JUGADOR (PULSA PARA L5)</th>
+              <th>PJ L5/L10</th>
+              <th>MIN L5</th>
+              <th>SOT L5 (L10)</th>
+              <th>+0.5 SOT</th>
+              <th>TIROS L5</th>
+              <th>FALTAS L5 (L10)</th>
+              <th>+0.5 FALTAS</th>
+              <th>TARJETAS L5</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${data.map((p) => {
+              const g5 = p.games_l5 || 1;
+              return `
+                <tr class="sm-player-row" data-pid="${p.player_id}" data-pname="${esc(p.player_name)}" style="cursor:pointer">
+                  <td><strong>${esc(p.player_name)}</strong></td>
+                  <td data-label="PJ">${p.games_l5}/${p.games_l10}</td>
+                  <td data-label="Min L5">${p.avg_minutes_l5}'</td>
+                  <td data-label="SOT"><strong style="color:#83e4b4">${p.avg_sot_l5}</strong> (${p.avg_sot_l10})</td>
+                  <td data-label="+0.5 SOT">${p.hit_1plus_sot_l5}/${g5}</td>
+                  <td data-label="Tiros">${p.avg_shots_l5}</td>
+                  <td data-label="Faltas"><strong>${p.avg_fouls_committed_l5}</strong> (${p.avg_fouls_committed_l10})</td>
+                  <td data-label="+0.5 Faltas">${p.hit_1plus_foul_l5}/${g5}</td>
+                  <td data-label="Tarjetas">${p.total_cards_l5 ?? 0} (${p.hit_1plus_card_l5 ?? 0}/${g5})</td>
+                </tr>
+              `;
+            }).join("")}
+          </tbody>
+        </table>
+      `;
+    } catch (err) {
+      wrapEl.innerHTML = `<div style="padding:18px;color:#f1a5a5;font-size:12px">Error leyendo Sportmonks: ${esc(err.message || err)}</div>`;
+    }
+  }
+
+  async function openPlayerHistory(playerId, playerName) {
+    detailEl.style.display = "block";
+    detailEl.innerHTML = `<span style="font-size:12px;color:#8fa1b9">Cargando últimos partidos de ${esc(playerName)}...</span>`;
+    try {
+      const { data, error } = await db
+        .from("v_player_recent_appearances")
+        .select("*")
+        .eq("player_id", playerId)
+        .lte("rn_all", 5)
+        .order("rn_all", { ascending: true });
+      if (error) throw error;
+
+      if (!data || !data.length) {
+        detailEl.innerHTML = `<span style="font-size:12px;color:#8fa1b9">Sin apariciones recientes registradas.</span>`;
+        return;
+      }
+
+      detailEl.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <strong style="font-size:13px;color:#edf3fc">Últimos ${data.length} partidos · ${esc(playerName)}</strong>
+          <button type="button" id="sm-close-detail" style="background:#18263a;border:1px solid #2e4159;color:#c5d0df;border-radius:6px;padding:3px 8px;font-size:11px;cursor:pointer">Cerrar</button>
+        </div>
+        <div style="display:grid;gap:6px;font-size:11px;color:#c5d0df">
+          ${data.map((r) => `
+            <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:6px 8px;background:#101b2b;border-radius:7px">
+              <span>${r.starting_at ? r.starting_at.slice(0, 10) : "--"} · <b>${esc(r.fixture_name || ("#" + r.fixture_id))}</b> (${r.is_starter ? "TIT" : "SUP"} ${r.minutes_played}')</span>
+              <span>SOT: <b style="color:#83e4b4">${r.shots_on_target}/${r.shots_total}</b> · Faltas: <b>${r.fouls_committed}</b> (rec. ${r.fouls_drawn}) · Tarj: <b>${(r.yellow_cards || 0) + (r.red_cards || 0)}</b></span>
+            </div>
+          `).join("")}
+        </div>
+      `;
+      document.getElementById("sm-close-detail")?.addEventListener("click", () => {
+        detailEl.style.display = "none";
+      });
+    } catch (err) {
+      detailEl.innerHTML = `<span style="font-size:12px;color:#f1a5a5">Error: ${esc(err.message || err)}</span>`;
+    }
+  }
+
+  modeEl.addEventListener("change", () => {
+    syncMetricOptions();
+    loadSportmonksProps();
+  });
+  metricEl.addEventListener("change", loadSportmonksProps);
+  minsEl.addEventListener("change", loadSportmonksProps);
+
+  let searchTimer = null;
+  searchEl.addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(loadSportmonksProps, 250);
+  });
+
+  wrapEl.addEventListener("click", (e) => {
+    const row = e.target.closest(".sm-player-row[data-pid]");
+    if (row) {
+      openPlayerHistory(Number(row.dataset.pid), row.dataset.pname || "Jugador");
+    }
+  });
+
+  setTimeout(loadSportmonksProps, 500);
 })();
 </script>
 </body>
