@@ -110,7 +110,7 @@ function renderFeat(filter=''){
     const dayOk=D.activeDate===2||(D.activeDate===0?x[7]===today:x[7]===tomorrow);
     return dayOk&&hay.includes(filter.toLowerCase());
   });
-  $('feat').innerHTML=entries.length?entries.map(({x,idx},i)=>`<button type="button" class="fc${i===0?' sel':''}" data-idx="${idx}"><div class="fm"><span>${e(x[0])}</span><span>${e(x[1])}</span></div><div class="fv">${cr(x[2],46)}<span>VS</span>${cr(x[3],46)}</div><div class="fn">${e(T(x[2])[0])} – ${e(T(x[3])[0])}</div><div class="pill ${x[6]}">${ic(x[4])}${e(x[5])}</div></button>`).join(''):`<p class="hint">Sin resultados para "${e(filter)}".</p>`;
+  $('feat').innerHTML=entries.length?entries.map(({x,idx},i)=>`<button type="button" class="fc${i===0?' sel':''}" data-idx="${idx}"><div class="fm"><span>${e(x[0])}</span><span>${e(x[1])}</span></div><div class="fv">${cr(x[2],46)}<span>VS</span>${cr(x[3],46)}</div><div class="fn"><span class="team-name">${e(T(x[2])[0])}</span><span class="team-separator">–</span><span class="team-name">${e(T(x[3])[0])}</span></div><div class="pill ${x[6]}">${ic(x[4])}${e(x[5])}</div></button>`).join(''):`<p class="hint">Sin resultados para "${e(filter)}".</p>`;
   const first=entries[0]?.x;
   if(first)renderMatch(first[2],first[3],first[0],`${D.dates[D.activeDate]?.[0]||'Hoy'} · ${first[1]}`);
 }
