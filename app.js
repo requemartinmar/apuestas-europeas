@@ -124,6 +124,25 @@ const side=(s,c='')=>`<div class="tm ${c}">${cr(s.id,84)}<div><h4>${e(T(s.id)[0]
 const blk=id=>{const vals=D.recent[id]||[null,null,null,null,null];return `<div><h4>${cr(id,24)}${e(T(id)[0])}</h4><div class="met">${D.metrics.map((k,i)=>`<div><small>${e(k)}</small><b>${f(vals[i])}</b></div>`).join('')}</div></div>`;};
 const row=(l,v)=>`<div class="pr"><div class="t"><span>${l}</span><span>${f(v)}%</span></div>${bar(v)}</div>`;
 
+function renderScorers(x){
+ if(!x){$('scorers').innerHTML='<h3>'+ic('ball')+'Goleadores de los equipos</h3><p class="hint">Selecciona un partido para consultar sus goleadores.</p>';return;}
+ const names=[norm(x.home.nombre),norm(x.away.nombre),norm(x.home.nombre_corto),norm(x.away.nombre_corto)].filter(Boolean);
+ const rows=new Map();
+ for(const ev of (D._events||[])){
+  if(!/goal|gol/i.test(String(ev.tipo||''))||!ev.jugador||!names.includes(norm(ev.equipo)))continue;
+  const k=ev.jugador+'|'+ev.equipo,z=rows.get(k)||{player:ev.jugador,team:ev.equipo,goals:0};
+  z.goals++;rows.set(k,z);
+ }
+ const list=[...rows.values()].sort((a,b)=>b.goals-a.goals).slice(0,8);
+ let html='<h3>'+ic('ball')+'Goleadores de estos equipos</h3>';
+ if(!list.length)html+='<p class="hint">No hay goleadores verificados disponibles para estos equipos.</p>';
+ else{
+  html+='<div class="tw"><table class="lt"><thead><tr><th>#</th><th>Jugador</th><th>Equipo</th><th>G</th></tr></thead><tbody>';
+  list.forEach((z,i)=>{html+='<tr><td>'+(i+1)+'</td><td>'+ic('user')+e(z.player)+'</td><td>'+e(z.team)+'</td><td><b>'+z.goals+'</b></td></tr>';});
+  html+='</tbody></table></div>';
+ }
+ $('scorers').innerHTML=html;
+}
 function renderAnalysis(x){
   if(!x)return;
   renderScorers(x);
