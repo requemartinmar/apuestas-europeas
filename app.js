@@ -24,7 +24,7 @@ async function loadCanchaData(){
   client.from('historical_matches').select('league_code,season,match_date,home_team,away_team,home_goals,away_goals,home_shots,away_shots,home_shots_on_target,away_shots_on_target,home_corners,away_corners,home_yellow,away_yellow,home_red,away_red').order('match_date',{ascending:false}).limit(5000),
   client.from('partidos').select('id,competid_id,temporada,jornada,fecha_utc,equipo_local_id,equipo_visitante_id,goles_local,goles_visitante,estado').eq('temporada','2026/27').eq('estado','FINISHED').not('goles_local','is',null).not('goles_visitante','is',null).order('fecha_utc',{ascending:true}).limit(3000),
   client.from('equipo_alias').select('equipo_id,hist_league,hist_team').limit(1000),
-  client.from('v_player_averages').select('player_name,current_team_id,games_l5,avg_minutes_l5,avg_shots_l5,avg_sot_l5,avg_yellow_cards_l5,yellow_cards_l5,red_cards_l5,total_cards_l5,goals_l5,assists_l5,last_match_at').gte('games_l5',1).limit(2000),
+  client.from('v_player_averages').select('player_name,current_team_id,games_l5,avg_minutes_l5,avg_shots_l5,avg_sot_l5,avg_yellow_cards_l5,yellow_cards_l5,red_cards_l5,total_cards_l5,hit_1plus_shot_l5,hit_1plus_sot_l5,hit_1plus_card_l5,goals_l5,assists_l5,last_match_at').gte('games_l5',1).limit(2000),
   client.from('teams').select('team_id,name').limit(200)
  ]);
  for(const r of [fixturesRes,teamsRes,compsRes,histRes,standRes])if(r.error)throw r.error; const aliases=aliasesRes.error?[]:(aliasesRes.data||[]);
@@ -185,7 +185,8 @@ function renderScorers(x){
   html+='<div class="tw"><table class="lt"><thead><tr><th>Jugador</th><th>PJ</th><th>Min</th><th>Remates</th><th>A puerta</th><th>Tarjetas L5</th></tr></thead><tbody>';
   ranked.slice(0,12).forEach(p=>{
    const yell=p.yellow_cards_l5==null?'—':p.yellow_cards_l5,red=p.red_cards_l5==null?'—':p.red_cards_l5;
-   html+='<tr><td><b>'+e(p.player_name)+'</b><small style="display:block;color:var(--muted)">'+e(p.teamLabel)+'</small></td><td>'+e(p.games_l5)+'</td><td>'+f(p.avg_minutes_l5,0)+'′</td><td><b>'+f(p.avg_shots_l5)+'</b></td><td><b>'+f(p.avg_sot_l5)+'</b></td><td>🟨 '+e(yell)+' · 🟥 '+e(red)+'</td></tr>';
+   const n=Number(p.games_l5)||0;
+   html+='<tr><td><b>'+e(p.player_name)+'</b><small style="display:block;color:var(--muted)">'+e(p.teamLabel)+'</small></td><td>'+e(p.games_l5)+'</td><td>'+f(p.avg_minutes_l5,0)+'′</td><td><b>'+f(p.avg_shots_l5)+'</b><small style="display:block;color:var(--muted)">1+ en '+e(p.hit_1plus_shot_l5??'—')+'/'+n+'</small></td><td><b>'+f(p.avg_sot_l5)+'</b><small style="display:block;color:var(--muted)">1+ en '+e(p.hit_1plus_sot_l5??'—')+'/'+n+'</small></td><td>🟨 '+e(yell)+' · 🟥 '+e(red)+'<small style="display:block;color:var(--muted)">1+ en '+e(p.hit_1plus_card_l5??'—')+'/'+n+'</small></td></tr>';
   });
   html+='</tbody></table></div><p class="hint">Fuente: medias L5 del bot CANCHA. Tarjetas amarillas y rojas acumuladas en la ventana; remates y tiros a puerta por partido.</p>';
  }
