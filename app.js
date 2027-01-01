@@ -197,18 +197,23 @@ async function fetchTodayResults(){
  const client=window.supabase.createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
  const today=madridDateKey(new Date());
  const start=madridMidnightUtc(today),end=madridMidnightUtc((()=>{const [y,m,d]=today.split('-').map(Number);return new Date(Date.UTC(y,m-1,d+1)).toISOString().slice(0,10);})());
- const {data,error}=await client.from('partidos')
-  .select('id,fecha_utc,estado,goles_local,goles_visitante,equipo_local:equipos!partidos_equipo_local_id_fkey(nombre),equipo_visitante:equipos!partidos_equipo_visitante_id_fkey(nombre),competicion:competiciones!partidos_competid_id_fkey(nombre)')
-  .gte('fecha_utc',start.toISOString()).lt('fecha_utc',end.toISOString())
-  .order('fecha_utc',{ascending:true}).limit(500);
- if(error)throw error;
- return data||[];
+ const [matchesRes,competitionsRes]=await Promise.all([
+  client.from('partidos')
+   .select('id,fecha_utc,estado,goles_local,goles_visitante,equipo_local:equipos!partidos_equipo_local_id_fkey(nombre),equipo_visitante:equipos!partidos_equipo_visitante_id_fkey(nombre),competicion:competiciones!partidos_competid_id_fkey(nombre)')
+   .gte('fecha_utc',start.toISOString()).lt('fecha_utc',end.toISOString())
+   .order('fecha_utc',{ascending:true}).limit(500),
+  client.from('competiciones').select('nombre').eq('activo',true).order('nombre').limit(100)
+ ]);
+ if(matchesRes.error)throw matchesRes.error;
+ if(competitionsRes.error)throw competitionsRes.error;
+ return {rows:matchesRes.data||[],competitions:competitionsRes.data||[]};
 }
-function renderTodayResults(rows,updatedAt){
+function renderTodayResults(result,updatedAt){
  const list=document.getElementById('today-results-list'),filter=document.getElementById('today-results-filter');
  if(!list||!filter)return;
+ const rows=result?.rows||[],catalog=result?.competitions||[];
  const name=v=>Array.isArray(v)?(v[0]?.nombre||''):v?.nombre||'';
- const leagues=[...new Set(rows.map(m=>name(m.competicion)||'Otras competiciones'))].sort((a,b)=>a.localeCompare(b,'es'));
+ const leagues=[...new Set([...catalog.map(c=>c.nombre),...rows.map(m=>name(m.competicion)||'Otras competiciones')].filter(Boolean))].sort((a,b)=>a.localeCompare(b,'es'));
  const previous=filter.value||'ALL';
  filter.innerHTML='<option value="ALL">Todas las competiciones</option>'+leagues.map(l=>'<option value="'+e(l)+'">'+e(l)+'</option>').join('');
  filter.value=leagues.includes(previous)?previous:'ALL';
@@ -226,6 +231,7 @@ function renderTodayResults(rows,updatedAt){
  const timeFmt=new Intl.DateTimeFormat('es-ES',{timeZone:'Europe/Madrid',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
  const sections=chosen.map(league=>{
   const matches=rows.filter(m=>(name(m.competicion)||'Otras competiciones')===league);
+  if(!matches.length)return '<section class="today-league"><h3>🏆 '+e(league)+'</h3><p class="hint">No hay partidos programados hoy para esta competición.</p></section>';
   const items=matches.map(m=>{
    const h=name(m.equipo_local)||'Local',a=name(m.equipo_visitante)||'Visitante',s=status(m);
    const score=m.goles_local!=null&&m.goles_visitante!=null?e(m.goles_local)+' – '+e(m.goles_visitante):'';
@@ -241,15 +247,15 @@ async function refreshTodayResults(){
  const button=document.getElementById('today-results-refresh'),list=document.getElementById('today-results-list');
  if(button)button.disabled=true;
  try{
-  const rows=await fetchTodayResults();
-  renderTodayResults(rows,new Date());
+  const result=await fetchTodayResults();
+  renderTodayResults(result,new Date());
  }catch(err){
   if(list)list.innerHTML='<p class="hint">No se han podido consultar los marcadores de hoy: '+e(err?.message||'error de conexión')+'.</p>';
  }finally{if(button)button.disabled=false;}
 }
 
 (async()=>{try{DATA=await loadCanchaData();
-renderTodayResults([]);document.getElementById('today-results-refresh')?.addEventListener('click',refreshTodayResults);document.getElementById('today-results-filter')?.addEventListener('change',async()=>{try{const rows=await fetchTodayResults();renderTodayResults(rows,new Date());}catch(err){console.error('CANCHA resultados:',err);}});await refreshTodayResults();setInterval(refreshTodayResults,600000);}catch(err){console.error('CANCHA Supabase:',err);const box=document.createElement('div');box.className='connection-error';box.textContent='No se pudieron cargar datos reales de Supabase: '+(err.message||'error de conexión');document.querySelector('.main')?.prepend(box);return;}
+renderTodayResults([]);document.getElementById('today-results-refresh')?.addEventListener('click',refreshTodayResults);document.getElementById('today-results-filter')?.addEventListener('change',async()=>{try{const result=await fetchTodayResults();renderTodayResults(result,new Date());}catch(err){console.error('CANCHA resultados:',err);}});await refreshTodayResults();setInterval(refreshTodayResults,600000);}catch(err){console.error('CANCHA Supabase:',err);const box=document.createElement('div');box.className='connection-error';box.textContent='No se pudieron cargar datos reales de Supabase: '+(err.message||'error de conexión');document.querySelector('.main')?.prepend(box);return;}
 /* ===== render ===== */
 const D=DATA,m=D.match,p=D.pred;
 ['search','bell','user','star'].forEach(k=>{const el=$('i-'+k);if(el)el.innerHTML=ic(k)});
