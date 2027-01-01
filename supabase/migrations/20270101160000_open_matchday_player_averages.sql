@@ -108,6 +108,7 @@ current_team as (
   order by competition_id, player_id, match_date desc, fixture_key desc
 )
 select
+  a.competition_id,
   (a.competition_id::bigint * 1000000000 + a.player_id)::bigint as player_id,
   a.player_name,
   null::bigint as current_team_id,
@@ -144,7 +145,7 @@ create or replace view public.v_cancha_player_averages_public
 with (security_invoker = false)
 as
 select
-  player_id, player_name, current_team_id, team_name,
+  competition_id, player_id, player_name, current_team_id, team_name,
   games_l5, games_l10, avg_minutes_l5,
   avg_shots_l5, avg_shots_l10, hit_1plus_shot_l5, hit_2plus_shots_l5,
   avg_sot_l5, avg_sot_l10, hit_1plus_sot_l5, hit_2plus_sot_l5,
