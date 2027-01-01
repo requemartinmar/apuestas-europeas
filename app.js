@@ -191,6 +191,7 @@ function madridMidnightUtc(dateKey){
  }
  return new Date(guess);
 }
+let todayResultsCache={rows:[],competitions:[]};
 async function fetchTodayResults(){
  const url='https://ieqwkcznmbvewtavbpbn.supabase.co';
  const key='sb_publishable_b1DCBTU0VrJz0pAY4Gx3lg_2mpCB-ev';
@@ -248,14 +249,15 @@ async function refreshTodayResults(){
  if(button)button.disabled=true;
  try{
   const result=await fetchTodayResults();
-  renderTodayResults(result,new Date());
+  todayResultsCache=result;
+  renderTodayResults(todayResultsCache,new Date());
  }catch(err){
   if(list)list.innerHTML='<p class="hint">No se han podido consultar los marcadores de hoy: '+e(err?.message||'error de conexión')+'.</p>';
  }finally{if(button)button.disabled=false;}
 }
 
 (async()=>{try{DATA=await loadCanchaData();
-renderTodayResults([]);document.getElementById('today-results-refresh')?.addEventListener('click',refreshTodayResults);document.getElementById('today-results-filter')?.addEventListener('change',async()=>{try{const result=await fetchTodayResults();renderTodayResults(result,new Date());}catch(err){console.error('CANCHA resultados:',err);}});await refreshTodayResults();setInterval(refreshTodayResults,600000);}catch(err){console.error('CANCHA Supabase:',err);const box=document.createElement('div');box.className='connection-error';box.textContent='No se pudieron cargar datos reales de Supabase: '+(err.message||'error de conexión');document.querySelector('.main')?.prepend(box);return;}
+document.getElementById('today-results-refresh')?.addEventListener('click',refreshTodayResults);document.getElementById('today-results-filter')?.addEventListener('change',()=>{renderTodayResults(todayResultsCache,new Date());});await refreshTodayResults();setInterval(refreshTodayResults,600000);}catch(err){console.error('CANCHA Supabase:',err);const box=document.createElement('div');box.className='connection-error';box.textContent='No se pudieron cargar datos reales de Supabase: '+(err.message||'error de conexión');document.querySelector('.main')?.prepend(box);return;}
 /* ===== render ===== */
 const D=DATA,m=D.match,p=D.pred;
 ['search','bell','user','star'].forEach(k=>{const el=$('i-'+k);if(el)el.innerHTML=ic(k)});
