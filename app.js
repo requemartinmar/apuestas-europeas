@@ -34,7 +34,7 @@ async function loadCanchaData(){
   client.from('player_match_stats').select('fixture_id,match_date,team_name,player_name,minutes_played,shots_total,shots_on_target,goals,assists,fouls_committed,yellow_cards,red_cards').order('match_date',{ascending:false}).limit(5000)
  ]);
  for(const r of [fixturesRes,teamsRes,compsRes,histRes,standRes,playerAveragesRes])if(r.error)throw r.error; const aliases=aliasesRes.error?[]:(aliasesRes.data||[]);
- const playerAverages=playerAveragesRes.data||[];D._playerAveragesSource=playerAveragesRes.source||'legacy';
+ const playerAverages=playerAveragesRes.data||[];const playerAveragesSource=playerAveragesRes.source||'legacy';
  const playerMatchStats=playerStatsRes.error?[]:(playerStatsRes.data||[]);
  const fixtures=(fixturesRes.data||[]).filter(f=>!['FINISHED','CANCELLED','POSTPONED'].includes(String(f.estado||'').toUpperCase())), teams=teamsRes.data||[], comps=compsRes.data||[], history=histRes.data||[], finished=standRes.data||[];
  const teamById=new Map(teams.map(t=>[String(t.id),t])), compById=new Map(comps.map(c=>[String(c.id),c]));
@@ -171,7 +171,7 @@ async function loadCanchaData(){
   if(hm[2]!=null&&am[2]!=null)keys.push('Tiros a puerta recientes: '+avg(hm[2])+' del local y '+avg(am[2])+' del visitante.');
  }
  if(!keys.length)keys.push('Todavía no hay suficientes estadísticas verificadas para extraer claves de este encuentro.');
- return {demo:false,season:'2026/27',accuracy,model,teams:teamData,_playerAverages:playerAverages,_playerMatchStats:playerMatchStats,dates:[['Hoy',dateFmt.format(now)],['Mañana',dateFmt.format(new Date(now.getTime()+86400000))],['7 días','Calendario']],activeDate:0,featured,match,pred,keys,odds:oddsFor,recent,metrics:['Goles','Tiros','T. puerta','Córners','Tarjetas'],table:{name:selected.comp.nombre,rows:tableRows},scorers,model,_fixtures:fixtureInfo,_odds:odds,_events:events,_snapshots:snapshots,_standings:standingsIndex};
+ return {demo:false,season:'2026/27',accuracy,model,teams:teamData,_playerAverages:playerAverages,_playerAveragesSource:playerAveragesSource,_playerMatchStats:playerMatchStats,dates:[['Hoy',dateFmt.format(now)],['Mañana',dateFmt.format(new Date(now.getTime()+86400000))],['7 días','Calendario']],activeDate:0,featured,match,pred,keys,odds:oddsFor,recent,metrics:['Goles','Tiros','T. puerta','Córners','Tarjetas'],table:{name:selected.comp.nombre,rows:tableRows},scorers,model,_fixtures:fixtureInfo,_odds:odds,_events:events,_snapshots:snapshots,_standings:standingsIndex};
 }
 
 (async()=>{try{DATA=await loadCanchaData();}catch(err){console.error('CANCHA Supabase:',err);const box=document.createElement('div');box.className='connection-error';box.textContent='No se pudieron cargar datos reales de Supabase: '+(err.message||'error de conexión');document.querySelector('.main')?.prepend(box);return;}
