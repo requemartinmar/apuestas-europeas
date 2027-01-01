@@ -18,7 +18,7 @@ async function loadCanchaData(){
  const now=new Date(), end=new Date(now.getTime()+7*86400000);
  const iso=x=>x.toISOString();
  const playerAveragesPromise=(async()=>{
-  const current=await client.from('v_cancha_player_averages_public').select('competition_id,player_id,player_name,current_team_id,team_name,games_l5,avg_minutes_l5,avg_shots_l5,avg_sot_l5,hit_1plus_shot_l5,hit_2plus_shots_l5,hit_1plus_sot_l5,hit_2plus_sot_l5,avg_fouls_committed_l5,hit_1plus_foul_l5,hit_2plus_fouls_l5,avg_yellow_cards_l5,yellow_cards_l5,red_cards_l5,total_cards_l5,hit_1plus_card_l5,goals_l5,assists_l5,last_match_at').gte('games_l5',1).limit(2000);
+  const current=await client.from('v_cancha_player_averages_public').select('competition_id,player_id,player_name,current_team_id,team_name,games_l5,avg_minutes_l5,avg_shots_l5,avg_sot_l5,hit_1plus_shot_l5,hit_2plus_shots_l5,hit_1plus_sot_l5,hit_2plus_sot_l5,avg_fouls_committed_l5,hit_1plus_foul_l5,hit_2plus_fouls_l5,avg_yellow_cards_l5,yellow_cards_l5,red_cards_l5,total_cards_l5,hit_1plus_card_l5,goals_l5,assists_l5,last_match_at').gte('games_l5',1).order('last_match_at',{ascending:false}).limit(7000);
   if(!current.error)return {...current,source:'open-matchday'};
   const legacy=await client.from('v_player_averages_public').select('player_id,player_name,current_team_id,team_name,games_l5,avg_minutes_l5,avg_shots_l5,avg_sot_l5,hit_1plus_shot_l5,hit_2plus_shots_l5,hit_1plus_sot_l5,hit_2plus_sot_l5,avg_fouls_committed_l5,hit_1plus_foul_l5,hit_2plus_fouls_l5,avg_yellow_cards_l5,yellow_cards_l5,red_cards_l5,total_cards_l5,hit_1plus_card_l5,goals_l5,assists_l5,last_match_at').gte('games_l5',1).limit(2000);
   return legacy.error?current:{...legacy,source:'legacy'};
