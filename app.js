@@ -17,7 +17,7 @@ async function loadCanchaData(){
  const client=window.supabase.createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
  const now=new Date(), end=new Date(now.getTime()+7*86400000);
  const iso=x=>x.toISOString();
- const [fixturesRes,teamsRes,compsRes,histRes,standRes,aliasesRes,playerAveragesRes,providerTeamsRes]=await Promise.all([
+ const [fixturesRes,teamsRes,compsRes,histRes,standRes,aliasesRes,playerAveragesRes,providerTeamsRes,playerStatsRes]=await Promise.all([
   client.from('partidos').select('id,competid_id,temporada,jornada,fecha_utc,equipo_local_id,equipo_visitante_id,goles_local,goles_visitante,estado').gte('fecha_utc',iso(new Date(now.getTime()-86400000))).lt('fecha_utc',iso(end)).order('fecha_utc').limit(250),
   client.from('equipos').select('id,nombre,nombre_corto,escudo_url').limit(500),
   client.from('competiciones').select('id,nombre,pais,temporada_actual,activo').eq('activo',true).limit(100),
