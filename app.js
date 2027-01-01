@@ -24,14 +24,11 @@ async function loadCanchaData(){
   client.from('historical_matches').select('league_code,season,match_date,home_team,away_team,home_goals,away_goals,home_shots,away_shots,home_shots_on_target,away_shots_on_target,home_corners,away_corners,home_yellow,away_yellow,home_red,away_red').eq('season','2026/27').order('match_date',{ascending:false}).limit(5000),
   client.from('partidos').select('id,competid_id,temporada,jornada,fecha_utc,equipo_local_id,equipo_visitante_id,goles_local,goles_visitante,estado').eq('temporada','2026/27').eq('estado','FINISHED').not('goles_local','is',null).not('goles_visitante','is',null).order('fecha_utc',{ascending:true}).limit(3000),
   client.from('equipo_alias').select('equipo_id,hist_league,hist_team').limit(1000),
-  client.from('v_player_averages').select('player_id,player_name,current_team_id,games_l5,avg_minutes_l5,avg_shots_l5,avg_sot_l5,hit_1plus_shot_l5,hit_2plus_shots_l5,hit_1plus_sot_l5,hit_2plus_sot_l5,avg_fouls_committed_l5,avg_fouls_committed_l10,hit_1plus_foul_l5,hit_2plus_fouls_l5,avg_fouls_drawn_l5,avg_yellow_cards_l5,avg_yellow_cards_l10,yellow_cards_l5,red_cards_l5,yellow_red_cards_l5,total_cards_l5,hit_1plus_card_l5,goals_l5,assists_l5,last_match_at').gte('games_l5',1).limit(2000),
-  client.from('teams').select('team_id,name').limit(200),
+  client.from('v_player_averages_public').select('player_id,player_name,current_team_id,team_name,games_l5,avg_minutes_l5,avg_shots_l5,avg_sot_l5,hit_1plus_shot_l5,hit_2plus_shots_l5,hit_1plus_sot_l5,hit_2plus_sot_l5,avg_fouls_committed_l5,hit_1plus_foul_l5,hit_2plus_fouls_l5,avg_yellow_cards_l5,yellow_cards_l5,red_cards_l5,total_cards_l5,hit_1plus_card_l5,goals_l5,assists_l5,last_match_at').gte('games_l5',1).limit(2000),
   client.from('player_match_stats').select('fixture_id,match_date,team_name,player_name,minutes_played,shots_total,shots_on_target,goals,assists,fouls_committed,yellow_cards,red_cards').order('match_date',{ascending:false}).limit(5000)
  ]);
- for(const r of [fixturesRes,teamsRes,compsRes,histRes,standRes])if(r.error)throw r.error; const aliases=aliasesRes.error?[]:(aliasesRes.data||[]);
- const providerTeams=providerTeamsRes.error?[]:(providerTeamsRes.data||[]);
- const providerTeamNames=new Map(providerTeams.map(t=>[String(t.team_id),t.name]));
- const playerAverages=playerAveragesRes.error?[]:(playerAveragesRes.data||[]).map(p=>({...p,team_name:providerTeamNames.get(String(p.current_team_id))||''}));
+ for(const r of [fixturesRes,teamsRes,compsRes,histRes,standRes,playerAveragesRes])if(r.error)throw r.error; const aliases=aliasesRes.error?[]:(aliasesRes.data||[]);
+ const playerAverages=playerAveragesRes.data||[];
  const playerMatchStats=playerStatsRes.error?[]:(playerStatsRes.data||[]);
  const fixtures=(fixturesRes.data||[]).filter(f=>!['FINISHED','CANCELLED','POSTPONED'].includes(String(f.estado||'').toUpperCase())), teams=teamsRes.data||[], comps=compsRes.data||[], history=histRes.data||[], finished=standRes.data||[];
  const teamById=new Map(teams.map(t=>[String(t.id),t])), compById=new Map(comps.map(c=>[String(c.id),c]));
