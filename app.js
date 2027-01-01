@@ -21,7 +21,7 @@ async function loadCanchaData(){
   client.from('partidos').select('id,competid_id,temporada,jornada,fecha_utc,equipo_local_id,equipo_visitante_id,goles_local,goles_visitante,estado').gte('fecha_utc',iso(new Date(now.getTime()-86400000))).lt('fecha_utc',iso(end)).order('fecha_utc').limit(250),
   client.from('equipos').select('id,nombre,nombre_corto,escudo_url').limit(500),
   client.from('competiciones').select('id,nombre,pais,temporada_actual,activo').eq('activo',true).limit(100),
-  client.from('historical_matches').select('league_code,season,match_date,home_team,away_team,home_goals,away_goals,home_shots,away_shots,home_shots_on_target,away_shots_on_target,home_corners,away_corners,home_yellow,away_yellow,home_red,away_red').order('match_date',{ascending:false}).limit(5000),
+  client.from('historical_matches').select('league_code,season,match_date,home_team,away_team,home_goals,away_goals,home_shots,away_shots,home_shots_on_target,away_shots_on_target,home_corners,away_corners,home_yellow,away_yellow,home_red,away_red').eq('season','2026/27').order('match_date',{ascending:false}).limit(5000),
   client.from('partidos').select('id,competid_id,temporada,jornada,fecha_utc,equipo_local_id,equipo_visitante_id,goles_local,goles_visitante,estado').eq('temporada','2026/27').eq('estado','FINISHED').not('goles_local','is',null).not('goles_visitante','is',null).order('fecha_utc',{ascending:true}).limit(3000),
   client.from('equipo_alias').select('equipo_id,hist_league,hist_team').limit(1000),
   client.from('v_player_averages').select('player_id,player_name,current_team_id,games_l5,avg_minutes_l5,avg_shots_l5,avg_sot_l5,hit_1plus_shot_l5,hit_2plus_shots_l5,hit_1plus_sot_l5,hit_2plus_sot_l5,avg_fouls_committed_l5,avg_fouls_committed_l10,hit_1plus_foul_l5,hit_2plus_fouls_l5,avg_fouls_drawn_l5,avg_yellow_cards_l5,avg_yellow_cards_l10,yellow_cards_l5,red_cards_l5,yellow_red_cards_l5,total_cards_l5,hit_1plus_card_l5,goals_l5,assists_l5,last_match_at').gte('games_l5',1).limit(2000),
@@ -72,7 +72,7 @@ async function loadCanchaData(){
  const snapshots=new Map();for(const s of snapRes.data||[])if(!snapshots.has(String(s.match_id)))snapshots.set(String(s.match_id),s);
  const odds=oddsRes.data||[],events=eventsRes.data||[];
  const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\b(fc|cf|afc|club|football|de|del|the)\b/g,' ').replace(/[^a-z0-9]+/g,' ').trim();
- const leagueCode={'39':'E0','140':'SP1','78':'D1','135':'I1','61':'F1','2':'CL'};
+ const leagueCode={'39':'E0','140':'SP1','78':'D1','135':'I1','61':'F1','2':'CL','5':'UNL','848':'UECL'};
  const teamCodes=new Map(teams.map(t=>[String(t.id),'T'+t.id]));
  const teamData={};for(const t of teams)teamData['T'+t.id]=[t.nombre||t.nombre_corto||'Equipo','#35506f','#fff'];
  const dateFmt=new Intl.DateTimeFormat('es-ES',{weekday:'short',day:'2-digit',month:'2-digit',timeZone:'Europe/Madrid'});
@@ -81,7 +81,7 @@ async function loadCanchaData(){
  const byTeam=(team,compId,kickoff)=>{
   const league=leagueCode[String(compId)],teamAliases=(aliasByTeam.get(String(team.id))||[]).filter(a=>a.hist_league===league).map(a=>norm(a.hist_team));
   const names=[norm(team.nombre),norm(team.nombre_corto),...teamAliases].filter(Boolean);
-  return history.filter(h=>h.league_code===league&&new Date(h.match_date+'T23:59:59')<new Date(kickoff)&&[norm(h.home_team),norm(h.away_team)].some(n=>names.includes(n))).slice(0,5)
+  return history.filter(h=>h.league_code===league&&new Date(h.match_date+'T23:59:59')<new Date(kickoff)&&[norm(h.home_team),norm(h.away_team)].some(n=>names.includes(n))).slice(0,12)
    .map(h=>({...h,_isHome:names.includes(norm(h.home_team))}));
  };
  const resultRowsFor=(team,compId,kickoff)=>finished.filter(m=>
@@ -94,12 +94,26 @@ async function loadCanchaData(){
  });
  const recentFor=(team,compId,kickoff)=>{
   const rows=byTeam(team,compId,kickoff),results=resultRowsFor(team,compId,kickoff);
-  let vals=[[],[],[],[],[]];
-  for(const h of rows){const home=h._isHome,gf=home?h.home_goals:h.away_goals;
-   const raw=[gf,home?h.home_shots:h.away_shots,home?h.home_shots_on_target:h.away_shots_on_target,home?h.home_corners:h.away_corners,(Number(home?h.home_yellow:h.away_yellow)||0)+(Number(home?h.home_red:h.away_red)||0)];
-   raw.forEach((v,i)=>{if(v!==null&&v!==undefined&&Number.isFinite(Number(v)))vals[i].push(Number(v));});
-  }
-  return {form:results.map(r=>r.result).join(''),results,pos:'—',pts:'—',streak:results.length+' partidos analizados',values:vals.map(v=>v.length?v.reduce((a,b)=>a+b,0)/v.length:null)};
+  const valuesFor=(h,key)=>{
+   const home=h._isHome;
+   if(key==='gf')return home?h.home_goals:h.away_goals;
+   if(key==='ga')return home?h.away_goals:h.home_goals;
+   if(key==='shots')return home?h.home_shots:h.away_shots;
+   if(key==='sot')return home?h.home_shots_on_target:h.away_shots_on_target;
+   if(key==='corners')return home?h.home_corners:h.away_corners;
+   if(key==='cards'){const y=home?h.home_yellow:h.away_yellow,r=home?h.home_red:h.away_red;return y==null||r==null?null:Number(y)+Number(r);}
+   return null;
+  };
+  const average=(list)=>{const valid=list.filter(v=>v!==null&&v!==undefined&&Number.isFinite(Number(v))).map(Number);return valid.length?valid.reduce((a,b)=>a+b,0)/valid.length:null;};
+  const metric=(key)=>{
+   const all=rows.map(h=>valuesFor(h,key));
+   const venueRows=rows.filter(h=>teamVenue(h,team));
+   const venue=venueRows.map(h=>valuesFor(h,key));
+   const allAvg=average(all),venueAvg=average(venue);
+   return venueAvg!=null&&venue.filter(v=>v!=null&&Number.isFinite(Number(v))).length>=3&&allAvg!=null?.7*venueAvg+.3*allAvg:venueAvg??allAvg;
+  };
+  const teamVenue=(h,t)=>h._isHome;
+  return {form:results.map(r=>r.result).join(''),results,pos:'—',pts:'—',streak:results.length+' partidos recientes',n:rows.length,gf:metric('gf'),ga:metric('ga'),values:[metric('gf'),metric('shots'),metric('sot'),metric('corners'),metric('cards')]};
  };
  const fixtureInfo=fixtures.map(f=>{
   const h=teamById.get(String(f.equipo_local_id)),a=teamById.get(String(f.equipo_visitante_id)),c=compById.get(String(f.competid_id));
@@ -244,11 +258,11 @@ function renderAnalysis(x){
   const when=new Intl.DateTimeFormat('es-ES',{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Madrid'}).format(new Date(x.raw.fecha_utc));
   $('match').innerHTML=`<div class="mh"><span>${ic('ball')} ${e(x.comp?.nombre||'Competición')} · Jornada ${e(x.raw.jornada??'—')}</span><span>● ${e(when)}</span></div><div class="vs">${side(h,'',x.recentH.results)}<span class="vsx">VS</span>${side(a,'r',x.recentA.results)}</div><div class="mi"><div class="l">Clasificación<b>${h.pos==='—'?'Sin datos':'#'+h.pos+' · '+h.pts+' pts'}</b>Racha<b style="margin:0">${e(h.streak)}</b></div><div class="sc"><small style="color:#fff;font-weight:600">Marcador probable</small><b>${e(score)}</b><small>xG estimado · forma reciente: ${e(xg)}</small></div><div class="l r">Clasificación<b>${a.pos==='—'?'Sin datos':'#'+a.pos+' · '+a.pts+' pts'}</b>Racha<b style="margin:0">${e(a.streak)}</b></div></div>`;
   const vals=(id,arr)=>{const v=arr?.values||[];return `<div><h4>${cr(id,24)}${e(T(id)[0])}</h4><div class="met">${D.metrics.map((k,i)=>`<div><small>${e(k)}</small><b>${f(v[i])}</b></div>`).join('')}</div></div>`;};
-  $('recent').innerHTML=`<h3>${ic('bars')}Estadísticas recientes (últimos 5 partidos) <span class="unit">· media por partido</span></h3><div class="rs">${vals(homeId,x.recentH)}${vals(awayId,x.recentA)}</div>`;
+  $('recent').innerHTML=`<h3>${ic('bars')}Estadísticas recientes · hasta 12 partidos <span class="unit">· media por partido</span></h3><p class="hint">Muestra disponible: ${x.recentH.n} partidos del local · ${x.recentA.n} del visitante. Solo se usan datos históricos de la misma competición y temporada.</p><div class="rs">${vals(homeId,x.recentH)}${vals(awayId,x.recentA)}</div>`;
   const pred=x.snapshot?{p1:met.home_win_pct,px:met.draw_pct,p2:met.away_win_pct,o15:met.over_1_5_pct,o25:met.over_2_5_pct,btts:met.btts_pct,conf:(payload.sample?.home>=5&&payload.sample?.away>=5)?'Según muestra histórica':'Muestra limitada'}:null;
   $('pred').innerHTML=pred?`<h3>${ic('chart')}Predicciones CANCHA</h3><div class="x3"><div class="o"><small>1 · Local</small><b>${f(pred.p1)}%</b>${bar(pred.p1)}</div><div class="o"><small>X · Empate</small><b>${f(pred.px)}%</b>${bar(pred.px)}</div><div class="o"><small>2 · Visitante</small><b>${f(pred.p2)}%</b>${bar(pred.p2)}</div></div>${row('+1,5 goles',pred.o15)}${row('+2,5 goles',pred.o25)}${row('Ambos marcan',pred.btts)}<div class="cf">${ic('shield')}Confianza: ${e(pred.conf)}</div>`:`<h3>${ic('chart')}Predicciones CANCHA</h3><p class="hint">Este partido no tiene una predicción guardada y validada. No mostramos porcentajes inventados.</p>`;
   const recentMetricCards=(team,values)=>{const specs=[['Goles',0,'⚽'],['Remates',1,'🥅'],['A puerta',2,'🎯'],['Córners',3,'🚩'],['Tarjetas',4,'🟨']];return '<div class="recent-team-metrics"><h4>'+cr('T'+team.id,22)+e(team.nombre||team.nombre_corto)+'</h4><div class="recent-metric-grid">'+specs.map(([label,index,icon])=>'<div class="recent-metric"><span>'+icon+' '+label+'</span><b>'+f(values?.[index])+'</b></div>').join('')+'</div></div>';};
-  $('pred').innerHTML+='<section class="prediction-recent"><h3>'+ic('activity')+'Estadísticas reales · últimos 5 partidos</h3><p class="hint">Media por partido, calculada con los encuentros históricos guardados en Supabase.</p><div class="prediction-recent-grid">'+recentMetricCards(x.home,x.recentH.values)+recentMetricCards(x.away,x.recentA.values)+'</div></section>';
+  $('pred').innerHTML+='<section class="prediction-recent"><h3>'+ic('activity')+'Estadísticas reales · muestra reciente</h3><p class="hint">Media por partido sobre hasta 12 encuentros de la temporada 2026/27, con ponderación de localía igual que el análisis de Telegram. La muestra efectiva se indica por equipo.</p><div class="prediction-recent-grid">'+recentMetricCards(x.home,x.recentH.values)+recentMetricCards(x.away,x.recentA.values)+'</div></section>';
   const keys=[];
   if(x.snapshot){
     const sh=Number(payload.sample?.home||0),sa=Number(payload.sample?.away||0);
