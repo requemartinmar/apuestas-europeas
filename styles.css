@@ -181,3 +181,36 @@ footer{color:var(--mu);font-size:12px;text-align:center;margin-top:4px}.demo{dis
   .main{padding-bottom:calc(82px + env(safe-area-inset-bottom))!important}
   .grid,.feat,.card,.fc{min-width:0;max-width:100%}
 }
+
+
+/* Carrusel de partidos: navegación horizontal por jornada */
+.feat{
+  display:flex!important;
+  flex-wrap:nowrap!important;
+  gap:12px!important;
+  overflow-x:auto!important;
+  overflow-y:hidden!important;
+  padding:2px 2px 12px!important;
+  scroll-snap-type:x mandatory;
+  scroll-padding-inline:2px;
+  overscroll-behavior-x:contain;
+  -webkit-overflow-scrolling:touch;
+  scrollbar-width:thin;
+  scrollbar-color:#365477 transparent;
+}
+.feat::-webkit-scrollbar{height:5px}
+.feat::-webkit-scrollbar-track{background:transparent}
+.feat::-webkit-scrollbar-thumb{background:#365477;border-radius:99px}
+.feat .fc{
+  flex:0 0 252px!important;
+  width:252px!important;
+  max-width:82vw;
+  scroll-snap-align:start;
+}
+@media(min-width:1281px){
+  .feat .fc{flex-basis:260px!important;width:260px!important}
+}
+@media(max-width:700px){
+  .feat{gap:9px!important;padding-bottom:10px!important}
+  .feat .fc{flex:0 0 min(78vw,290px)!important;width:min(78vw,290px)!important;max-width:290px;min-height:132px}
+}
