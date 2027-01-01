@@ -81,7 +81,7 @@ async function loadCanchaData(){
  const byTeam=(team,compId,kickoff)=>{
   const league=leagueCode[String(compId)],teamAliases=(aliasByTeam.get(String(team.id))||[]).filter(a=>a.hist_league===league).map(a=>norm(a.hist_team));
   const names=[norm(team.nombre),norm(team.nombre_corto),...teamAliases].filter(Boolean);
-  return history.filter(h=>h.league_code===league&&new Date(h.match_date+'T23:59:59')<new Date(kickoff)&&[norm(h.home_team),norm(h.away_team)].some(n=>names.includes(n))).slice(0,12)
+  return history.filter(h=>h.league_code===league&&h.home_goals!=null&&h.away_goals!=null&&Number.isFinite(Number(h.home_goals))&&Number.isFinite(Number(h.away_goals))&&Number.isInteger(Number(h.home_goals))&&Number.isInteger(Number(h.away_goals))&&Number(h.home_goals)>=0&&Number(h.away_goals)>=0&&new Date(h.match_date+'T23:59:59')<new Date(kickoff)&&[norm(h.home_team),norm(h.away_team)].some(n=>names.includes(n))).slice(0,12)
    .map(h=>({...h,_isHome:names.includes(norm(h.home_team))}));
  };
  const resultRowsFor=(team,compId,kickoff)=>finished.filter(m=>
