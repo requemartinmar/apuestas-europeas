@@ -4,7 +4,7 @@ import { consumeGlobalQuota, timingSafeEqual } from "../_shared/guard.ts";
 
 const API_BASE = "https://api.oddspapi.io/v4";
 const PROVIDER = "OddsPapi";
-const TARGET_BOOKMAKERS = new Set(["bet365", "bet365.es", "betfair-ex", "betfair.es", "betfair"]);
+const TARGET_BOOKMAKERS = new Set(["bet365", "betfair-ex", "betfair"]);
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -199,7 +199,7 @@ async function fetchFixtureOdds(apiKey: string, fixtureId: string): Promise<any 
   const url = new URL(`${API_BASE}/odds`);
   url.searchParams.set("apiKey", apiKey);
   url.searchParams.set("fixtureId", fixtureId);
-  url.searchParams.set("bookmakers", "bet365,bet365.es,betfair-ex,betfair.es");
+  url.searchParams.set("bookmakers", "bet365,betfair-ex");
   await consumeOddsPapiMonthlyQuota();
   const res = await fetch(url.toString(), {
     method: "GET",
