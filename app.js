@@ -175,6 +175,29 @@ $('feat').addEventListener('click',ev=>{
   if(x){const fx=D._fixtures[Number(b.dataset.idx)];if(fx)renderAnalysis(fx);}
 });
 
+/* Navegación con ratón: arrastrar y rueda vertical sobre el carrusel */
+const rail=$('feat');
+let mouseDown=false,dragged=false,startX=0,startScroll=0;
+rail.addEventListener('mousedown',ev=>{
+  if(ev.button!==0||ev.target.closest('button.fc')){if(ev.button!==0)return;}
+  mouseDown=true;dragged=false;startX=ev.clientX;startScroll=rail.scrollLeft;rail.classList.add('is-dragging');
+});
+window.addEventListener('mousemove',ev=>{
+  if(!mouseDown)return;
+  const dx=ev.clientX-startX;
+  if(Math.abs(dx)>4)dragged=true;
+  if(dragged)rail.scrollLeft=startScroll-dx;
+});
+window.addEventListener('mouseup',()=>{if(mouseDown){mouseDown=false;rail.classList.remove('is-dragging');}});
+rail.addEventListener('click',ev=>{
+  if(dragged){ev.preventDefault();ev.stopPropagation();dragged=false;}
+},true);
+rail.addEventListener('wheel',ev=>{
+  if(Math.abs(ev.deltaY)>Math.abs(ev.deltaX)&&rail.scrollWidth>rail.clientWidth){
+    rail.scrollLeft+=ev.deltaY;ev.preventDefault();
+  }
+},{passive:false});
+
 renderFeat();
 const q=$('q')||document.querySelector('.search input');
 if(q)q.addEventListener('input',ev=>renderFeat(ev.target.value));
