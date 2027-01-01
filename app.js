@@ -74,7 +74,37 @@ async function loadCanchaData(){
  const recent={};for(const x of fixtureInfo){recent[teamCodes.get(String(x.home.id))]=x.recentH.values;recent[teamCodes.get(String(x.away.id))]=x.recentA.values;}
  const match=makeMatch(selected);
  const oddsFor=odds.filter(o=>String(o.partido_id)===String(selected.raw.id)&&/bet365|betfair/i.test(o.casa_apuestas||'')).map(o=>[o.casa_apuestas,o.cuota,o.mercado,o.seleccion]);
- const keys=[];if(selected.snapshot){keys.push('Predicción calculada con el modelo '+selected.snapshot.model_version+'.');if(payload.sample)keys.push('Muestra histórica: '+payload.sample.home+' partidos local y '+payload.sample.away+' visitante.');if(metrics.expected_goals!=null)keys.push('Goles esperados totales: '+Number(metrics.expected_goals).toFixed(2)+'.');}else keys.push('Este partido todavía no tiene una predicción validada disponible.','Se muestra el calendario oficial guardado, sin inventar probabilidades.');
+ const keys=[];
+ const avg=(v)=>v==null?'':Number(v).toFixed(1);
+ const delta=(a,b)=>a==null||b==null?null:Number(a)-Number(b);
+ const hm=selected.recentH.values,am=selected.recentA.values;
+ const labels=['goles','tiros','tiros a puerta','córners','tarjetas'];
+ if(selected.snapshot){
+  const tm=payload.team_metrics||{},th=tm.home||{},ta=tm.away||{};
+  const sampleH=Number(payload.sample?.home||0),sampleA=Number(payload.sample?.away||0);
+  if(sampleH>=5&&sampleA>=5){
+   keys.push('Muestra del modelo: '+sampleH+' partidos del local y '+sampleA+' del visitante.');
+   if(metrics.home_win_pct!=null&&metrics.draw_pct!=null&&metrics.away_win_pct!=null){
+    const probs=[['victoria local',metrics.home_win_pct],['empate',metrics.draw_pct],['victoria visitante',metrics.away_win_pct]].sort((a,b)=>b[1]-a[1]);
+    keys.push('El escenario más probable según el modelo es '+probs[0][0]+' ('+Number(probs[0][1]).toFixed(1)+'%).');
+   }
+  }else keys.push('La muestra del modelo es limitada ('+sampleH+' local / '+sampleA+' visitante); interpreta las probabilidades con cautela.');
+  if(metrics.expected_goals!=null)keys.push('Proyección total: '+Number(metrics.expected_goals).toFixed(2)+' goles esperados; '+(metrics.over_1_5_pct!=null?Number(metrics.over_1_5_pct).toFixed(1)+'% para más de 1,5':'sin porcentaje validado')+'.');
+  const comparisons=[['tiros a puerta',th.shots_on_target,ta.shots_on_target],['córners',th.corners,ta.corners],['tarjetas',th.cards,ta.cards]];
+  for(const [label,hv,av] of comparisons)if(hv!=null&&av!=null){
+   const diff=Math.abs(Number(hv)-Number(av));
+   if(diff>=0.5)keys.push((Number(hv)>Number(av)?'El local':'El visitante') presenta mayor media proyectada de '+label+': '+avg(hv)+' frente a '+avg(av)+'.');
+   else keys.push('Las medias proyectadas de '+label+' son parecidas: '+avg(hv)+' y '+avg(av)+'.');
+  }
+  for(const [i,label] of [[0,'goles'],[2,'tiros a puerta']]){
+   if(hm[i]!=null&&am[i]!=null)keys.push('En los últimos partidos, la media de '+label+' es '+avg(hm[i])+' para el local y '+avg(am[i])+' para el visitante.');
+  }
+ }else{
+  keys.push('No hay una predicción guardada para este partido; por eso no se generan porcentajes ni conclusiones del modelo.');
+  if(hm[0]!=null&&am[0]!=null)keys.push('Últimos partidos: media de goles '+avg(hm[0])+' del local y '+avg(am[0])+' del visitante.');
+  if(hm[2]!=null&&am[2]!=null)keys.push('Tiros a puerta recientes: '+avg(hm[2])+' del local y '+avg(am[2])+' del visitante.');
+ }
+ if(!keys.length)keys.push('Todavía no hay suficientes estadísticas verificadas para extraer claves de este encuentro.');
  return {demo:false,season:selected.raw.temporada||'2026/27',accuracy:null,teams:teamData,dates:[['Hoy',dateFmt.format(now)],['Mañana',dateFmt.format(new Date(now.getTime()+86400000))],['7 días','Calendario']],activeDate:0,featured,match,pred,keys,odds:oddsFor,recent,metrics:['Goles','Tiros','T. puerta','Córners','Tarjetas'],table:{name:selected.comp.nombre,rows:tableRows},scorers,model:{brier:null,logloss:null,n:0,series:[]},_fixtures:fixtureInfo,_odds:odds,_snapshots:snapshots};
 }
 
