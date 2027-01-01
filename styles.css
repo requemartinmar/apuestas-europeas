@@ -53,3 +53,75 @@ footer{color:var(--mu);font-size:12px;text-align:center;margin-top:4px}.demo{dis
 @media(max-width:1280px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"match match" "pred side" "recent recent" "table scorers" "perf perf"}.feat{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:1000px){.app{grid-template-columns:1fr}.side{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center}.nav{flex-direction:row;flex-wrap:wrap}.box,.slogan{display:none}.brand{text-align:left}.brand p{display:none}}
 @media(max-width:700px){.grid{grid-template-columns:1fr;grid-template-areas:"match" "pred" "side" "recent" "table" "scorers" "perf"}.feat{grid-template-columns:1fr}.rs{grid-template-columns:1fr}.rs>div+div{border:0;padding:12px 0 0}.vs{grid-template-columns:1fr}.tm,.tm.r{flex-direction:row;text-align:left}.tm.r .frm{justify-content:flex-start}.vsx{text-align:center}.mi{grid-template-columns:1fr}.mi .r{text-align:left}.pf{grid-template-columns:1fr}.search{margin-left:0;max-width:none}}
+
+
+/* CANCHA 2.0 · ajuste visual y responsive de la vista de referencia */
+@media(min-width:1281px){
+  .main{padding:18px 22px 28px;gap:14px}
+  .card{border-radius:13px;padding:16px}
+  .grid{gap:14px}
+  .feat{gap:12px}
+  .fc{min-height:132px}
+  .a-match{min-height:310px}
+  .a-pred{min-height:310px}
+  .a-side>.card:first-child{min-height:225px}
+  .a-side>.card:last-child{min-height:170px}
+}
+@media(max-width:1000px){
+  .app{display:block}
+  .side{position:sticky;top:0;z-index:40;height:auto;min-height:0;display:block;padding:9px 12px 8px;background:#071326f5;border-right:0;border-bottom:1px solid var(--line);backdrop-filter:blur(14px)}
+  .brand{display:flex;align-items:center;gap:10px;text-align:left;margin-bottom:8px}
+  .brand svg{width:34px;height:30px}
+  .logo{font-size:21px}
+  .brand p{display:none}
+  .nav{display:flex;flex-direction:row;flex-wrap:nowrap;gap:5px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+  .nav::-webkit-scrollbar{display:none}
+  .nav button{flex:0 0 auto;gap:7px;padding:8px 11px;font-size:11px;white-space:nowrap}
+  .nav button .ic{width:16px;height:16px}
+  .box,.slogan{display:none}
+  .main{padding:13px 15px 24px}
+}
+@media(max-width:700px){
+  .main{gap:12px;padding:12px 11px 22px}
+  .top{display:grid;grid-template-columns:1fr auto auto;gap:8px}
+  .tabs{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .tab{justify-content:center;padding:8px 5px;font-size:11px;gap:6px}
+  .tab .ic{width:16px;height:16px}
+  .tab small{font-size:10px}
+  .search{grid-column:1;grid-row:2;min-width:0;width:100%;margin:0;padding:9px 10px}
+  .ib{grid-row:2;width:38px;height:38px}
+  .ib+.ib{margin-left:0}
+  .sh h2{font-size:16px}
+  .sh a{font-size:11px;white-space:nowrap}
+  .feat{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .fc{padding:9px;min-height:116px}
+  .fm{font-size:10px}
+  .fv{gap:8px;margin:9px 0 5px}
+  .fv .cr{--s:34px!important}
+  .fn{font-size:10px}
+  .pill{font-size:10px;padding:3px 8px}
+  .grid{grid-template-columns:1fr;grid-template-areas:"match" "pred" "side" "recent" "table" "scorers" "perf";gap:10px}
+  .card{padding:12px;border-radius:11px}
+  .tm h4{font-size:18px}
+  .tm .cr{--s:54px!important}
+  .sc{padding:8px 15px}
+  .sc b{font-size:29px}
+  .met{grid-template-columns:repeat(5,minmax(0,1fr));gap:2px}
+  .met small{font-size:9px}
+  .met b{font-size:14px}
+  .rs{gap:0 10px}
+  .rs>div+div{border-left:1px solid var(--line);padding:0 0 0 10px}
+  .rs h4{font-size:11px;gap:5px}
+  .rs h4 .cr{--s:21px!important}
+  .x3{gap:5px}
+  .x3 .o b{font-size:15px}
+  .x3 .o small{font-size:10px}
+  .big{font-size:36px}
+}
+@media(max-width:390px){
+  .feat{grid-template-columns:1fr}
+  .rs{grid-template-columns:1fr}
+  .rs>div+div{border-left:0;border-top:1px solid var(--line);padding:11px 0 0;margin-top:11px}
+  .met small{font-size:10px}
+  .met b{font-size:15px}
+}
