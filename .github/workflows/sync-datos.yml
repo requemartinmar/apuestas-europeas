@@ -36,3 +36,16 @@ jobs:
             -H "x-sync-secret: $SYNC_FUNCTION_SECRET" \
             -H "Content-Type: application/json" \
             -d '{"days_back": 14}'
+
+      - name: Sincronizar medias individuales de jugadores (todas las competiciones CANCHA)
+        env:
+          SUPABASE_URL: https://ieqwkcznmbvewtavbpbn.supabase.co
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          SYNC_FUNCTION_SECRET: ${{ secrets.SYNC_FUNCTION_SECRET }}
+        run: |
+          curl -fsS -X POST "$SUPABASE_URL/functions/v1/sync-open-matchday-player-stats" \
+            -H "apikey: $SUPABASE_ANON_KEY" \
+            -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            -H "x-sync-secret: $SYNC_FUNCTION_SECRET" \
+            -H "Content-Type: application/json" \
+            -d '{"days_back": 365}'
