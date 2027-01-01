@@ -149,3 +149,35 @@ footer{color:var(--mu);font-size:12px;text-align:center;margin-top:4px}.demo{dis
 @media(max-width:390px){
  .fn{font-size:12px;gap:8px;min-height:34px}
 }
+
+/* FIX móvil: navegación inferior desplazable, sin comprimir los ocho apartados */
+@media(max-width:700px){
+  html,body{width:100%;max-width:100%;overflow-x:hidden}
+  .app,.main{width:100%;min-width:0;max-width:100%}
+  .side{left:0;right:0;width:100%;max-width:100%;overflow:hidden}
+  .nav{
+    justify-content:flex-start!important;
+    overflow-x:auto!important;
+    overflow-y:hidden!important;
+    -webkit-overflow-scrolling:touch;
+    scrollbar-width:none;
+    scroll-snap-type:x proximity;
+    padding:0 3px!important;
+  }
+  .nav::-webkit-scrollbar{display:none}
+  .nav button{
+    flex:0 0 72px!important;
+    width:72px;
+    min-width:72px!important;
+    max-width:72px;
+    scroll-snap-align:start;
+  }
+  .nav-label{
+    max-width:100%;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    font-size:9px;
+  }
+  .main{padding-bottom:calc(82px + env(safe-area-inset-bottom))!important}
+  .grid,.feat,.card,.fc{min-width:0;max-width:100%}
+}
