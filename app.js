@@ -249,7 +249,7 @@ async function refreshTodayResults(){
 }
 
 (async()=>{try{DATA=await loadCanchaData();
-renderTodayResults([]);document.getElementById('today-results-refresh')?.addEventListener('click',refreshTodayResults);document.getElementById('today-results-filter')?.addEventListener('change',async()=>{try{const rows=await fetchTodayResults();renderTodayResults(rows,new Date());}catch(err){console.error('CANCHA resultados:',err);}});await refreshTodayResults();setInterval(refreshTodayResults,60000);}catch(err){console.error('CANCHA Supabase:',err);const box=document.createElement('div');box.className='connection-error';box.textContent='No se pudieron cargar datos reales de Supabase: '+(err.message||'error de conexión');document.querySelector('.main')?.prepend(box);return;}
+renderTodayResults([]);document.getElementById('today-results-refresh')?.addEventListener('click',refreshTodayResults);document.getElementById('today-results-filter')?.addEventListener('change',async()=>{try{const rows=await fetchTodayResults();renderTodayResults(rows,new Date());}catch(err){console.error('CANCHA resultados:',err);}});await refreshTodayResults();setInterval(refreshTodayResults,600000);}catch(err){console.error('CANCHA Supabase:',err);const box=document.createElement('div');box.className='connection-error';box.textContent='No se pudieron cargar datos reales de Supabase: '+(err.message||'error de conexión');document.querySelector('.main')?.prepend(box);return;}
 /* ===== render ===== */
 const D=DATA,m=D.match,p=D.pred;
 ['search','bell','user','star'].forEach(k=>{const el=$('i-'+k);if(el)el.innerHTML=ic(k)});
