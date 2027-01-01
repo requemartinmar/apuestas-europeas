@@ -3,7 +3,7 @@ let DATA={demo:false,season:'2026/27',accuracy:null,teams:{},dates:[],activeDate
 const P={home:'M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',trophy:'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3',trend:'M3 17l6-6 4 4 8-8M15 7h6v6',bars:'M5 21V10M12 21V4M19 21v-8',globe:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM2 12h20M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20',star:'M12 2l3 7 7 .6-5.3 4.7 1.6 7.2-6.3-3.7-6.3 3.7 1.6-7.2L2 9.6 9 9z',hist:'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2',info:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 11v6M12 7.5h.01',cal:'M5 4h14a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM3 10h18M8 2v4M16 2v4',bell:'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21h4',user:'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21a8 8 0 0 1 16 0',search:'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5',check:'M5 12l5 5 9-10',shield:'M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5zM8.5 12l2.5 2.5 4.5-5',flame:'M12 2s5 4 5 9a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-8z',bulb:'M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10c1 1 1 2 1 3h6c0-1 0-2 1-3a6 6 0 0 0-4-10z',chart:'M4 20V10M10 20V4M16 20v-7M22 20H2',ball:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 8l4 3-1.5 5h-5L8 11z'};
 const e=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ic=(n,c='')=>`<svg class="ic ${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[n]||P.ball}"/></svg>`;
-const f=(n,d=1)=>Number(n??0).toLocaleString('es-ES',{minimumFractionDigits:d,maximumFractionDigits:d});
+const f=(n,d=1)=>n==null||n===''?'—':Number(n).toLocaleString('es-ES',{minimumFractionDigits:d,maximumFractionDigits:d});
 const T=id=>DATA.teams[id]||[id,'#556'];
 const cr=(id,s=32)=>{const t=T(id);return `<span class="cr" style="--c:${t[1]};--t:${t[2]||'#fff'};--s:${s}px" title="${e(t[0])}">${e(id.slice(0,3))}</span>`};
 const frm=(s='',c='')=>`<span class="${c}">${[...s].map(x=>`<span class="fb ${x}">${x}</span>`).join('')}</span>`;
@@ -46,9 +46,12 @@ async function loadCanchaData(){
  const byTeam=(teamName,compId,kickoff)=>history.filter(h=>h.league_code===leagueCode[String(compId)]&&new Date(h.match_date+'T23:59:59')<new Date(kickoff)&&[norm(h.home_team),norm(h.away_team)].includes(norm(teamName))).slice(0,5);
  const recentFor=(team,compId,kickoff)=>{
   const rows=byTeam(team.nombre,compId,kickoff);if(!rows.length)return {form:'',pos:'—',pts:'—',streak:'Sin histórico',values:[null,null,null,null,null]};
-  let vals=[0,0,0,0,0],form='';
-  for(const h of rows){const home=norm(h.home_team)===norm(team.nombre);const gf=home?h.home_goals:h.away_goals,ga=home?h.away_goals:h.home_goals;form+=(gf>ga?'G':gf===ga?'E':'P');vals[0]+=Number(gf||0);vals[1]+=Number(home?h.home_shots:h.away_shots)||0;vals[2]+=Number(home?h.home_shots_on_target:h.away_shots_on_target)||0;vals[3]+=Number(home?h.home_corners:h.away_corners)||0;vals[4]+=(Number(home?h.home_yellow:h.away_yellow)||0)+(Number(home?h.home_red:h.away_red)||0);}
-  return {form,pos:'—',pts:'—',streak:rows.length+' partidos analizados',values:vals.map(v=>v/rows.length)};
+  let vals=[[],[],[],[],[]],form='';
+  for(const h of rows){const home=norm(h.home_team)===norm(team.nombre),gf=home?h.home_goals:h.away_goals,ga=home?h.away_goals:h.home_goals;form+=(gf>ga?'G':gf===ga?'E':'P');
+   const raw=[gf,home?h.home_shots:h.away_shots,home?h.home_shots_on_target:h.away_shots_on_target,home?h.home_corners:h.away_corners,(Number(home?h.home_yellow:h.away_yellow)||0)+(Number(home?h.home_red:h.away_red)||0)];
+   raw.forEach((v,i)=>{if(v!==null&&v!==undefined&&Number.isFinite(Number(v)))vals[i].push(Number(v));});
+  }
+  return {form,pos:'—',pts:'—',streak:rows.length+' partidos analizados',values:vals.map(v=>v.length?v.reduce((a,b)=>a+b,0)/v.length:null)};
  };
  const fixtureInfo=fixtures.map(f=>{
   const h=teamById.get(String(f.equipo_local_id)),a=teamById.get(String(f.equipo_visitante_id)),c=compById.get(String(f.competid_id));
@@ -67,7 +70,7 @@ async function loadCanchaData(){
  const tableRows=[...(standings[String(selected.raw.competid_id)]||new Map()).values()].sort((a,b)=>b.pts-a.pts||(b.gf-b.ga)-(a.gf-a.ga)||b.gf-a.gf).slice(0,8).map((t,i)=>[i+1,teamCodes.get(String(t.id)),t.pl,t.pts,'']);
  const scorersMap=new Map();for(const ev of events){if(!/goal|gol/i.test(String(ev.tipo||''))||!ev.jugador)continue;const key=ev.jugador+'|'+ev.equipo;const old=scorersMap.get(key)||{name:ev.jugador,team:ev.equipo,goals:0};old.goals++;scorersMap.set(key,old);}
  const scorers=[...scorersMap.values()].sort((a,b)=>b.goals-a.goals).slice(0,8).map((s,i)=>[i+1,s.name,teamCodes.get(String(teams.find(t=>norm(t.nombre)===norm(s.team)||norm(t.nombre_corto)===norm(s.team))?.id||''))||'—',s.goals]);
- const featured=fixtureInfo.slice(0,12).map(x=>[x.comp.nombre+' · J'+(x.raw.jornada??'—'),timeFmt.format(new Date(x.raw.fecha_utc)),teamCodes.get(String(x.home.id)),teamCodes.get(String(x.away.id)),'ball',x.snapshot?'Análisis disponible':'Pendiente de análisis',x.snapshot?'f':'']);
+ const featured=fixtureInfo.slice(0,12).map(x=>[x.comp.nombre+' · J'+(x.raw.jornada??'—'),timeFmt.format(new Date(x.raw.fecha_utc)),teamCodes.get(String(x.home.id)),teamCodes.get(String(x.away.id)),'ball',x.snapshot?'Análisis disponible':'Pendiente de análisis',x.snapshot?'f':'',new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Madrid',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(x.raw.fecha_utc))]);
  const recent={};for(const x of fixtureInfo){recent[teamCodes.get(String(x.home.id))]=x.recentH.values;recent[teamCodes.get(String(x.away.id))]=x.recentA.values;}
  const match=makeMatch(selected);
  const oddsFor=odds.filter(o=>String(o.partido_id)===String(selected.raw.id)&&/bet365|betfair/i.test(o.casa_apuestas||'')).map(o=>[o.casa_apuestas,o.cuota,o.mercado,o.seleccion]);
@@ -85,10 +88,10 @@ $('nav').innerHTML=NAV.map((n,i)=>`<button type="button" data-target="${['feat',
 $('nav').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;$('nav').querySelectorAll('button').forEach(x=>{x.classList.remove('on');x.removeAttribute('aria-current')});b.classList.add('on');b.setAttribute('aria-current','page');document.getElementById(b.dataset.target||'feat')?.scrollIntoView({behavior:'smooth',block:'start'});});
 $('gacc').innerHTML=`<div style="display:flex;gap:10px;align-items:center;color:var(--g)">${ic('trend')}<span style="color:#dbe6fb">Datos conectados</span></div><b>${D._fixtures.length}</b><small>partidos próximos · Supabase</small>`;
 $('tabs').innerHTML=D.dates.map((d,i)=>`<button type="button" class="tab${i===D.activeDate?' on':''}" aria-pressed="${i===D.activeDate}">${ic('cal')}<span>${e(d[0])}${d[1]?`<small>${e(d[1])}</small>`:''}</span></button>`).join('');
-$('tabs').addEventListener('click',ev=>{const b=ev.target.closest('.tab');if(!b)return;$('tabs').querySelectorAll('.tab').forEach(x=>{x.classList.remove('on');x.setAttribute('aria-pressed','false')});b.classList.add('on');b.setAttribute('aria-pressed','true')});
+$('tabs').addEventListener('click',ev=>{const b=ev.target.closest('.tab');if(!b)return;$('tabs').querySelectorAll('.tab').forEach(x=>{x.classList.remove('on');x.setAttribute('aria-pressed','false')});b.classList.add('on');b.setAttribute('aria-pressed','true');D.activeDate=[...$('tabs').querySelectorAll('.tab')].indexOf(b);renderFeat(document.getElementById('q')?.value||'')});
 
 const side=(s,c='')=>`<div class="tm ${c}">${cr(s.id,84)}<div><h4>${e(T(s.id)[0])}</h4>${frm(s.form,'frm')}</div></div>`;
-const blk=id=>{const vals=D.recent[id]||[0,0,0,0,0];return `<div><h4>${cr(id,24)}${e(T(id)[0])}</h4><div class="met">${D.metrics.map((k,i)=>`<div><small>${e(k)}</small><b>${f(vals[i])}</b></div>`).join('')}</div></div>`;};
+const blk=id=>{const vals=D.recent[id]||[null,null,null,null,null];return `<div><h4>${cr(id,24)}${e(T(id)[0])}</h4><div class="met">${D.metrics.map((k,i)=>`<div><small>${e(k)}</small><b>${f(vals[i])}</b></div>`).join('')}</div></div>`;};
 const row=(l,v)=>`<div class="pr"><div class="t"><span>${l}</span><span>${f(v)}%</span></div>${bar(v)}</div>`;
 
 function renderMatch(homeId,awayId,lg,when){
@@ -102,7 +105,10 @@ function renderMatch(homeId,awayId,lg,when){
 function renderFeat(filter=''){
   const entries=D.featured.map((x,idx)=>({x,idx})).filter(({x})=>{
     const hay=(x[0]+' '+T(x[2])[0]+' '+T(x[3])[0]).toLowerCase();
-    return hay.includes(filter.toLowerCase());
+    const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Madrid',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+    const tomorrow=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Madrid',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(Date.now()+86400000));
+    const dayOk=D.activeDate===2||(D.activeDate===0?x[7]===today:x[7]===tomorrow);
+    return dayOk&&hay.includes(filter.toLowerCase());
   });
   $('feat').innerHTML=entries.length?entries.map(({x,idx},i)=>`<button type="button" class="fc${i===0?' sel':''}" data-idx="${idx}"><div class="fm"><span>${e(x[0])}</span><span>${e(x[1])}</span></div><div class="fv">${cr(x[2],46)}<span>VS</span>${cr(x[3],46)}</div><div class="fn">${e(T(x[2])[0])} – ${e(T(x[3])[0])}</div><div class="pill ${x[6]}">${ic(x[4])}${e(x[5])}</div></button>`).join(''):`<p class="hint">Sin resultados para "${e(filter)}".</p>`;
   const first=entries[0]?.x;
