@@ -93,7 +93,7 @@ async function loadCanchaData(){
   const comparisons=[['tiros a puerta',th.shots_on_target,ta.shots_on_target],['córners',th.corners,ta.corners],['tarjetas',th.cards,ta.cards]];
   for(const [label,hv,av] of comparisons)if(hv!=null&&av!=null){
    const diff=Math.abs(Number(hv)-Number(av));
-   if(diff>=0.5)keys.push((Number(hv)>Number(av)?'El local':'El visitante') presenta mayor media proyectada de '+label+': '+avg(hv)+' frente a '+avg(av)+'.');
+   if(diff>=0.5)keys.push((Number(hv)>Number(av)?'El local':'El visitante')+' presenta mayor media proyectada de '+label+': '+avg(hv)+' frente a '+avg(av)+'.');
    else keys.push('Las medias proyectadas de '+label+' son parecidas: '+avg(hv)+' y '+avg(av)+'.');
   }
   for(const [i,label] of [[0,'goles'],[2,'tiros a puerta']]){
