@@ -8,7 +8,7 @@ const T=id=>DATA.teams[id]||[id,'#556'];
 const cr=(id,s=32)=>{const t=T(id),initials=String(t[0]||'').split(/\\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase()||'•';return `<span class="cr" style="--c:${t[1]};--t:${t[2]||'#fff'};--s:${s}px" title="${e(t[0])}">${e(initials)}</span>`};
 const frm=(s='',c='')=>`<span class="${c}">${[...s].map(x=>`<span class="fb ${x}">${x}</span>`).join('')}</span>`;
 const bar=p=>`<div class="bar" role="progressbar" aria-valuenow="${p}" aria-valuemin="0" aria-valuemax="100"><i style="width:${p}%"></i></div>`;
-const spark=(s,w=130,h=46)=>{const mx=Math.max(...s),mn=Math.min(...s),pts=s.map((v,i)=>[i*w/Math.max(1,s.length-1),h-4-(v-mn)/(mx-mn||1)*(h-8)]);return `<div class="spwrap"><svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true"><path d="M${pts.map(p=>p.join(',')).join('L')}" fill="none" stroke="#58e068" stroke-width="2.4" stroke-linejoin="round"/></svg><div class="ends"><span>${f(s[0],0)}%</span><span>${f(s[s.length-1],0)}%</span></div></div>`};
+const spark=(s,w=130,h=46)=>{if(!s?.length)return '<div class="spwrap"><small class="hint">Sin muestras evaluables</small></div>';const mx=Math.max(...s),mn=Math.min(...s),pts=s.map((v,i)=>[i*w/Math.max(1,s.length-1),h-4-(v-mn)/(mx-mn||1)*(h-8)]);return `<div class="spwrap"><svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true"><path d="M${pts.map(p=>p.join(',')).join('L')}" fill="none" stroke="#58e068" stroke-width="2.4" stroke-linejoin="round"/></svg><div class="ends"><span>${f(s[0],0)}%</span><span>${f(s[s.length-1],0)}%</span></div></div>`};
 const $=id=>document.getElementById(id);
 
 async function loadCanchaData(){
@@ -30,12 +30,30 @@ async function loadCanchaData(){
  const teamById=new Map(teams.map(t=>[String(t.id),t])), compById=new Map(comps.map(c=>[String(c.id),c]));
  if(!fixtures.length)throw new Error('No hay partidos próximos guardados en Supabase.');
  const ids=fixtures.map(x=>x.id);
- const [snapRes,oddsRes,eventsRes]=await Promise.all([
+ const [snapRes,oddsRes,eventsRes,performanceRes]=await Promise.all([
   client.from('cancha_prediction_snapshots').select('match_id,prediction_payload,model_version,status,captured_at').in('match_id',ids).order('captured_at',{ascending:false}).limit(500),
   client.from('cuotas_mercado').select('partido_id,casa_apuestas,mercado,seleccion,cuota,hora_captura').in('partido_id',ids).order('hora_captura',{ascending:false}).limit(1000),
-  client.from('partido_eventos').select('partido_id,jugador,equipo,tipo').limit(5000)
+  client.from('partido_eventos').select('partido_id,jugador,equipo,tipo').limit(5000),
+  client.from('cancha_prediction_snapshots').select('prediction_payload,actual_payload,kickoff_at,model_version,status').eq('status','SETTLED').eq('model_version','cancha-poisson-v1').gte('kickoff_at','2026-07-01T00:00:00Z').lt('kickoff_at','2027-07-01T00:00:00Z').order('kickoff_at',{ascending:true}).limit(1000)
  ]);
  for(const r of [snapRes,oddsRes,eventsRes])if(r.error)throw r.error;
+ const performanceRows=performanceRes.error?[]:(performanceRes.data||[]);
+ const evaluated=performanceRows.map(s=>{
+  const m=s.prediction_payload?.metrics||{},a=s.actual_payload||{};
+  const probs=[Number(m.home_win_pct)/100,Number(m.draw_pct)/100,Number(m.away_win_pct)/100];
+  const outcome={home:0,draw:1,away:2}[a.result];
+  return {probs,outcome};
+ }).filter(x=>Number.isInteger(x.outcome)&&x.probs.every(Number.isFinite)&&x.probs.every(v=>v>=0&&v<=1));
+ let correct=0,brierSum=0,logLossSum=0,series=[];
+ evaluated.forEach((x,i)=>{
+  const predicted=x.probs.indexOf(Math.max(...x.probs));
+  if(predicted===x.outcome)correct++;
+  brierSum+=x.probs.reduce((sum,p,j)=>sum+(p-(j===x.outcome?1:0))**2,0);
+  logLossSum-=Math.log(Math.max(x.probs[x.outcome],1e-15));
+  if((i+1)%10===0||i===evaluated.length-1)series.push(correct/(i+1)*100);
+ });
+ const model={brier:evaluated.length?brierSum/evaluated.length:null,logloss:evaluated.length?logLossSum/evaluated.length:null,n:evaluated.length,series};
+ const accuracy=evaluated.length?correct/evaluated.length*100:null;
  const snapshots=new Map();for(const s of snapRes.data||[])if(!snapshots.has(String(s.match_id)))snapshots.set(String(s.match_id),s);
  const odds=oddsRes.data||[],events=eventsRes.data||[];
  const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\b(fc|cf|afc|club|football|de|del|the)\b/g,' ').replace(/[^a-z0-9]+/g,' ').trim();
@@ -108,7 +126,7 @@ async function loadCanchaData(){
   if(hm[2]!=null&&am[2]!=null)keys.push('Tiros a puerta recientes: '+avg(hm[2])+' del local y '+avg(am[2])+' del visitante.');
  }
  if(!keys.length)keys.push('Todavía no hay suficientes estadísticas verificadas para extraer claves de este encuentro.');
- return {demo:false,season:selected.raw.temporada||'2026/27',accuracy:null,teams:teamData,dates:[['Hoy',dateFmt.format(now)],['Mañana',dateFmt.format(new Date(now.getTime()+86400000))],['7 días','Calendario']],activeDate:0,featured,match,pred,keys,odds:oddsFor,recent,metrics:['Goles','Tiros','T. puerta','Córners','Tarjetas'],table:{name:selected.comp.nombre,rows:tableRows},scorers,model:{brier:null,logloss:null,n:0,series:[]},_fixtures:fixtureInfo,_odds:odds,_events:events,_snapshots:snapshots,_standings:standingsIndex};
+ return {demo:false,season:'2026/27',accuracy,model,teams:teamData,dates:[['Hoy',dateFmt.format(now)],['Mañana',dateFmt.format(new Date(now.getTime()+86400000))],['7 días','Calendario']],activeDate:0,featured,match,pred,keys,odds:oddsFor,recent,metrics:['Goles','Tiros','T. puerta','Córners','Tarjetas'],table:{name:selected.comp.nombre,rows:tableRows},scorers,model,_fixtures:fixtureInfo,_odds:odds,_events:events,_snapshots:snapshots,_standings:standingsIndex};
 }
 
 (async()=>{try{DATA=await loadCanchaData();}catch(err){console.error('CANCHA Supabase:',err);const box=document.createElement('div');box.className='connection-error';box.textContent='No se pudieron cargar datos reales de Supabase: '+(err.message||'error de conexión');document.querySelector('.main')?.prepend(box);return;}
