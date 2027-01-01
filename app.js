@@ -126,10 +126,11 @@ const row=(l,v)=>`<div class="pr"><div class="t"><span>${l}</span><span>${f(v)}%
 
 function renderScorers(x){
  if(!x){$('scorers').innerHTML='<h3>'+ic('ball')+'Goleadores de los equipos</h3><p class="hint">Selecciona un partido para consultar sus goleadores.</p>';return;}
- const names=[norm(x.home.nombre),norm(x.away.nombre),norm(x.home.nombre_corto),norm(x.away.nombre_corto)].filter(Boolean);
+ const normalizeTeam=s=>String(s||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/\\b(fc|cf|afc|club|football|de|del|the)\\b/g,' ').replace(/[^a-z0-9]+/g,' ').trim();
+ const names=[normalizeTeam(x.home.nombre),normalizeTeam(x.away.nombre),normalizeTeam(x.home.nombre_corto),normalizeTeam(x.away.nombre_corto)].filter(Boolean);
  const rows=new Map();
  for(const ev of (D._events||[])){
-  if(!/goal|gol/i.test(String(ev.tipo||''))||!ev.jugador||!names.includes(norm(ev.equipo)))continue;
+  if(!/goal|gol/i.test(String(ev.tipo||''))||!ev.jugador||!names.includes(normalizeTeam(ev.equipo)))continue;
   const k=ev.jugador+'|'+ev.equipo,z=rows.get(k)||{player:ev.jugador,team:ev.equipo,goals:0};
   z.goals++;rows.set(k,z);
  }
