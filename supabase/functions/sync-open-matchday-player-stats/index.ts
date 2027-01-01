@@ -374,7 +374,7 @@ Deno.serve(async (req: Request) => {
       valid_player_appearances: totalRows,
       upserted: totalUpserted,
       outcomes,
-    }, failed ? 207 : 200);
+    }, failed ? 500 : 200);
   } catch (error) {
     return reply({ ok: false, error: String(error).slice(0, 500) }, 500);
   }
