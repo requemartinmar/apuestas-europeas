@@ -2,13 +2,17 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 const env = (key: string) => Deno.env.get(key)?.trim() ?? "";
 const RAW_BASE = "https://raw.githubusercontent.com/oladeeayo/open-matchday/master/data";
-const SEASON = 2026;
-const SEASON_CODE = "2627";
+const SEASON = (() => {
+  const now = new Date();
+  return now.getUTCMonth() >= 6 ? now.getUTCFullYear() : now.getUTCFullYear() - 1;
+})();
+const SEASON_CODE = String(SEASON % 100).padStart(2, "0") + String((SEASON + 1) % 100).padStart(2, "0");
 const COMPETITIONS = [
   { id: 140, name: "LaLiga", folder: "ESP_1_la-liga" },
   { id: 39, name: "Premier League", folder: "ENG_1_premier-league" },
   { id: 78, name: "Bundesliga", folder: "GER_1_bundesliga" },
   { id: 135, name: "Serie A", folder: "ITA_1_serie-a" },
+  { id: 61, name: "Ligue 1", folder: "FRA_1_ligue-1" },
   { id: 2, name: "UEFA Champions League", folder: "UEFA_1_champions-league" },
   { id: 3, name: "UEFA Europa League", folder: "UEFA_1_europa-league" },
   { id: 848, name: "UEFA Conference League", folder: "UEFA_1_conference-league" },
