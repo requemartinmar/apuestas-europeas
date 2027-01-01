@@ -159,3 +159,31 @@ from public.v_open_matchday_player_averages;
 revoke all on table public.v_open_matchday_player_averages from public;
 revoke all on table public.v_cancha_player_averages_public from public;
 grant select on table public.v_cancha_player_averages_public to anon, authenticated;
+
+
+-- Refresh all CANCHA-supported competitions after the public CSV feed's daily build.
+-- The Edge Function validates x-sync-secret itself; no service-role key is exposed.
+select cron.unschedule(jobid)
+from cron.job
+where jobname = 'cancha-open-matchday-player-stats-daily';
+
+select cron.schedule(
+  'cancha-open-matchday-player-stats-daily',
+  '15 6 * * *',
+  $job$
+    select net.http_post(
+      url := 'https://ieqwkcznmbvewtavbpbn.supabase.co/functions/v1/sync-open-matchday-player-stats',
+      headers := jsonb_build_object(
+        'Content-Type', 'application/json',
+        'x-sync-secret', (
+          select decrypted_secret
+          from vault.decrypted_secrets
+          where name = 'sync_function_secret'
+          limit 1
+        )
+      ),
+      body := '{"days_back":365}'::jsonb,
+      timeout_milliseconds := 300000
+    );
+  $job$
+);
