@@ -6,7 +6,7 @@ const ic=(n,c='')=>`<svg class="ic ${c}" viewBox="0 0 24 24" fill="none" stroke=
 const f=(n,d=1)=>n==null||n===''?'—':Number(n).toLocaleString('es-ES',{minimumFractionDigits:d,maximumFractionDigits:d});
 const T=id=>DATA.teams[id]||[id,'#556'];
 const cr=(id,s=32)=>{const t=T(id),initials=String(t[0]||'').split(/\\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase()||'•';return `<span class="cr" style="--c:${t[1]};--t:${t[2]||'#fff'};--s:${s}px" title="${e(t[0])}">${e(initials)}</span>`};
-const frm=(s='',c='')=>`<span class="${c}">${[...s].map(x=>`<span class="fb ${x}">${x}</span>`).join('')}</span>`;
+const frm=(s='',c='',results=[])=>`<span class="${c}" aria-label="Últimos resultados">${[...s].map((x,i)=>{const label=x==='G'?'V':x==='E'?'E':'D',title=results[i]?`${label} · ${results[i].score} · ${new Intl.DateTimeFormat('es-ES',{day:'2-digit',month:'2-digit'}).format(new Date(results[i].date))}`:label;return `<span class="fb ${x}" title="${title}" aria-label="${title}">${label}</span>`;}).join('')}</span>`;
 const bar=p=>`<div class="bar" role="progressbar" aria-valuenow="${p}" aria-valuemin="0" aria-valuemax="100"><i style="width:${p}%"></i></div>`;
 const spark=(s,w=130,h=46)=>{if(!s?.length)return '<div class="spwrap"><small class="hint">Sin muestras evaluables</small></div>';const mx=Math.max(...s),mn=Math.min(...s),pts=s.map((v,i)=>[i*w/Math.max(1,s.length-1),h-4-(v-mn)/(mx-mn||1)*(h-8)]);return `<div class="spwrap"><svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true"><path d="M${pts.map(p=>p.join(',')).join('L')}" fill="none" stroke="#58e068" stroke-width="2.4" stroke-linejoin="round"/></svg><div class="ends"><span>${f(s[0],0)}%</span><span>${f(s[s.length-1],0)}%</span></div></div>`};
 const $=id=>document.getElementById(id);
@@ -77,19 +77,29 @@ async function loadCanchaData(){
  const timeFmt=new Intl.DateTimeFormat('es-ES',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Madrid'});
  const aliasByTeam=new Map();for(const a of aliases){const k=String(a.equipo_id);if(!aliasByTeam.has(k))aliasByTeam.set(k,[]);aliasByTeam.get(k).push(a);}
  const byTeam=(team,compId,kickoff)=>{
-  const league=leagueCode[String(compId)],teamAliases=(aliasByTeam.get(String(team.id))||[]).filter(a=>a.hist_league===league).map(a=>norm(a.hist_team));
-  const names=[norm(team.nombre),norm(team.nombre_corto),...teamAliases].filter(Boolean);
-  return history.filter(h=>h.league_code===league&&new Date(h.match_date+'T23:59:59')<new Date(kickoff)&&[norm(h.home_team),norm(h.away_team)].some(n=>names.includes(n))).slice(0,5)
-   .map(h=>({...h,_isHome:names.includes(norm(h.home_team))}));
+  // Usa partidos finalizados de Supabase con IDs de equipo y competición:
+  // evita depender de alias de nombres de historical_matches.
+  return finished.filter(m=>
+   String(m.competid_id)===String(compId)&&
+   (String(m.equipo_local_id)===String(team.id)||String(m.equipo_visitante_id)===String(team.id))&&
+   m.goles_local!==null&&m.goles_visitante!==null&&
+   new Date(m.fecha_utc)<new Date(kickoff)
+  ).sort((a,b)=>new Date(b.fecha_utc)-new Date(a.fecha_utc)).slice(0,5)
+   .map(m=>({...m,_isHome:String(m.equipo_local_id)===String(team.id)}));
  };
  const recentFor=(team,compId,kickoff)=>{
-  const rows=byTeam(team,compId,kickoff);if(!rows.length)return {form:'',pos:'—',pts:'—',streak:'Sin histórico',values:[null,null,null,null,null]};
+  const rows=byTeam(team,compId,kickoff);if(!rows.length)return {form:'',results:[],pos:'—',pts:'—',streak:'Sin histórico',values:[null,null,null,null,null]};
   let vals=[[],[],[],[],[]],form='';
-  for(const h of rows){const home=h._isHome,gf=home?h.home_goals:h.away_goals,ga=home?h.away_goals:h.home_goals;form+=(gf>ga?'G':gf===ga?'E':'P');
+  const results=rows.map(m=>{
+   const gf=Number(m._isHome?m.goles_local:m.goles_visitante),ga=Number(m._isHome?m.goles_visitante:m.goles_local);
+   const result=gf>ga?'G':gf===ga?'E':'P';form+=result;
+   return {result,score:gf+'-'+ga,date:m.fecha_utc,opponent:String(m._isHome?m.equipo_visitante_id:m.equipo_local_id)};
+  });
+  for(const h of rows){const home=h._isHome,gf=home?h.goles_local:h.goles_visitante,ga=home?h.goles_visitante:h.goles_local;
    const raw=[gf,home?h.home_shots:h.away_shots,home?h.home_shots_on_target:h.away_shots_on_target,home?h.home_corners:h.away_corners,(Number(home?h.home_yellow:h.away_yellow)||0)+(Number(home?h.home_red:h.away_red)||0)];
    raw.forEach((v,i)=>{if(v!==null&&v!==undefined&&Number.isFinite(Number(v)))vals[i].push(Number(v));});
   }
-  return {form,pos:'—',pts:'—',streak:rows.length+' partidos analizados',values:vals.map(v=>v.length?v.reduce((a,b)=>a+b,0)/v.length:null)};
+  return {form,results,pos:'—',pts:'—',streak:rows.length+' partidos analizados',values:vals.map(v=>v.length?v.reduce((a,b)=>a+b,0)/v.length:null)};
  };
  const fixtureInfo=fixtures.map(f=>{
   const h=teamById.get(String(f.equipo_local_id)),a=teamById.get(String(f.equipo_visitante_id)),c=compById.get(String(f.competid_id));
@@ -159,7 +169,7 @@ $('gacc').innerHTML=`<div style="display:flex;gap:10px;align-items:center;color:
 $('tabs').innerHTML=D.dates.map((d,i)=>`<button type="button" class="tab${i===D.activeDate?' on':''}" aria-pressed="${i===D.activeDate}">${ic('cal')}<span>${e(d[0])}${d[1]?`<small>${e(d[1])}</small>`:''}</span></button>`).join('');
 $('tabs').addEventListener('click',ev=>{const b=ev.target.closest('.tab');if(!b)return;$('tabs').querySelectorAll('.tab').forEach(x=>{x.classList.remove('on');x.setAttribute('aria-pressed','false')});b.classList.add('on');b.setAttribute('aria-pressed','true');D.activeDate=[...$('tabs').querySelectorAll('.tab')].indexOf(b);renderFeat(document.getElementById('q')?.value||'')});
 
-const side=(s,c='')=>`<div class="tm ${c}">${cr(s.id,84)}<div><h4>${e(T(s.id)[0])}</h4>${frm(s.form,'frm')}</div></div>`;
+const side=(s,c='',results=[])=>`<div class="tm ${c}">${cr(s.id,84)}<div><h4>${e(T(s.id)[0])}</h4>${frm(s.form,'frm',results)}<small class="form-caption">Últimos ${s.form.length||0} · V victoria / E empate / D derrota</small></div></div>`;
 const blk=id=>{const vals=D.recent[id]||[null,null,null,null,null];return `<div><h4>${cr(id,24)}${e(T(id)[0])}</h4><div class="met">${D.metrics.map((k,i)=>`<div><small>${e(k)}</small><b>${f(vals[i])}</b></div>`).join('')}</div></div>`;};
 const row=(l,v)=>`<div class="pr"><div class="t"><span>${l}</span><span>${f(v)}%</span></div>${bar(v)}</div>`;
 
@@ -222,7 +232,7 @@ function renderAnalysis(x){
   const score=payload.scoreline||'—';
   const xg=payload.lambda_home!=null&&payload.lambda_away!=null?Number(payload.lambda_home).toFixed(2)+' – '+Number(payload.lambda_away).toFixed(2):'—';
   const when=new Intl.DateTimeFormat('es-ES',{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Madrid'}).format(new Date(x.raw.fecha_utc));
-  $('match').innerHTML=`<div class="mh"><span>${ic('ball')} ${e(x.comp?.nombre||'Competición')} · Jornada ${e(x.raw.jornada??'—')}</span><span>● ${e(when)}</span></div><div class="vs">${side(h)}<span class="vsx">VS</span>${side(a,'r')}</div><div class="mi"><div class="l">Clasificación<b>${h.pos==='—'?'Sin datos':'#'+h.pos+' · '+h.pts+' pts'}</b>Racha<b style="margin:0">${e(h.streak)}</b></div><div class="sc"><small style="color:#fff;font-weight:600">Marcador probable</small><b>${e(score)}</b><small>xG estimado · forma reciente: ${e(xg)}</small></div><div class="l r">Clasificación<b>${a.pos==='—'?'Sin datos':'#'+a.pos+' · '+a.pts+' pts'}</b>Racha<b style="margin:0">${e(a.streak)}</b></div></div>`;
+  $('match').innerHTML=`<div class="mh"><span>${ic('ball')} ${e(x.comp?.nombre||'Competición')} · Jornada ${e(x.raw.jornada??'—')}</span><span>● ${e(when)}</span></div><div class="vs">${side(h,'',x.recentH.results)}<span class="vsx">VS</span>${side(a,'r',x.recentA.results)}</div><div class="mi"><div class="l">Clasificación<b>${h.pos==='—'?'Sin datos':'#'+h.pos+' · '+h.pts+' pts'}</b>Racha<b style="margin:0">${e(h.streak)}</b></div><div class="sc"><small style="color:#fff;font-weight:600">Marcador probable</small><b>${e(score)}</b><small>xG estimado · forma reciente: ${e(xg)}</small></div><div class="l r">Clasificación<b>${a.pos==='—'?'Sin datos':'#'+a.pos+' · '+a.pts+' pts'}</b>Racha<b style="margin:0">${e(a.streak)}</b></div></div>`;
   const vals=(id,arr)=>{const v=arr?.values||[];return `<div><h4>${cr(id,24)}${e(T(id)[0])}</h4><div class="met">${D.metrics.map((k,i)=>`<div><small>${e(k)}</small><b>${f(v[i])}</b></div>`).join('')}</div></div>`;};
   $('recent').innerHTML=`<h3>${ic('bars')}Estadísticas recientes (últimos 5 partidos) <span class="unit">· media por partido</span></h3><div class="rs">${vals(homeId,x.recentH)}${vals(awayId,x.recentA)}</div>`;
   const pred=x.snapshot?{p1:met.home_win_pct,px:met.draw_pct,p2:met.away_win_pct,o15:met.over_1_5_pct,o25:met.over_2_5_pct,btts:met.btts_pct,conf:(payload.sample?.home>=5&&payload.sample?.away>=5)?'Según muestra histórica':'Muestra limitada'}:null;
