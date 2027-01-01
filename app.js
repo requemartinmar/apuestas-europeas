@@ -1,4 +1,4 @@
-let DATA={demo:false,season:'2026/27',accuracy:null,teams:{},dates:[],activeDate:0,featured:[],match:null,pred:null,keys:[],odds:[],recent:{},metrics:['Goles','Tiros','T. puerta','Córners','Tarjetas'],table:{name:'',rows:[]},scorers:[],model:{brier:null,logloss:null,n:0,series:[]}};
+let DATA={demo:false,season:'2026/27',accuracy:null,teams:{},dates:[],activeDate:0,featured:[],match:null,pred:null,keys:[],odds:[],recent:{},metrics:['Goles','Remates','A puerta','Córners','Tarjetas'],table:{name:'',rows:[]},scorers:[],model:{brier:null,logloss:null,n:0,series:[]}};
 /* ===== utilidades ===== */
 const P={home:'M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',trophy:'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3',trend:'M3 17l6-6 4 4 8-8M15 7h6v6',bars:'M5 21V10M12 21V4M19 21v-8',globe:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM2 12h20M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20',star:'M12 2l3 7 7 .6-5.3 4.7 1.6 7.2-6.3-3.7-6.3 3.7 1.6-7.2L2 9.6 9 9z',hist:'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2',info:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 11v6M12 7.5h.01',cal:'M5 4h14a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM3 10h18M8 2v4M16 2v4',bell:'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21h4',user:'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21a8 8 0 0 1 16 0',search:'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5',check:'M5 12l5 5 9-10',shield:'M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5zM8.5 12l2.5 2.5 4.5-5',flame:'M12 2s5 4 5 9a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-8z',bulb:'M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10c1 1 1 2 1 3h6c0-1 0-2 1-3a6 6 0 0 0-4-10z',chart:'M4 20V10M10 20V4M16 20v-7M22 20H2',ball:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 8l4 3-1.5 5h-5L8 11z'};
 const e=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -190,39 +190,30 @@ const row=(l,v)=>`<div class="pr"><div class="t"><span>${l}</span><span>${f(v)}%
 /* Métricas recientes integradas también en la tarjeta de predicción */
 const recentMetricStyles='<style>.prediction-recent{margin-top:18px;padding-top:14px;border-top:1px solid var(--line,rgba(255,255,255,.1))}.prediction-recent-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.recent-team-metrics{min-width:0;padding:12px;border:1px solid var(--line,rgba(255,255,255,.1));border-radius:12px;background:var(--panel,rgba(255,255,255,.025))}.recent-team-metrics h4{margin:0 0 10px;font-size:13px}.recent-metric-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.recent-metric{display:flex;flex-direction:column;gap:4px;padding:8px;border-radius:8px;background:rgba(255,255,255,.035)}.recent-metric span{font-size:11px;color:var(--muted);white-space:nowrap}.recent-metric b{font-size:18px;font-variant-numeric:tabular-nums}@media(max-width:600px){.prediction-recent-grid{grid-template-columns:1fr}}</style>';
 document.head.insertAdjacentHTML('beforeend',recentMetricStyles);
+document.head.insertAdjacentHTML('beforeend',"<style id=\"player-picks-style\">.player-picks-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}.player-pick{background:rgba(255,255,255,.035);border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0}.player-pick h4{margin:0 0 8px;font-size:13px}.player-pick-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line)}.player-pick-name,.player-pick-stat{display:flex;flex-direction:column;gap:3px;min-width:0}.player-pick-name b{font-size:12px}.player-pick-name small,.player-pick-stat small{font-size:10px;color:var(--muted)}.player-pick-stat{text-align:right;flex-shrink:0}.player-pick-stat b{font-size:15px;font-variant-numeric:tabular-nums}.player-data-details{margin-top:10px;color:var(--muted);font-size:12px}.player-data-details summary{cursor:pointer;padding:9px 0;color:var(--text)}@media(max-width:600px){.player-picks-grid{grid-template-columns:1fr}}</style>");
 function playerTrendsMarkup(x){
  if(!x)return '';
- const normalizeTeam=s=>String(s||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/\\b(fc|cf|afc|club|football|de|del|the|united)\\b/g,' ').replace(/[^a-z0-9]+/g,' ').trim();
- const targets=[
-  {label:x.home.nombre||x.home.nombre_corto,names:[x.home.nombre,x.home.nombre_corto]},
-  {label:x.away.nombre||x.away.nombre_corto,names:[x.away.nombre,x.away.nombre_corto]}
- ];
+ const normalizeTeam=s=>String(s||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/\\b(fc|cf|afc|club|football|de|del|the)\\b/g,' ').replace(/[^a-z0-9]+/g,' ').trim();
+ const targets=[{label:x.home.nombre||x.home.nombre_corto,names:[x.home.nombre,x.home.nombre_corto]},{label:x.away.nombre||x.away.nombre_corto,names:[x.away.nombre,x.away.nombre_corto]}];
  const kickoff=new Date(x.raw.fecha_utc).getTime();
- const source=(D._playerMatchStats||[]).filter(p=>{
-  const played=new Date(p.match_date||0).getTime();
-  return p.player_name&&p.team_name&&Number.isFinite(played)&&played<kickoff&&targets.some(t=>t.names.some(n=>normalizeTeam(n)===normalizeTeam(p.team_name)));
- });
- const grouped=new Map();
- for(const p of source){
-  const target=targets.find(t=>t.names.some(n=>normalizeTeam(n)===normalizeTeam(p.team_name)));
-  const key=normalizeTeam(p.team_name)+'|'+p.player_name;
-  const z=grouped.get(key)||{player_name:p.player_name,teamLabel:target?.label||p.team_name,matches:new Set(),minutes:0,shots:0,sot:0,goals:0,assists:0,fouls:0,yellow:0,red:0};
-  z.matches.add(String(p.fixture_id||p.match_date));
-  for(const [field,raw] of [['minutes','minutes_played'],['shots','shots_total'],['sot','shots_on_target'],['goals','goals'],['assists','assists'],['fouls','fouls_committed'],['yellow','yellow_cards'],['red','red_cards']])z[field]+=Number(p[raw]||0);
-  grouped.set(key,z);
- }
- const rows=[...grouped.values()].map(p=>({...p,apps:p.matches.size,avgShots:p.matches.size?p.shots/p.matches.size:null,avgSot:p.matches.size?p.sot/p.matches.size:null})).sort((a,b)=>normalizeTeam(a.teamLabel).localeCompare(normalizeTeam(b.teamLabel))||b.shots-a.shots||b.sot-a.sot||a.player_name.localeCompare(b.player_name));
- let html='<div class="player-trends"><h3>'+ic('user')+'Estadísticas individuales · todos los partidos registrados</h3>';
- if(!rows.length)html+='<p class="hint">No hay estadísticas individuales registradas para estos dos equipos antes de este encuentro. No se muestran valores estimados ni se rellenan con ceros.</p>';
+ const source=(D._playerAverages||[]).filter(p=>{const played=new Date(p.last_match_at||0).getTime();return p.player_name&&p.team_name&&Number.isFinite(played)&&played<kickoff&&targets.some(t=>t.names.some(n=>normalizeTeam(n)===normalizeTeam(p.team_name)))&&Number(p.games_l5)>=1;});
+ const eligible=source.filter(p=>Number(p.games_l5)>=3&&Number(p.avg_minutes_l5)>=25);
+ const defs=[{key:'shots',label:'Remates',avg:'avg_shots_l5',hits:'hit_1plus_shot_l5',detail:'1+ remate'},{key:'sot',label:'Remates a puerta',avg:'avg_sot_l5',hits:'hit_1plus_sot_l5',detail:'1+ a puerta'},{key:'fouls',label:'Faltas cometidas',avg:'avg_fouls_committed_l5',hits:'hit_1plus_foul_l5',detail:'1+ falta'},{key:'cards',label:'Tarjetas',avg:'avg_yellow_cards_l5',hits:'hit_1plus_card_l5',detail:'1+ tarjeta'}];
+ const picks=d=>eligible.filter(p=>d.key==='cards'?(Number(p.total_cards_l5||0)>0||Number(p.red_cards_l5||0)>0):(p[d.avg]!=null&&Number(p[d.avg])>=(d.key==='sot'?.2:.4))).sort((a,b)=>{const av=Number(a[d.avg]||0),bv=Number(b[d.avg]||0),ar=Number(a[d.hits]||0)/Math.max(1,Number(a.games_l5)),br=Number(b[d.hits]||0)/Math.max(1,Number(b.games_l5));return d.key==='cards'?br-ar||bv-av:bv-av||br-ar;}).slice(0,3);
+ let html='<div class="player-trends"><h3>'+ic('user')+'Jugadores destacados · últimos 5 partidos</h3><p class="hint">Medias de v_player_averages en Supabase. Solo jugadores con al menos 3 apariciones y 25 minutos de media. La frecuencia indica en cuántos de sus últimos partidos alcanzaron el registro; no garantiza titularidad ni resultado.</p>';
+ if(!source.length)html+='<p class="hint">No hay medias individuales disponibles para estos equipos antes del inicio del encuentro.</p>';
  else{
-  const matchCount=new Set(source.map(p=>String(p.fixture_id||p.match_date))).size;
-  html+='<p class="hint">Acumulados de todos los partidos individuales disponibles en Supabase antes de este encuentro. La media se calcula por aparición del jugador; el número de partidos registrados se indica en PJ. Cobertura disponible: '+matchCount+' partidos con estadísticas individuales.</p><div class="tw"><table class="lt"><thead><tr><th>Jugador / equipo</th><th>PJ</th><th>Remates total · media</th><th>A puerta total · media</th><th>G</th><th>A</th><th>Faltas</th><th>🟨</th><th>🟥</th></tr></thead><tbody>';
-  rows.forEach(p=>{
-   html+='<tr><td><b>'+e(p.player_name)+'</b><small style="display:block;color:var(--muted)">'+e(p.teamLabel)+'</small></td><td>'+p.apps+'</td><td><b>'+p.shots+'</b><small style="display:block;color:var(--muted)">'+f(p.avgShots)+' por partido</small></td><td><b>'+p.sot+'</b><small style="display:block;color:var(--muted)">'+f(p.avgSot)+' por partido</small></td><td>'+p.goals+'</td><td>'+p.assists+'</td><td>'+p.fouls+'</td><td>'+p.yellow+'</td><td>'+p.red+'</td></tr>';
-  });
-  html+='</tbody></table></div>';
+  html+='<div class="player-picks-grid">';
+  for(const d of defs){const rows=picks(d);html+='<section class="player-pick"><h4>'+({shots:'🥅 ',sot:'🎯 ',fouls:'⚑ ',cards:'🟨 '}[d.key])+d.label+'</h4>';
+   if(!rows.length)html+='<p class="hint">Sin muestra suficiente.</p>';
+   else rows.forEach(p=>{const n=Math.max(1,Number(p.games_l5)||0),hits=Math.max(0,Number(p[d.hits])||0),rate=Math.round(hits/n*100),team=targets.find(t=>t.names.some(name=>normalizeTeam(name)===normalizeTeam(p.team_name)))?.label||p.team_name;html+='<div class="player-pick-row"><div class="player-pick-name"><b>'+e(p.player_name)+'</b><small>'+e(team)+' · '+n+' PJ · '+f(p.avg_minutes_l5)+' min</small></div><div class="player-pick-stat"><b>'+f(p[d.avg])+'</b><small>'+d.detail+' · '+hits+'/'+n+' ('+rate+'%)</small></div></div>';});
+   html+='</section>';
+  }
+  html+='</div>';
  }
- html+='</div>';return html;
+ html+='<details class="player-data-details"><summary>Ver datos individuales completos</summary><div class="tw"><table class="lt"><thead><tr><th>Jugador</th><th>PJ</th><th>Remates</th><th>A puerta</th><th>Faltas</th><th>Amarillas</th><th>Rojas</th></tr></thead><tbody>';
+ eligible.slice().sort((a,b)=>normalizeTeam(a.team_name).localeCompare(normalizeTeam(b.team_name))||Number(b.avg_shots_l5||0)-Number(a.avg_shots_l5||0)).forEach(p=>{const team=targets.find(t=>t.names.some(name=>normalizeTeam(name)===normalizeTeam(p.team_name)))?.label||p.team_name;html+='<tr><td><b>'+e(p.player_name)+'</b><small style="display:block;color:var(--muted)">'+e(team)+'</small></td><td>'+Number(p.games_l5)+'</td><td>'+f(p.avg_shots_l5)+'</td><td>'+f(p.avg_sot_l5)+'</td><td>'+f(p.avg_fouls_committed_l5)+'</td><td>'+f(p.avg_yellow_cards_l5)+'</td><td>'+Number(p.red_cards_l5||0)+'</td></tr>';});
+ html+='</tbody></table></div></details></div>';return html;
 }
 function renderScorers(x){
  if(!x){$('scorers').innerHTML='<h3>'+ic('user')+'Jugadores · forma L5</h3><p class="hint">Selecciona un partido para consultar las medias individuales.</p>';return;}
@@ -241,7 +232,7 @@ function renderScorers(x){
   goalList.forEach(z=>{html+='<tr><td>'+e(z.player)+'</td><td>'+e(z.team)+'</td><td><b>'+z.goals+'</b></td></tr>';});
   html+='</tbody></table></div>';
  }
- $('scorers').innerHTML=html;
+ $('scorers').innerHTML=html+playerTrendsMarkup(x);
 }
 function renderAnalysis(x){
   if(!x)return;
@@ -258,7 +249,7 @@ function renderAnalysis(x){
   const when=new Intl.DateTimeFormat('es-ES',{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Madrid'}).format(new Date(x.raw.fecha_utc));
   $('match').innerHTML=`<div class="mh"><span>${ic('ball')} ${e(x.comp?.nombre||'Competición')} · Jornada ${e(x.raw.jornada??'—')}</span><span>● ${e(when)}</span></div><div class="vs">${side(h,'',x.recentH.results)}<span class="vsx">VS</span>${side(a,'r',x.recentA.results)}</div><div class="mi"><div class="l">Clasificación<b>${h.pos==='—'?'Sin datos':'#'+h.pos+' · '+h.pts+' pts'}</b>Racha<b style="margin:0">${e(h.streak)}</b></div><div class="sc"><small style="color:#fff;font-weight:600">Marcador probable</small><b>${e(score)}</b><small>xG estimado · forma reciente: ${e(xg)}</small></div><div class="l r">Clasificación<b>${a.pos==='—'?'Sin datos':'#'+a.pos+' · '+a.pts+' pts'}</b>Racha<b style="margin:0">${e(a.streak)}</b></div></div>`;
   const vals=(id,arr)=>{const v=arr?.values||[];return `<div><h4>${cr(id,24)}${e(T(id)[0])}</h4><div class="met">${D.metrics.map((k,i)=>`<div><small>${e(k)}</small><b>${f(v[i])}</b></div>`).join('')}</div></div>`;};
-  $('recent').innerHTML=`<h3>${ic('bars')}Estadísticas recientes · hasta 12 partidos <span class="unit">· media por partido</span></h3><p class="hint">Muestra disponible: ${x.recentH.n} partidos del local · ${x.recentA.n} del visitante. Solo se usan datos históricos de la misma competición y temporada.</p><div class="rs">${vals(homeId,x.recentH)}${vals(awayId,x.recentA)}</div>`;
+  $('recent').innerHTML=`<h3>${ic('bars')}Estadísticas de equipo · hasta 12 partidos <span class="unit">· media por partido</span></h3><p class="hint">Remates y demás medias por equipo. Muestra disponible: ${x.recentH.n} partidos del local · ${x.recentA.n} del visitante. Solo se usan datos históricos de la misma competición y temporada.</p><div class="rs">${vals(homeId,x.recentH)}${vals(awayId,x.recentA)}</div>`;
   const pred=x.snapshot?{p1:met.home_win_pct,px:met.draw_pct,p2:met.away_win_pct,o15:met.over_1_5_pct,o25:met.over_2_5_pct,btts:met.btts_pct,conf:(payload.sample?.home>=5&&payload.sample?.away>=5)?'Según muestra histórica':'Muestra limitada'}:null;
   $('pred').innerHTML=pred?`<h3>${ic('chart')}Predicciones CANCHA</h3><div class="x3"><div class="o"><small>1 · Local</small><b>${f(pred.p1)}%</b>${bar(pred.p1)}</div><div class="o"><small>X · Empate</small><b>${f(pred.px)}%</b>${bar(pred.px)}</div><div class="o"><small>2 · Visitante</small><b>${f(pred.p2)}%</b>${bar(pred.p2)}</div></div>${row('+1,5 goles',pred.o15)}${row('+2,5 goles',pred.o25)}${row('Ambos marcan',pred.btts)}<div class="cf">${ic('shield')}Confianza: ${e(pred.conf)}</div>`:`<h3>${ic('chart')}Predicciones CANCHA</h3><p class="hint">Este partido no tiene una predicción guardada y validada. No mostramos porcentajes inventados.</p>`;
   const recentMetricCards=(team,values)=>{const specs=[['Goles',0,'⚽'],['Remates',1,'🥅'],['A puerta',2,'🎯'],['Córners',3,'🚩'],['Tarjetas',4,'🟨']];return '<div class="recent-team-metrics"><h4>'+cr('T'+team.id,22)+e(team.nombre||team.nombre_corto)+'</h4><div class="recent-metric-grid">'+specs.map(([label,index,icon])=>'<div class="recent-metric"><span>'+icon+' '+label+'</span><b>'+f(values?.[index])+'</b></div>').join('')+'</div></div>';};
