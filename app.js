@@ -70,7 +70,7 @@ async function loadCanchaData(){
  const tableRows=[...(standings[String(selected.raw.competid_id)]||new Map()).values()].sort((a,b)=>b.pts-a.pts||(b.gf-b.ga)-(a.gf-a.ga)||b.gf-a.gf).slice(0,20).map((t,i)=>[i+1,teamCodes.get(String(t.id)),t.pl,t.pts,t.form||'']);
  const scorersMap=new Map();for(const ev of events){if(!/goal|gol/i.test(String(ev.tipo||''))||!ev.jugador)continue;const key=ev.jugador+'|'+ev.equipo;const old=scorersMap.get(key)||{name:ev.jugador,team:ev.equipo,goals:0};old.goals++;scorersMap.set(key,old);}
  const scorers=[...scorersMap.values()].sort((a,b)=>b.goals-a.goals).slice(0,8).map((s,i)=>[i+1,s.name,teamCodes.get(String(teams.find(t=>norm(t.nombre)===norm(s.team)||norm(t.nombre_corto)===norm(s.team))?.id||''))||'—',s.goals]);
- const featured=fixtureInfo.slice(0,12).map(x=>[x.comp.nombre+' · J'+(x.raw.jornada??'—'),timeFmt.format(new Date(x.raw.fecha_utc)),teamCodes.get(String(x.home.id)),teamCodes.get(String(x.away.id)),'ball',x.snapshot?'Análisis disponible':'Pendiente de análisis',x.snapshot?'f':'',new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Madrid',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(x.raw.fecha_utc))]);
+ const featured=fixtureInfo.slice(0,250).map((x,idx)=>[x.comp.nombre+' · J'+(x.raw.jornada??'—'),timeFmt.format(new Date(x.raw.fecha_utc)),teamCodes.get(String(x.home.id)),teamCodes.get(String(x.away.id)),'ball',x.snapshot?'Análisis disponible':'Pendiente de análisis',x.snapshot?'f':'',new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Madrid',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(x.raw.fecha_utc)),idx]);
  const recent={};for(const x of fixtureInfo){recent[teamCodes.get(String(x.home.id))]=x.recentH.values;recent[teamCodes.get(String(x.away.id))]=x.recentA.values;}
  const match=makeMatch(selected);
  const oddsFor=odds.filter(o=>String(o.partido_id)===String(selected.raw.id)&&/bet365|betfair/i.test(o.casa_apuestas||'')).map(o=>[o.casa_apuestas,o.cuota,o.mercado,o.seleccion]);
@@ -124,12 +124,34 @@ const side=(s,c='')=>`<div class="tm ${c}">${cr(s.id,84)}<div><h4>${e(T(s.id)[0]
 const blk=id=>{const vals=D.recent[id]||[null,null,null,null,null];return `<div><h4>${cr(id,24)}${e(T(id)[0])}</h4><div class="met">${D.metrics.map((k,i)=>`<div><small>${e(k)}</small><b>${f(vals[i])}</b></div>`).join('')}</div></div>`;};
 const row=(l,v)=>`<div class="pr"><div class="t"><span>${l}</span><span>${f(v)}%</span></div>${bar(v)}</div>`;
 
-function renderMatch(homeId,awayId,lg,when){
-  const h=homeId===m.home.id?m.home:{id:homeId,form:'GGEGP',pos:'—',pts:'—',streak:'—'};
-  const a=awayId===m.away.id?m.away:{id:awayId,form:'EGPGE',pos:'—',pts:'—',streak:'—'};
-  const isDefault=homeId===m.home.id&&awayId===m.away.id;
-  $('match').innerHTML=`<div class="mh"><span>${ic('ball')} ${e(lg||m.lg)}</span><span>● ${e(when||m.when)}</span></div><div class="vs">${side(h)}<span class="vsx">VS</span>${side(a,'r')}</div><div class="mi"><div class="l">Clasificación<b>${e(h.pos)} · ${e(h.pts)} pts</b>Racha<b style="margin:0">${e(h.streak)}</b></div><div class="sc"><small style="color:#fff;font-weight:600">Marcador probable</small><b>${e(isDefault?m.score:'—')}</b><small>xG: ${e(isDefault?m.xg:'—')}</small></div><div class="l r">Clasificación<b>${e(a.pos)} · ${e(a.pts)} pts</b>Racha<b style="margin:0">${e(a.streak)}</b></div></div>`;
-  $('recent').innerHTML=`<h3>${ic('bars')}Estadísticas recientes (últimos 5 partidos) <span class="unit">· media por partido</span></h3><div class="rs">${blk(h.id)}${blk(a.id)}</div>`;
+function renderAnalysis(x){
+  if(!x)return;
+  const homeId='T'+x.home.id,awayId='T'+x.away.id;
+  const payload=x.snapshot?.prediction_payload||{},met=payload.metrics||{},tm=payload.team_metrics||{};
+  const h={id:homeId,form:x.recentH.form||'',pos:'—',pts:'—',streak:x.recentH.streak||'Sin histórico'};
+  const a={id:awayId,form:x.recentA.form||'',pos:'—',pts:'—',streak:x.recentA.streak||'Sin histórico'};
+  const score=payload.scoreline||'—';
+  const xg=payload.lambda_home!=null&&payload.lambda_away!=null?Number(payload.lambda_home).toFixed(2)+' – '+Number(payload.lambda_away).toFixed(2):'—';
+  const when=new Intl.DateTimeFormat('es-ES',{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Madrid'}).format(new Date(x.raw.fecha_utc));
+  $('match').innerHTML=`<div class="mh"><span>${ic('ball')} ${e(x.comp?.nombre||'Competición')} · Jornada ${e(x.raw.jornada??'—')}</span><span>● ${e(when)}</span></div><div class="vs">${side(h)}<span class="vsx">VS</span>${side(a,'r')}</div><div class="mi"><div class="l">Clasificación<b>No disponible</b>Racha<b style="margin:0">${e(h.streak)}</b></div><div class="sc"><small style="color:#fff;font-weight:600">Marcador probable</small><b>${e(score)}</b><small>xG: ${e(xg)}</small></div><div class="l r">Clasificación<b>No disponible</b>Racha<b style="margin:0">${e(a.streak)}</b></div></div>`;
+  const vals=(id,arr)=>{const v=arr?.values||[];return `<div><h4>${cr(id,24)}${e(T(id)[0])}</h4><div class="met">${D.metrics.map((k,i)=>`<div><small>${e(k)}</small><b>${f(v[i])}</b></div>`).join('')}</div></div>`;};
+  $('recent').innerHTML=`<h3>${ic('bars')}Estadísticas recientes (últimos 5 partidos) <span class="unit">· media por partido</span></h3><div class="rs">${vals(homeId,x.recentH)}${vals(awayId,x.recentA)}</div>`;
+  const pred=x.snapshot?{p1:met.home_win_pct,px:met.draw_pct,p2:met.away_win_pct,o15:met.over_1_5_pct,o25:met.over_2_5_pct,btts:met.btts_pct,conf:(payload.sample?.home>=5&&payload.sample?.away>=5)?'Según muestra histórica':'Muestra limitada'}:null;
+  $('pred').innerHTML=pred?`<h3>${ic('chart')}Predicciones CANCHA</h3><div class="x3"><div class="o"><small>1 · Local</small><b>${f(pred.p1)}%</b>${bar(pred.p1)}</div><div class="o"><small>X · Empate</small><b>${f(pred.px)}%</b>${bar(pred.px)}</div><div class="o"><small>2 · Visitante</small><b>${f(pred.p2)}%</b>${bar(pred.p2)}</div></div>${row('+1,5 goles',pred.o15)}${row('+2,5 goles',pred.o25)}${row('Ambos marcan',pred.btts)}<div class="cf">${ic('shield')}Confianza: ${e(pred.conf)}</div>`:`<h3>${ic('chart')}Predicciones CANCHA</h3><p class="hint">Este partido no tiene una predicción guardada y validada. No mostramos porcentajes inventados.</p>`;
+  const keys=[];
+  if(x.snapshot){
+    const sh=Number(payload.sample?.home||0),sa=Number(payload.sample?.away||0);
+    if(sh>=5&&sa>=5)keys.push('Muestra del modelo: '+sh+' partidos del local y '+sa+' del visitante.');
+    else keys.push('Muestra limitada: '+sh+' partidos del local y '+sa+' del visitante.');
+    if(met.expected_goals!=null)keys.push('Proyección total: '+Number(met.expected_goals).toFixed(2)+' goles esperados.');
+    for(const [label,hv,av] of [['tiros a puerta',tm.home?.shots_on_target,tm.away?.shots_on_target],['córners',tm.home?.corners,tm.away?.corners],['tarjetas',tm.home?.cards,tm.away?.cards]])if(hv!=null&&av!=null)keys.push(label+': '+Number(hv).toFixed(1)+' local / '+Number(av).toFixed(1)+' visitante.');
+  }else keys.push('No hay predicción guardada para este partido. Se muestran únicamente estadísticas históricas disponibles.');
+  const hv=x.recentH.values||[],av=x.recentA.values||[];
+  if(hv[0]!=null&&av[0]!=null)keys.push('Media reciente de goles: '+f(hv[0])+' local / '+f(av[0])+' visitante.');
+  if(hv[2]!=null&&av[2]!=null)keys.push('Media reciente de tiros a puerta: '+f(hv[2])+' local / '+f(av[2])+' visitante.');
+  $('keys').innerHTML=`<h3 style="color:#fff">${ic('bulb')}Claves del partido</h3><ul class="ck">${keys.map(k=>`<li>${ic('check')}<span>${e(k)}</span></li>`).join('')}</ul>`;
+  const odds=(D._odds||[]).filter(o=>String(o.partido_id)===String(x.raw.id)&&/bet365|betfair/i.test(o.casa_apuestas||''));
+  $('odds').innerHTML=`<h3>${ic('bars')}Cuotas verificadas · Betfair / Bet365</h3>${odds.length?`<div class="tw"><table class="od"><thead><tr><th>Casa</th><th>Cuota</th><th>Mercado</th><th>Selección</th></tr></thead><tbody>${odds.map(o=>`<tr><td>${e(o.casa_apuestas)}</td><td><b>${f(o.cuota,2)}</b></td><td>${e(o.mercado)}</td><td>${e(o.seleccion)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="hint">Sin cuotas verificadas disponibles para este partido.</p>'}`;
 }
 
 function renderFeat(filter=''){
@@ -142,7 +164,7 @@ function renderFeat(filter=''){
   });
   $('feat').innerHTML=entries.length?entries.map(({x,idx},i)=>`<button type="button" class="fc${i===0?' sel':''}" data-idx="${idx}"><div class="fm"><span>${e(x[0])}</span><span>${e(x[1])}</span></div><div class="fv">${cr(x[2],46)}<span>VS</span>${cr(x[3],46)}</div><div class="fn"><span class="team-name">${e(T(x[2])[0])}</span><span class="team-separator">–</span><span class="team-name">${e(T(x[3])[0])}</span></div><div class="pill ${x[6]}">${ic(x[4])}${e(x[5])}</div></button>`).join(''):`<p class="hint">Sin resultados para "${e(filter)}".</p>`;
   const first=entries[0]?.x;
-  if(first)renderMatch(first[2],first[3],first[0],`${D.dates[D.activeDate]?.[0]||'Hoy'} · ${first[1]}`);
+  if(first){const fx=D._fixtures[Number(first._idx??entries[0].idx)];if(fx)renderAnalysis(fx);}
 }
 
 $('feat').addEventListener('click',ev=>{
@@ -150,7 +172,7 @@ $('feat').addEventListener('click',ev=>{
   $('feat').querySelectorAll('.fc').forEach(x=>x.classList.remove('sel'));
   b.classList.add('sel');
   const x=D.featured[Number(b.dataset.idx)];
-  if(x)renderMatch(x[2],x[3],x[0],`${D.dates[D.activeDate]?.[0]||'Hoy'} · ${x[1]}`);
+  if(x){const fx=D._fixtures[Number(b.dataset.idx)];if(fx)renderAnalysis(fx);}
 });
 
 renderFeat();
