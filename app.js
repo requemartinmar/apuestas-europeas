@@ -171,6 +171,9 @@ const side=(s,c='',results=[])=>`<div class="tm ${c}">${cr(s.id,84)}<div><h4>${e
 const blk=id=>{const vals=D.recent[id]||[null,null,null,null,null];return `<div><h4>${cr(id,24)}${e(T(id)[0])}</h4><div class="met">${D.metrics.map((k,i)=>`<div><small>${e(k)}</small><b>${f(vals[i])}</b></div>`).join('')}</div></div>`;};
 const row=(l,v)=>`<div class="pr"><div class="t"><span>${l}</span><span>${f(v)}%</span></div>${bar(v)}</div>`;
 
+/* Métricas recientes integradas también en la tarjeta de predicción */
+const recentMetricStyles='<style>.prediction-recent{margin-top:18px;padding-top:14px;border-top:1px solid var(--line,rgba(255,255,255,.1))}.prediction-recent-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.recent-team-metrics{min-width:0;padding:12px;border:1px solid var(--line,rgba(255,255,255,.1));border-radius:12px;background:var(--panel,rgba(255,255,255,.025))}.recent-team-metrics h4{margin:0 0 10px;font-size:13px}.recent-metric-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.recent-metric{display:flex;flex-direction:column;gap:4px;padding:8px;border-radius:8px;background:rgba(255,255,255,.035)}.recent-metric span{font-size:11px;color:var(--muted);white-space:nowrap}.recent-metric b{font-size:18px;font-variant-numeric:tabular-nums}@media(max-width:600px){.prediction-recent-grid{grid-template-columns:1fr}}</style>';
+document.head.insertAdjacentHTML('beforeend',recentMetricStyles);
 function playerTrendsMarkup(x){
  if(!x)return '';
  const normalizeTeam=s=>String(s||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/\\b(fc|cf|afc|club|football|de|del|the|united)\\b/g,' ').replace(/[^a-z0-9]+/g,' ').trim();
@@ -235,6 +238,8 @@ function renderAnalysis(x){
   $('recent').innerHTML=`<h3>${ic('bars')}Estadísticas recientes (últimos 5 partidos) <span class="unit">· media por partido</span></h3><div class="rs">${vals(homeId,x.recentH)}${vals(awayId,x.recentA)}</div>`;
   const pred=x.snapshot?{p1:met.home_win_pct,px:met.draw_pct,p2:met.away_win_pct,o15:met.over_1_5_pct,o25:met.over_2_5_pct,btts:met.btts_pct,conf:(payload.sample?.home>=5&&payload.sample?.away>=5)?'Según muestra histórica':'Muestra limitada'}:null;
   $('pred').innerHTML=pred?`<h3>${ic('chart')}Predicciones CANCHA</h3><div class="x3"><div class="o"><small>1 · Local</small><b>${f(pred.p1)}%</b>${bar(pred.p1)}</div><div class="o"><small>X · Empate</small><b>${f(pred.px)}%</b>${bar(pred.px)}</div><div class="o"><small>2 · Visitante</small><b>${f(pred.p2)}%</b>${bar(pred.p2)}</div></div>${row('+1,5 goles',pred.o15)}${row('+2,5 goles',pred.o25)}${row('Ambos marcan',pred.btts)}<div class="cf">${ic('shield')}Confianza: ${e(pred.conf)}</div>`:`<h3>${ic('chart')}Predicciones CANCHA</h3><p class="hint">Este partido no tiene una predicción guardada y validada. No mostramos porcentajes inventados.</p>`;
+  const recentMetricCards=(team,values)=>{const specs=[['Remates',1,'⚽'],['A puerta',2,'🎯'],['Córners',3,'🚩'],['Tarjetas',4,'🟨']];return '<div class="recent-team-metrics"><h4>'+cr('T'+team.id,22)+e(team.nombre||team.nombre_corto)+'</h4><div class="recent-metric-grid">'+specs.map(([label,index,icon])=>'<div class="recent-metric"><span>'+icon+' '+label+'</span><b>'+f(values?.[index])+'</b></div>').join('')+'</div></div>';};
+  $('pred').innerHTML+='<section class="prediction-recent"><h3>'+ic('activity')+'Estadísticas reales · últimos 5 partidos</h3><p class="hint">Media por partido, calculada con los encuentros históricos guardados en Supabase.</p><div class="prediction-recent-grid">'+recentMetricCards(x.home,x.recentH.values)+recentMetricCards(x.away,x.recentA.values)+'</div></section>';
   $('pred').innerHTML+=playerTrendsMarkup(x);
   const keys=[];
   if(x.snapshot){
