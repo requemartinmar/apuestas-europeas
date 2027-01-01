@@ -40,6 +40,7 @@ create index if not exists open_matchday_player_team_idx
 alter table public.open_matchday_player_match_stats enable row level security;
 revoke all on table public.open_matchday_player_match_stats from public, anon, authenticated;
 grant all on table public.open_matchday_player_match_stats to service_role;
+grant usage, select on sequence public.open_matchday_player_match_stats_id_seq to service_role;
 
 create or replace view public.v_open_matchday_player_averages
 with (security_invoker = false)
@@ -84,7 +85,7 @@ aggregated as (
     round(avg(yellow_cards) filter (where rn <= 10), 2) as avg_yellow_cards_l10,
     sum(yellow_cards) filter (where rn <= 5) as yellow_cards_l5,
     sum(red_cards) filter (where rn <= 5) as red_cards_l5,
-    sum(yellow_cards + red_cards) filter (
+    sum(coalesce(yellow_cards, 0) + coalesce(red_cards, 0)) filter (
       where rn <= 5 and (yellow_cards is not null or red_cards is not null)
     ) as total_cards_l5,
     count(*) filter (
