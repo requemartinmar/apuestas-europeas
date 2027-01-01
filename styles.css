@@ -223,3 +223,24 @@ footer{color:var(--mu);font-size:12px;text-align:center;margin-top:4px}.demo{dis
  #feat{scrollbar-width:thin}
  #feat .fc{flex-basis:270px!important;width:270px!important}
 }
+
+/* Resultados del día · mismos estados y datos que el bot de Telegram */
+.today-results{padding:16px 18px}
+.today-results-head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap}
+.today-results-head h2{font-size:18px;display:flex;align-items:center;gap:8px}
+.today-results-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.today-results-actions select,.results-refresh{background:#10213e;color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:9px 11px;font:inherit}
+.results-refresh{font-weight:650;cursor:pointer}
+.results-refresh:disabled{opacity:.55;cursor:wait}
+.today-results-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.today-league{border:1px solid var(--line);background:#09172b;border-radius:10px;padding:12px;min-width:0}
+.today-league h3{font-size:13px;color:#b9c9e3;margin:0 0 8px}
+.today-fixture{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:9px 0;border-top:1px solid #1c3157}
+.today-fixture:first-of-type{border-top:0}
+.today-fixture-teams{min-width:0;font-weight:650;font-size:13px}
+.today-fixture-meta{font-size:11px;color:var(--mu);margin-top:3px}
+.today-fixture-score{text-align:right;font-size:16px;font-weight:850;font-variant-numeric:tabular-nums;white-space:nowrap}
+.today-status{display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:750;letter-spacing:.02em}
+.today-status.live{color:#ff7378}.today-status.finished{color:#79e58b}.today-status.pending{color:#9fc8ff}.today-status.other{color:#d8b46a}
+.today-results-foot{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:10px;font-size:11px;color:var(--mu)}
+@media(max-width:700px){.today-results{padding:13px}.today-results-head{display:block}.today-results-actions{margin-top:10px}.today-results-actions select{flex:1;min-width:0}.today-results-list{grid-template-columns:1fr}.today-fixture-teams{font-size:12px}}
