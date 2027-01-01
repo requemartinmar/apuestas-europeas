@@ -214,3 +214,12 @@ footer{color:var(--mu);font-size:12px;text-align:center;margin-top:4px}.demo{dis
   .feat{gap:9px!important;padding-bottom:10px!important}
   .feat .fc{flex:0 0 min(78vw,290px)!important;width:min(78vw,290px)!important;max-width:290px;min-height:132px}
 }
+
+/* Escritorio: el carrusel también se maneja con ratón */
+#feat{cursor:grab;user-select:none}
+#feat.is-dragging{cursor:grabbing;scroll-behavior:auto}
+#feat .fc{user-select:none}
+@media(min-width:701px){
+ #feat{scrollbar-width:thin}
+ #feat .fc{flex-basis:270px!important;width:270px!important}
+}
