@@ -177,11 +177,8 @@ function renderScorers(x){
   return Number.isFinite(last)&&last<kickoff&&targets.some(t=>t.names.some(n=>normalizeTeam(n)===normalizeTeam(p.team_name)));
  });
  const cards=playerRows.map(p=>({...p,teamLabel:targets.find(t=>t.names.some(n=>normalizeTeam(n)===normalizeTeam(p.team_name)))?.label||p.team_name}));
- const ranked=cards.sort((a,b)=>
-  (Number(b.avg_sot_l5)||0)-(Number(a.avg_sot_l5)||0)||
-  (Number(b.avg_shots_l5)||0)-(Number(a.avg_shots_l5)||0)||
-  (Number(b.total_cards_l5)||0)-(Number(a.total_cards_l5)||0)
- );
+ const rankPlayer=p=>(Number(p.avg_sot_l5)||0)*3+(Number(p.avg_shots_l5)||0)+(Number(p.total_cards_l5)||0)*0.6+(Number(p.goals_l5)||0)*0.4;
+ const ranked=targets.flatMap(t=>cards.filter(p=>normalizeTeam(p.teamLabel)===normalizeTeam(t.label)).sort((a,b)=>rankPlayer(b)-rankPlayer(a)).slice(0,6));
  let html='<h3>'+ic('user')+'Jugadores · últimos 5 partidos <span class="unit">· medias por aparición</span></h3>';
  if(!ranked.length)html+='<p class="hint">No hay una muestra individual reciente disponible para estos dos equipos. No se estiman estadísticas de jugadores sin registros.</p>';
  else{
