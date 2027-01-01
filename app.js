@@ -193,20 +193,21 @@ document.head.insertAdjacentHTML('beforeend',recentMetricStyles);
 document.head.insertAdjacentHTML('beforeend',"<style id=\"player-picks-style\">.player-picks-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}.player-pick{background:rgba(255,255,255,.035);border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0}.player-pick h4{margin:0 0 8px;font-size:13px}.player-pick-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line)}.player-pick-name,.player-pick-stat{display:flex;flex-direction:column;gap:3px;min-width:0}.player-pick-name b{font-size:12px}.player-pick-name small,.player-pick-stat small{font-size:10px;color:var(--muted)}.player-pick-stat{text-align:right;flex-shrink:0}.player-pick-stat b{font-size:15px;font-variant-numeric:tabular-nums}.player-data-details{margin-top:10px;color:var(--muted);font-size:12px}.player-data-details summary{cursor:pointer;padding:9px 0;color:var(--text)}@media(max-width:600px){.player-picks-grid{grid-template-columns:1fr}}</style>");
 function playerTrendsMarkup(x){
  if(!x)return '';
- const normalizeTeam=s=>String(s||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/\\b(fc|cf|afc|club|football|de|del|the)\\b/g,' ').replace(/[^a-z0-9]+/g,' ').trim();
+ const normalizeTeam=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\b(fc|cf|afc|club|football|de|del|the)\b/g,' ').replace(/[^a-z0-9]+/g,' ').trim();
  const targets=[{label:x.home.nombre||x.home.nombre_corto,names:[x.home.nombre,x.home.nombre_corto]},{label:x.away.nombre||x.away.nombre_corto,names:[x.away.nombre,x.away.nombre_corto]}];
  const kickoff=new Date(x.raw.fecha_utc).getTime();
  const source=(D._playerAverages||[]).filter(p=>{const played=new Date(p.last_match_at||0).getTime();return p.player_name&&p.team_name&&Number.isFinite(played)&&played<kickoff&&targets.some(t=>t.names.some(n=>normalizeTeam(n)===normalizeTeam(p.team_name)))&&Number(p.games_l5)>=1;});
  const eligible=source.filter(p=>Number(p.games_l5)>=3&&Number(p.avg_minutes_l5)>=25);
  const defs=[{key:'shots',label:'Remates',avg:'avg_shots_l5',hits:'hit_1plus_shot_l5',detail:'1+ remate'},{key:'sot',label:'Remates a puerta',avg:'avg_sot_l5',hits:'hit_1plus_sot_l5',detail:'1+ a puerta'},{key:'fouls',label:'Faltas cometidas',avg:'avg_fouls_committed_l5',hits:'hit_1plus_foul_l5',detail:'1+ falta'},{key:'cards',label:'Tarjetas',avg:'avg_yellow_cards_l5',hits:'hit_1plus_card_l5',detail:'1+ tarjeta'}];
- const picks=d=>eligible.filter(p=>d.key==='cards'?(Number(p.total_cards_l5||0)>0||Number(p.red_cards_l5||0)>0):(p[d.avg]!=null&&Number(p[d.avg])>=(d.key==='sot'?.2:.4))).sort((a,b)=>{const av=Number(a[d.avg]||0),bv=Number(b[d.avg]||0),ar=Number(a[d.hits]||0)/Math.max(1,Number(a.games_l5)),br=Number(b[d.hits]||0)/Math.max(1,Number(b.games_l5));return d.key==='cards'?br-ar||bv-av:bv-av||br-ar;}).slice(0,3);
+ const metricAvg=(p,d)=>d.key==='cards'?Number(p.total_cards_l5||0)/Math.max(1,Number(p.games_l5)||0):Number(p[d.avg]||0);
+ const picks=d=>eligible.filter(p=>d.key==='cards'?(Number(p.total_cards_l5||0)>0||Number(p.red_cards_l5||0)>0):(p[d.avg]!=null&&Number(p[d.avg])>=(d.key==='sot'?.2:.4))).sort((a,b)=>{const av=metricAvg(a,d),bv=metricAvg(b,d),ar=Number(a[d.hits]||0)/Math.max(1,Number(a.games_l5)),br=Number(b[d.hits]||0)/Math.max(1,Number(b.games_l5));return d.key==='cards'?br-ar||bv-av:bv-av||br-ar;}).slice(0,3);
  let html='<div class="player-trends"><h3>'+ic('user')+'Jugadores destacados · últimos 5 partidos</h3><p class="hint">Medias de v_player_averages en Supabase. Solo jugadores con al menos 3 apariciones y 25 minutos de media. La frecuencia indica en cuántos de sus últimos partidos alcanzaron el registro; no garantiza titularidad ni resultado.</p>';
  if(!source.length)html+='<p class="hint">No hay medias individuales disponibles para estos equipos antes del inicio del encuentro.</p>';
  else{
   html+='<div class="player-picks-grid">';
   for(const d of defs){const rows=picks(d);html+='<section class="player-pick"><h4>'+({shots:'🥅 ',sot:'🎯 ',fouls:'⚑ ',cards:'🟨 '}[d.key])+d.label+'</h4>';
    if(!rows.length)html+='<p class="hint">Sin muestra suficiente.</p>';
-   else rows.forEach(p=>{const n=Math.max(1,Number(p.games_l5)||0),hits=Math.max(0,Number(p[d.hits])||0),rate=Math.round(hits/n*100),team=targets.find(t=>t.names.some(name=>normalizeTeam(name)===normalizeTeam(p.team_name)))?.label||p.team_name;html+='<div class="player-pick-row"><div class="player-pick-name"><b>'+e(p.player_name)+'</b><small>'+e(team)+' · '+n+' PJ · '+f(p.avg_minutes_l5)+' min</small></div><div class="player-pick-stat"><b>'+f(p[d.avg])+'</b><small>'+d.detail+' · '+hits+'/'+n+' ('+rate+'%)</small></div></div>';});
+   else rows.forEach(p=>{const n=Math.max(1,Number(p.games_l5)||0),hits=Math.max(0,Number(p[d.hits])||0),rate=Math.round(hits/n*100),team=targets.find(t=>t.names.some(name=>normalizeTeam(name)===normalizeTeam(p.team_name)))?.label||p.team_name;html+='<div class="player-pick-row"><div class="player-pick-name"><b>'+e(p.player_name)+'</b><small>'+e(team)+' · '+n+' PJ · '+f(p.avg_minutes_l5)+' min</small></div><div class="player-pick-stat"><b>'+f(metricAvg(p,d))+'</b><small>'+(d.key==='cards'?'tarjetas':'')+d.detail+' · '+hits+'/'+n+' ('+rate+'%)</small></div></div>';});
    html+='</section>';
   }
   html+='</div>';
@@ -218,7 +219,7 @@ function playerTrendsMarkup(x){
 function renderScorers(x){
  if(!x){$('scorers').innerHTML='<h3>'+ic('user')+'Jugadores · forma L5</h3><p class="hint">Selecciona un partido para consultar las medias individuales.</p>';return;}
  let html='';
- const normalizeEventTeam=s=>String(s||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/\\b(fc|cf|afc|club|football|de|del|the)\\b/g,' ').replace(/[^a-z0-9]+/g,' ').trim();
+ const normalizeEventTeam=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\b(fc|cf|afc|club|football|de|del|the)\b/g,' ').replace(/[^a-z0-9]+/g,' ').trim();
  const names=[x.home.nombre,x.home.nombre_corto,x.away.nombre,x.away.nombre_corto].map(normalizeEventTeam).filter(Boolean);
  const goals=new Map();
  for(const ev of (D._events||[])){
