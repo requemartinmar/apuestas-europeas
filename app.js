@@ -235,6 +235,8 @@ function renderAnalysis(x){
   const homeId='T'+x.home.id,awayId='T'+x.away.id;
   const payload=x.snapshot?.prediction_payload||{},met=payload.metrics||{},tm=payload.team_metrics||{};
   const leagueTable=D._standings?.[String(x.raw.competid_id)]||{};const hs=leagueTable[String(x.home.id)]||{},as=leagueTable[String(x.away.id)]||{};
+  const activeTableRows=Object.entries(leagueTable).sort((a,b)=>Number(a[1].pos||999)-Number(b[1].pos||999)).slice(0,20);
+  $('table').innerHTML=`<h3>${ic('ball')}Tabla de ${e(x.comp?.nombre||'la competición')}<span class="hint" style="margin-left:8px">· clasificación 2026/27</span></h3><div class="tw"><table class="lt"><thead><tr><th>#</th><th>Equipo</th><th>PJ</th><th>Pts</th><th>Forma</th></tr></thead><tbody>${activeTableRows.map(([teamId,t])=>`<tr${String(teamId)===String(x.home.id)||String(teamId)===String(x.away.id)?' class="selected-team"':''}><td>${t.pos}</td><td><span class="nm">${cr('T'+teamId,22)}${e(T('T'+teamId)[0])}</span></td><td>${t.pl}</td><td><b>${t.pts}</b></td><td>${frm(t.form||'','mf')}</td></tr>`).join('')}</tbody></table></div>${activeTableRows.length?'':'<p class="hint">No hay resultados finalizados suficientes para generar la clasificación de esta competición.</p>'}`;
   const h={id:homeId,form:x.recentH.form||'',pos:hs.pos??'—',pts:hs.pts??'—',streak:x.recentH.streak||'Sin histórico'};
   const a={id:awayId,form:x.recentA.form||'',pos:as.pos??'—',pts:as.pts??'—',streak:x.recentA.streak||'Sin histórico'};
   const score=payload.scoreline||'—';
