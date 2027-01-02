@@ -1,0 +1,42 @@
+name: CANCHA AI DataHub audit
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "feat/cancha-ai-model-*"
+    paths:
+      - "scripts/cancha_ai/import_datahub.py"
+      - "scripts/cancha_ai/tests/test_import_datahub.py"
+      - ".github/workflows/cancha-ai-datahub-audit.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run read-only DataHub audit
+        env:
+          SUPABASE_SERVICE_ROLE_KEY: \${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "Missing repository secret SUPABASE_SERVICE_ROLE_KEY" >&2
+            exit 1
+          fi
+          python scripts/cancha_ai/import_datahub.py
+      - name: Upload aggregate audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: cancha-datahub-audit
+          path: artifacts/cancha-datahub/datahub_audit_report.json
+          retention-days: 7
+      - name: Delete downloaded match-level data
+        if: always()
+        run: rm -rf artifacts/cancha-datahub
