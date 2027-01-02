@@ -40,6 +40,7 @@ jobs:
               f"- Filas inválidas: {manifest['invalid_rows']}",
               f"- Duplicados ignorados: {manifest['duplicate_rows_ignored']}",
               f"- Colisiones de duplicados: {manifest['conflicting_duplicate_keys']}",
+              f"- Partidos conflictivos excluidos: {manifest['conflicting_matches_excluded']}",
               f"- Alias cargados: {manifest['team_aliases_loaded']}",
               f"- Competiciones: {json.dumps(manifest['rows_by_competition'], ensure_ascii=False)}",
               f"- Cobertura alias: {json.dumps(manifest['team_alias_coverage_by_competition'], ensure_ascii=False)}",
