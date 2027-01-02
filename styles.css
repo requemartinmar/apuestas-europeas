@@ -244,3 +244,47 @@ footer{color:var(--mu);font-size:12px;text-align:center;margin-top:4px}.demo{dis
 .today-status.live{color:#ff7378}.today-status.finished{color:#79e58b}.today-status.pending{color:#9fc8ff}.today-status.other{color:#d8b46a}
 .today-results-foot{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:10px;font-size:11px;color:var(--mu)}
 @media(max-width:700px){.today-results{padding:13px}.today-results-head{display:block}.today-results-actions{margin-top:10px}.today-results-actions select{flex:1;min-width:0}.today-results-list{grid-template-columns:1fr}.today-fixture-teams{font-size:12px}}
+
+
+/* Jornada de hoy: ligas plegables y partidos compactos, sin mostrar marcadores */
+.today-results{width:100%;margin-bottom:2px}
+.today-results-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.today-results-head h2{font-size:18px}
+.today-results-actions{display:flex;align-items:center;gap:8px}
+.today-results-actions select,.results-refresh{background:#102341;color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit;font-size:12px}
+.results-refresh:disabled{opacity:.55;cursor:wait}
+.today-results-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+.today-league{min-width:0;border:1px solid var(--line);border-radius:9px;background:#0a1830;overflow:hidden}
+.today-league summary{display:flex;align-items:center;gap:8px;list-style:none;cursor:pointer;padding:10px 12px;min-height:42px}
+.today-league summary::-webkit-details-marker{display:none}
+.today-league-name{font-weight:750;font-size:13px;min-width:0;flex:1}
+.today-league-count{color:var(--mu);font-size:11px;white-space:nowrap}
+.today-league-chevron{color:var(--g);font-size:17px;line-height:1;transition:transform .15s}
+.today-league[open] .today-league-chevron{transform:rotate(180deg)}
+.today-league-matches{padding:0 10px 5px}
+.today-fixture{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 2px;border-top:1px solid #1c315788;min-width:0}
+.today-fixture-main{min-width:0;flex:1}
+.today-fixture-teams{font-size:12px;line-height:1.35;font-weight:600;overflow-wrap:anywhere}
+.today-dash{color:var(--mu);padding:0 3px}
+.today-fixture-meta{margin-top:3px}
+.today-status{font-size:9px;font-weight:700;letter-spacing:.035em;color:var(--mu)}
+.today-status.live{color:#ff777b}.today-status.finished{color:#9fb2d0}.today-status.pending{color:#d8a23f}.today-status.other{color:#e6a5a5}
+.today-fixture-side{display:flex;flex-direction:column;align-items:flex-end;gap:2px;flex:0 0 auto}
+.today-fixture-time{font-size:12px;font-weight:750;font-variant-numeric:tabular-nums;white-space:nowrap}
+.today-fixture-round{font-size:9px;color:var(--mu)}
+.today-results-foot{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:9px}
+@media(max-width:700px){
+ .today-results{padding:11px}
+ .today-results-head{align-items:flex-start}
+ .today-results-head h2{font-size:16px}
+ .today-results-head .hint{font-size:11px}
+ .today-results-actions{width:100%}
+ .today-results-actions select{flex:1;min-width:0}
+ .today-results-list{grid-template-columns:1fr;gap:7px;margin-top:9px}
+ .today-league summary{padding:9px 10px}
+ .today-league-name{font-size:12px}
+ .today-league-count{font-size:10px}
+ .today-fixture{padding:7px 1px}
+ .today-fixture-teams{font-size:11px}
+ .today-fixture-time{font-size:11px}
+}
