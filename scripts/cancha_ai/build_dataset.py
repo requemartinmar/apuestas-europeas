@@ -6,7 +6,9 @@ from __future__ import annotations
 import csv
 import json
 import os
+import re
 import sys
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -27,7 +29,7 @@ SOURCE_COLUMNS = [
     "home_corners", "away_corners", "home_yellow", "away_yellow",
     "home_red", "away_red", "source", "captured_at",
 ]
-METRICS = ("goals_for", "goals_against", "shots", "shots_on_target", "corners", "cards")
+METRICS = ("goals_for", "goals_against", "shots", "shots_on_target", "corners", "cards", "fouls")
 WINDOWS = (5, 10, 12)
 
 
@@ -47,9 +49,16 @@ def as_number(value: Any) -> int | None:
     return number if number >= 0 else None
 
 
+def normalize_team_name(name: str) -> str:
+    value = unicodedata.normalize("NFKD", str(name or ""))
+    value = "".join(char for char in value if not unicodedata.combining(char)).casefold()
+    return re.sub(r"[^a-z0-9]+", "", value)
+
+
 def team_identity(league: str, name: str, alias_map: dict[tuple[str, str], str]) -> str:
-    alias_id = alias_map.get((league, name.strip().casefold()))
-    return f"id:{alias_id}" if alias_id is not None else f"name:{name.strip().casefold()}"
+    normalized = normalize_team_name(name)
+    alias_id = alias_map.get((league, normalized))
+    return f"id:{alias_id}" if alias_id is not None else f"name:{normalized}"
 
 
 def match_key(row: dict[str, Any], alias_map: dict[tuple[str, str], str]) -> tuple[str, str, str, str, str]:
@@ -86,6 +95,7 @@ def team_record(row: dict[str, Any], side: str) -> dict[str, Any]:
     yellow = as_number(row.get(f"{side}_yellow"))
     red = as_number(row.get(f"{side}_red"))
     cards = yellow + red if yellow is not None and red is not None else None
+    fouls = as_number(row.get(f"{side}_fouls"))
     total_goals = gf + ga if gf is not None and ga is not None else None
     return {
         "date": parse_date(row["match_date"]),
@@ -96,6 +106,7 @@ def team_record(row: dict[str, Any], side: str) -> dict[str, Any]:
         "shots_on_target": sot,
         "corners": corners,
         "cards": cards,
+        "fouls": fouls,
         "over_1_5": int(total_goals >= 2) if total_goals is not None else None,
         "over_2_5": int(total_goals >= 3) if total_goals is not None else None,
         "btts": int(gf > 0 and ga > 0) if gf is not None and ga is not None else None,
@@ -200,6 +211,7 @@ def build_dataset(
             for metric, source_metric in (
                 ("shots", "shots"), ("shots_on_target", "shots_on_target"),
                 ("corners", "corners"), ("yellow", "yellow"), ("red", "red"),
+                ("fouls", "fouls"),
             ):
                 features[f"label_home_{metric}"] = as_number(row.get(f"home_{source_metric}"))
                 features[f"label_away_{metric}"] = as_number(row.get(f"away_{source_metric}"))
@@ -217,6 +229,7 @@ def build_dataset(
         "dataset_version": "cancha-matches-v1",
         "source_table": "historical_matches",
         "source_rows": len(rows),
+        "source_rows_by_provider": dict(sorted(__import__("collections").Counter(str(r.get("source") or "Supabase") for r in rows).items())),
         "valid_unique_matches": len(valid),
         "output_rows": len(output),
         "invalid_rows": invalid,
@@ -282,7 +295,7 @@ def fetch_rest_table(table: str, select: str, order: str | None = None) -> list[
 def fetch_alias_map() -> dict[tuple[str, str], str]:
     aliases = fetch_rest_table("equipo_alias", "hist_league,hist_team,equipo_id", "hist_league.asc,hist_team.asc")
     return {
-        (str(row["hist_league"]), str(row["hist_team"]).strip().casefold()): str(row["equipo_id"])
+        (str(row["hist_league"]), normalize_team_name(str(row["hist_team"]))): str(row["equipo_id"])
         for row in aliases
         if row.get("hist_league") and row.get("hist_team") and row.get("equipo_id") is not None
     }
@@ -348,11 +361,33 @@ def write_outputs(dataset: list[dict[str, Any]], manifest: dict[str, Any]) -> No
     print(json.dumps({"csv": str(csv_path), "manifest": str(manifest_path), "quality": str(quality_path), "rows": len(dataset)}, indent=2))
 
 
+def fetch_datahub_history() -> list[dict[str, Any]]:
+    """Fetch only pre-2024/25 seasons; recent seasons are already audited against Supabase."""
+    from import_datahub import discover_files, get_text, parse_csv
+
+    rows: list[dict[str, Any]] = []
+    raw_base = "https://raw.githubusercontent.com/datasets/football-datasets/main/"
+    for path in discover_files():
+        parsed, _ = parse_csv(get_text(raw_base + path), path)
+        for row in parsed:
+            season_start = int(str(row.get("season", "9999")).split("/", 1)[0])
+            if season_start <= 2023:
+                row["kickoff_time"] = None
+                rows.append(row)
+    return rows
+
+
 def main() -> int:
     try:
         rows = fetch_all()
+        datahub_rows: list[dict[str, Any]] = []
+        if os.environ.get("CANCHA_AI_INCLUDE_DATAHUB", "false").strip().lower() in {"1", "true", "yes"}:
+            datahub_rows = fetch_datahub_history()
+            rows.extend(datahub_rows)
         aliases = fetch_alias_map()
         dataset, manifest = build_dataset(rows, aliases)
+        manifest["datahub_historical_rows_added_to_memory_only"] = len(datahub_rows)
+        manifest["datahub_policy"] = "only seasons through 2023/24; recent seasons excluded after exact Supabase comparison; no database writes"
         write_outputs(dataset, manifest)
         return 0
     except Exception as exc:
