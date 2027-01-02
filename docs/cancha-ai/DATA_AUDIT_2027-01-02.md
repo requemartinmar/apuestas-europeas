@@ -17,7 +17,7 @@
 | `open_matchday_player_match_stats` | 38.969 | Estadísticas individuales de jugadores |
 | `player_fixture_stats` | 5.118 | Segunda tabla de estadísticas individuales |
 | `player_match_stats` | 329 | Cobertura muy limitada (20–21 nov 2026); no usar como histórico principal |
-| `cancha_prediction_snapshots` | 264 | Predicciones históricas guardadas; 264 con prediction_payload y actual_payload, 218 con status/fecha de liquidación reconocible |
+| `cancha_prediction_snapshots` | 264 | Predicciones prepartido; 218 liquidadas y 46 pendientes |
 
 ## Histórico de equipos por competición y temporada
 
@@ -59,11 +59,11 @@ Todos los partidos de `historical_matches` consultados tienen marcador. Las colu
 | 140 | 2026 | 5.440 | 172 | 509 |
 | 848 | 2026 | 3.358 | 108 | 790 |
 
-Los IDs deben mapearse a las competiciones canónicas antes de entrenar. Los registros individuales se agruparán por jugador, equipo, competición y fecha; nunca se inferirá titularidad ni minutos futuros sin convocatoria/alineación confirmada.
+Mapa verificado de IDs: 2 Champions League, 3 Europa League, 5 Nations League, 39 Premier League, 61 Ligue 1, 78 Bundesliga, 135 Serie A, 140 LaLiga y 848 Conference League. Los registros individuales se agruparán por jugador, equipo, competición y fecha; nunca se inferirá titularidad ni minutos futuros sin convocatoria/alineación confirmada. La auditoría encontró 0 claves ausentes, 0 duplicados potenciales por (fixture_key, player_id) y 0 nulos en minutos/tiros/SOT/faltas/tarjetas en esta tabla.
 
 ## Predicciones históricas
 
-`cancha_prediction_snapshots` contiene 264 snapshots en cinco competiciones, con predicción y payload real guardados. Antes de usarlo para backtesting se debe inspeccionar la estructura JSON, confirmar cómo se generó cada snapshot y verificar que `captured_at < kickoff_at`. No se debe asumir que los 264 son predicciones prepartido válidas solo por existir.
+`cancha_prediction_snapshots` contiene 264 snapshots en cinco competiciones. Los 264 se capturaron antes del kickoff; 218 están en estado SETTLED con `settled_at` y 46 siguen PENDING con `actual_payload` vacío. La muestra JSON confirma que el modelo actual guarda versión, probabilidades, xG, métricas de equipo y muestra de 12 partidos por lado. Para el backtesting hay que comprobar que la liquidación real está completa y que las etiquetas coinciden con el marcador oficial.
 
 ## Diseño del dataset sin leakage
 
