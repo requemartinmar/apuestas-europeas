@@ -1,0 +1,32 @@
+name: CANCHA AI StatsBomb open-data audit
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: feat/cancha-ai-model-20270102
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Audit StatsBomb Open Data
+        env:
+          SUPABASE_URL: https://ieqwkcznmbvewtavbpbn.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          CANCHA_STATSBOMB_OUTPUT_DIR: artifacts/cancha-statsbomb
+        run: python scripts/cancha_ai/statsbomb_open_data_audit.py
+      - name: Upload aggregate report only
+        uses: actions/upload-artifact@v4
+        with:
+          name: cancha-statsbomb-audit
+          path: artifacts/cancha-statsbomb/statsbomb_audit_report.json
+          retention-days: 7
