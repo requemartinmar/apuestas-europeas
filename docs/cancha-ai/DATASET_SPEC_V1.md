@@ -1,7 +1,7 @@
 # CANCHA AI — Especificación del dataset v1
 
 Fecha: 2027-01-02
-Estado: diseño para implementación en rama de desarrollo; todavía no hay dataset exportado ni modelo entrenado.
+Estado: dataset de equipos exportado con 59.987 filas; dataset de jugadores añadido al pipeline; entrenamiento real pendiente.
 
 ## 1. Unidad de observación
 
@@ -89,6 +89,6 @@ Los archivos se generan localmente o como artefactos privados del flujo CI; no s
 - [x] Definidas las fuentes y campos existentes.
 - [x] Definidas las etiquetas de resultados y mercados iniciales.
 - [x] Definida la regla temporal conservadora para evitar leakage.
-- [ ] Implementar exportador reproducible y pruebas unitarias.
-- [ ] Generar dataset y revisar informe de calidad.
+- [x] Implementar exportador reproducible y pruebas unitarias.
+- [x] Generar dataset de equipos y revisar el informe agregado; dataset de jugadores pendiente de primera ejecución.
 - [ ] Ejecutar backtesting baseline.
