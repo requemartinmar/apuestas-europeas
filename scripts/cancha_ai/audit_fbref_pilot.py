@@ -100,25 +100,40 @@ def key(row,aliases):
     return (league,season_code(row.get("season")),str(row.get("match_date") or "")[:10],ident(row.get("home_team")),ident(row.get("away_team")))
 
 def compare(source,db,aliases):
+    # Keep both team perspectives: one home row and one away row per fixture.
+    # This compares FBref's home values with home_* DB columns and away values
+    # with away_* columns instead of silently dropping half the observations.
     idx={}
+    duplicate_team_rows=0
     for r in source:
         k=key(r,aliases)
-        if k not in idx or r.get("fbref_venue")=="home": idx[k]=r
-    di={key(r,aliases):r for r in db}; common=set(idx)&set(di)
+        venue=str(r.get("fbref_venue") or "").casefold()
+        if venue not in ("home","away"):
+            continue
+        sides=idx.setdefault(k,{})
+        if venue in sides:
+            duplicate_team_rows+=1
+            continue
+        sides[venue]=r
+    di={key(r,aliases):r for r in db}
+    common=set(idx)&set(di)
     fields={"shots":("fbref_shots","shots"),"sot":("fbref_sot","shots_on_target"),"yellow":("fbref_yellow","yellow"),"red":("fbref_red","red")}
     checks={}
     for f,(sf,df) in fields.items():
         n=eq=0
         for k in common:
-            s,d=idx[k],di[k]; side="home" if s["fbref_venue"]=="home" else "away"
-            a,b=s.get(sf),d.get(f"{side}_{df}")
-            if a is not None and b is not None:
-                n+=1
-                try: eq+=int(float(a)==float(b))
-                except (ValueError,TypeError): pass
+            d=di[k]
+            for side,s in idx[k].items():
+                a,b=s.get(sf),d.get(f"{side}_{df}")
+                if a is not None and b is not None:
+                    n+=1
+                    try: eq+=int(float(a)==float(b))
+                    except (ValueError,TypeError): pass
         checks[f]={"comparable":n,"equal":eq,"different":n-eq,"equality_rate":round(eq/n,4) if n else None}
     return {"fbref_fixture_keys":len(idx),"supabase_fixture_keys":len(di),"exact_overlap":len(common),
       "fbref_only":len(set(idx)-set(di)),"supabase_only":len(set(di)-set(idx)),
+      "fbref_team_rows_in_overlap":sum(len(idx[k]) for k in common),
+      "duplicate_team_rows_ignored":duplicate_team_rows,
       "overlap_by_competition":dict(sorted(Counter(k[0] for k in common).items())),
       "field_comparison":checks,"overlap_sample":[{"competition":k[0],"season":k[1],"date":k[2]} for k in sorted(common)[:25]]}
 
