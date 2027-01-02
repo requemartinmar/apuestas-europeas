@@ -360,48 +360,47 @@ function renderAnalysis(x){
 }
 
 function renderBetTip(x,payload,met,odds){
- const sampleH=Number(payload.sample?.home||0),sampleA=Number(payload.sample?.away||0);
- const enough=!!x.snapshot&&sampleH>=5&&sampleA>=5;
- const pct=v=>{const n=Number(v);return Number.isFinite(n)?(n>1?n/100:n):null;};
- const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9+., ]/g,' ').replace(/\s+/g,' ').trim();
- const home=norm(x.home.nombre+' '+(x.home.nombre_corto||'')),away=norm(x.away.nombre+' '+(x.away.nombre_corto||''));
- const rows=(odds||[]).filter(o=>/bet365|betfair/i.test(String(o.casa_apuestas||''))&&Number(o.cuota)>1);
- const candidates=[];
- for(const o of rows){
-  const market=norm(o.mercado),selection=norm(o.seleccion),price=Number(o.cuota);
-  let probability=null,label='';
-  if(/1x2|match winner|resultado|ganador|moneyline/.test(market)){
-   if(/^(1|local|home)$/.test(selection)||selection.includes(home.trim())){probability=pct(met.home_win_pct);label='Victoria local';}
-   else if(/^(x|draw|empate)$/.test(selection)){probability=pct(met.draw_pct);label='Empate';}
-   else if(/^(2|away|visitante)$/.test(selection)||selection.includes(away.trim())){probability=pct(met.away_win_pct);label='Victoria visitante';}
-  }else if(/btts|both teams|ambos marcan/.test(market)){
-   if(/^(yes|si|sí|ambos si)$/.test(selection)){probability=pct(met.btts_pct);label='Ambos marcan · Sí';}
-   else if(/^(no|ambos no)$/.test(selection)){probability=pct(met.btts_pct)==null?null:1-pct(met.btts_pct);label='Ambos marcan · No';}
-  }else if(/over|total goals|goles|mas de|más de/.test(market)||/over|mas de|más de/.test(selection)){
-   const line=(market+' '+selection).match(/(?:1[.,]5|2[.,]5)/)?.[0]?.replace(',','.');
-   if(line==='1.5'){probability=pct(met.over_1_5_pct);label='Más de 1,5 goles';}
-   if(line==='2.5'){probability=pct(met.over_2_5_pct);label='Más de 2,5 goles';}
-  }
-  if(probability!=null&&probability>0&&probability<1&&label){
-   const implied=1/price,edge=probability-implied,ev=probability*price-1;
-   candidates.push({label,probability,price,edge,ev,book:o.casa_apuestas,market:o.mercado,selection:o.seleccion});
+ const home=x.recentH||{},away=x.recentA||{};
+ const hv=home.values||[],av=away.values||[];
+ const sampleH=Number(home.n||0),sampleA=Number(away.n||0);
+ const compId=Number(x.raw.competid_id),kickoff=new Date(x.raw.fecha_utc).getTime();
+ const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\b(fc|cf|afc|club|football|de|del|the)\b/g,' ').replace(/[^a-z0-9]+/g,' ').trim();
+ const targets=[{label:x.home.nombre||x.home.nombre_corto,names:[x.home.nombre,x.home.nombre_corto]},{label:x.away.nombre||x.away.nombre_corto,names:[x.away.nombre,x.away.nombre_corto]}];
+ const players=(D._playerAverages||[]).filter(p=>(p.competition_id==null||Number(p.competition_id)===compId)&&p.player_name&&p.team_name&&new Date(p.last_match_at||0).getTime()<kickoff&&Number(p.games_l5)>=3&&Number(p.avg_minutes_l5)>=25&&targets.some(t=>t.names.some(n=>norm(n)===norm(p.team_name))));
+ const playerRows=[];
+ const defs=[
+  {field:'avg_shots_l5',hit:'hit_2plus_shots_l5',label:'2+ remates',kind:'shots',min:1.5},
+  {field:'avg_sot_l5',hit:'hit_1plus_sot_l5',label:'1+ remate a puerta',kind:'sot',min:.5},
+  {field:'avg_fouls_committed_l5',hit:'hit_2plus_fouls_l5',label:'2+ faltas cometidas',kind:'fouls',min:1.5},
+  {field:'avg_yellow_cards_l5',hit:'hit_1plus_card_l5',label:'1+ tarjeta',kind:'cards',min:.25}
+ ];
+ for(const d of defs)for(const p of players){
+  const avg=d.kind==='cards'?Number(p.total_cards_l5||0)/Math.max(1,Number(p.games_l5)):Number(p[d.field]);
+  const hits=Number(p[d.hit]);
+  if(Number.isFinite(avg)&&avg>=d.min&&Number.isFinite(hits)&&hits>=0){
+   const n=Number(p.games_l5),rate=hits/n;
+   if(rate>=.4)playerRows.push({player:p.player_name,team:p.team_name,label:d.label,avg,rate,hits,n,kind:d.kind});
   }
  }
- candidates.sort((a,b)=>b.edge-a.edge||b.ev-a.ev);
- const viable=candidates.filter(c=>c.edge>=.05&&c.ev>=.05);
- const best=viable[0];
- const pctText=v=>(v*100).toLocaleString('es-ES',{maximumFractionDigits:1})+'%';
- let body='';
- if(!enough) body='<strong>NO APOSTAR · muestra insuficiente</strong><p>El modelo necesita al menos 5 partidos válidos por equipo. Muestra actual: '+sampleH+' local y '+sampleA+' visitante. Se muestran estadísticas, pero no se recomienda una selección.</p>';
- else if(!rows.length) body='<strong>ANÁLISIS SIN CUOTA VERIFICADA</strong><p>Hay datos para estudiar el encuentro, pero no se ha recibido una cuota actual de Bet365 o Betfair. No se puede comprobar si existe valor: por ahora, NO APOSTAR.</p>';
- else if(!best){
-  const near=candidates[0];
-  body='<strong>NO APOSTAR · sin valor demostrado</strong><p>Se han contrastado '+candidates.length+' combinaciones de mercado y cuota verificadas. Ninguna alcanza una ventaja mínima de 5 puntos porcentuales y valor esperado positivo suficiente.</p>'+(near?'<p>La más cercana: '+e(near.label)+' a '+near.price.toFixed(2)+' en '+e(near.book)+', probabilidad del modelo '+pctText(near.probability)+', ventaja '+(near.edge*100).toFixed(1)+' pp.</p>':'<p>No se han podido emparejar de forma fiable las cuotas recibidas con los mercados calculados por CANCHA.</p>');
- }else{
-  body='<strong>'+e(best.label)+'</strong><p>Cuota '+best.price.toFixed(2)+' · '+e(best.book)+' · Probabilidad CANCHA '+pctText(best.probability)+' · Cuota justa '+(1/best.probability).toFixed(2)+'</p><p>Ventaja estimada: +'+(best.edge*100).toFixed(1)+' puntos · valor esperado: '+(best.ev*100).toFixed(1)+'% por unidad apostada.</p><p>Motivo: el modelo estima una probabilidad superior a la implícita en la cuota verificada. Confianza limitada a los datos históricos disponibles.</p>';
+ playerRows.sort((a,b)=>b.rate-a.rate||b.avg-a.avg);
+ const picks=playerRows.slice(0,4);
+ const suggestions=[];
+ if(Number.isFinite(Number(hv[3]))&&Number.isFinite(Number(av[3]))){
+  const hc=Number(hv[3]),ac=Number(av[3]);
+  if(Math.abs(hc-ac)>=.6){const lead=hc>ac?targets[0].label:targets[1].label;const value=Math.max(hc,ac);suggestions.push({title:lead+' · córners',detail:'Media propia reciente: '+f(value)+' córners por partido (muestras: '+sampleH+' local / '+sampleA+' visitante).',pick:'Línea orientativa a estudiar: '+lead+' más de '+Math.max(1,Math.floor(value-1)) + ',5 córners.',strength:'Tendencia de equipo; no incluye córners concedidos del rival.'});}
+  else suggestions.push({title:'Córners · sin ventaja clara',detail:'Medias recientes: '+f(hc)+' local y '+f(ac)+' visitante.',pick:'No hay diferencia suficiente para elegir un equipo en este mercado.',strength:'');
  }
- return '<section class="bet-tip" style="margin-top:16px;padding:14px;border:1px solid '+(best?'#2d8a50':'#a47b37')+';border-radius:12px;background:rgba(12,35,39,.65)"><h3>🎯 Tip de apuesta CANCHA</h3>'+body+'<p class="hint">Criterio: muestra mínima de 5 partidos por equipo, cuota comprobada de Bet365/Betfair y ventaja mínima de 5 pp. No garantiza resultados; apuesta solo si eres mayor de 18 años y con límites.</p></section>';
-
+ if(picks.length)picks.forEach(p=>{const team=targets.find(t=>t.names.some(n=>norm(n)===norm(p.team)))?.label||p.team;suggestions.push({title:p.player+' · '+p.label,detail:team+' · media '+f(p.avg)+' por partido · '+p.hits+'/'+p.n+' partidos ('+Math.round(p.rate*100)+'%).',pick:'Mercado individual a considerar: '+p.label+'.',strength:'Muestra individual de últimos partidos; comprobar titularidad y minutos.'});});
+ const teamCards=[{name:targets[0].label,value:hv[4],n:sampleH},{name:targets[1].label,value:av[4],n:sampleA}].filter(z=>z.value!=null);
+ if(teamCards.length===2){const lead=teamCards.slice().sort((a,b)=>Number(b.value)-Number(a.value))[0];suggestions.push({title:'Tarjetas · '+lead.name,detail:'Media reciente de '+f(lead.value)+' tarjetas por partido, frente a '+f(teamCards.find(z=>z!==lead).value)+' del rival.',pick:'Tendencia disciplinaria del equipo; no permite atribuir tarjetas o faltas a un defensa concreto.',strength:'Media de equipo, no estadística individual.'});}
+ const enough=sampleH>=3&&sampleA>=3;
+ let html='<section class="bet-tip" style="margin-top:16px;padding:14px;border:1px solid #2d8a50;border-radius:12px;background:rgba(12,35,39,.65)"><h3>🎯 Tip de apuesta CANCHA · lectura estadística</h3>';
+ if(!enough)html+='<p><b>Muestra limitada.</b> Hay '+sampleH+' partidos del local y '+sampleA+' del visitante. Las tendencias se muestran como referencia, sin convertirlas en picks firmes.</p>';
+ html+='<p class="hint">CANCHA prioriza tendencias observadas en los equipos y jugadores, no exige encontrar una cuota para describir un mercado. Cada media y frecuencia procede de la muestra indicada.</p>';
+ if(!suggestions.length)html+='<p>No hay estadísticas recientes suficientes de córners, tarjetas o jugadores para proponer mercados de este encuentro. No se inventan picks.</p>';
+ else html+='<div class="bet-tip-list">'+suggestions.map((s,i)=>'<article style="padding:10px 0;border-top:1px solid var(--line)"><b>'+e((i+1)+'. '+s.title)+'</b><p>'+e(s.detail)+'</p><p><b>'+e(s.pick)+'</b></p><small class="hint">'+e(s.strength)+'</small></article>').join('')+'</div>';
+ html+='<p class="hint">Esto es una lectura de tendencias, no una garantía. Para recomendar líneas exactas de 2+ faltas, tarjetas o córners se necesita la frecuencia histórica de esa línea y, cuando proceda, la cuota disponible.</p></section>';
+ return html;
 }
 
 function renderFeat(filter=''){
