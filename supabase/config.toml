@@ -9,3 +9,6 @@ verify_jwt = false
 
 [functions.notify-telegram-value-bets]
 verify_jwt = false
+
+[functions.sync-open-matchday-player-stats]
+verify_jwt = false

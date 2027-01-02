@@ -536,15 +536,29 @@ async function syncNationsLeague(db: Db, year: number, from: string, to: string)
 
 Deno.serve(async (request) => {
   if (request.method !== "POST") return reply({ error: "method_not_allowed" }, 405);
-  const syncSecret = env("SYNC_FUNCTION_SECRET");
-  if (!syncSecret || request.headers.get("x-sync-secret") !== syncSecret) return reply({ error: "unauthorized" }, 401);
-
   const supabaseUrl = env("SUPABASE_URL");
   const serviceKey = env("SUPABASE_SERVICE_ROLE_KEY");
-  const token = env("FOOTBALL_DATA_API_TOKEN");
-  if (!supabaseUrl || !serviceKey || !token) return reply({ error: "missing_function_secrets", required: ["FOOTBALL_DATA_API_TOKEN"] }, 500);
+  if (!supabaseUrl || !serviceKey) {
+    return reply({ error: "missing_function_secrets", required: ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"] }, 500);
+  }
 
   const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
+  // El cron obtiene el secreto de Vault. Validarlo contra Vault evita depender
+  // de una segunda copia en SYNC_FUNCTION_SECRET, que puede divergir.
+  const providedSecret = request.headers.get("x-sync-secret")?.trim() ?? "";
+  if (!providedSecret) return reply({ error: "unauthorized" }, 401);
+
+  const { data: authorized, error: authError } = await db.rpc("can_run_odds_sync", {
+    p_secret: providedSecret,
+  });
+  if (authError) {
+    console.error("sync_auth_check_failed", authError.message);
+    return reply({ error: "auth_check_failed" }, 500);
+  }
+  if (authorized !== true) return reply({ error: "unauthorized" }, 401);
+
+  const token = env("FOOTBALL_DATA_API_TOKEN");
+  if (!token) return reply({ error: "missing_function_secrets", required: ["FOOTBALL_DATA_API_TOKEN"] }, 500);
   const year = Number(env("FOOTBALL_SEASON") || seasonStartYear());
   if (!Number.isInteger(year) || year < 2000 || year > 2100) return reply({ error: "invalid_FOOTBALL_SEASON" }, 500);
   const season = seasonLabel(year);
