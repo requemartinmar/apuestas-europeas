@@ -243,13 +243,16 @@ def build_dataset(
     return output, manifest
 
 
-def fetch_rest_table(table: str, select: str) -> list[dict[str, Any]]:
+def fetch_rest_table(table: str, select: str, order: str | None = None) -> list[dict[str, Any]]:
     if not API_KEY:
         raise RuntimeError("Set SUPABASE_SERVICE_ROLE_KEY in the environment; never commit it.")
     rows: list[dict[str, Any]] = []
     offset = 0
     while True:
-        query = urllib.parse.urlencode({"select": select, "limit": str(PAGE_SIZE), "offset": str(offset)})
+        params = {"select": select, "limit": str(PAGE_SIZE), "offset": str(offset)}
+        if order:
+            params["order"] = order
+        query = urllib.parse.urlencode(params)
         request = urllib.request.Request(
             f"{BASE_URL}/rest/v1/{table}?{query}",
             headers={"apikey": API_KEY, "Authorization": f"Bearer {API_KEY}", "Accept": "application/json"},
@@ -270,7 +273,7 @@ def fetch_rest_table(table: str, select: str) -> list[dict[str, Any]]:
 
 
 def fetch_alias_map() -> dict[tuple[str, str], str]:
-    aliases = fetch_rest_table("equipo_alias", "hist_league,hist_team,equipo_id")
+    aliases = fetch_rest_table("equipo_alias", "hist_league,hist_team,equipo_id", "hist_league.asc,hist_team.asc")
     return {
         (str(row["hist_league"]), str(row["hist_team"]).strip().casefold()): str(row["equipo_id"])
         for row in aliases
@@ -279,7 +282,7 @@ def fetch_alias_map() -> dict[tuple[str, str], str]:
 
 
 def fetch_all() -> list[dict[str, Any]]:
-    return fetch_rest_table("historical_matches", ",".join(SOURCE_COLUMNS))
+    return fetch_rest_table("historical_matches", ",".join(SOURCE_COLUMNS), "match_date.asc,id.asc")
     if not API_KEY:
         raise RuntimeError("Set SUPABASE_SERVICE_ROLE_KEY in the environment; never commit it.")
     rows: list[dict[str, Any]] = []
