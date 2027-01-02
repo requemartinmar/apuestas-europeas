@@ -1936,7 +1936,7 @@ async function handleUpdate(update: any) {
     return;
   }
   if (text.startsWith("/start")) {
-    await telegram("sendMessage", { chat_id: chatId, parse_mode: "HTML", text: "⚽ <b>Bot Quant · CANCHA</b>\nUn único modelo, calendario y registro de apuestas.", reply_markup: KEYBOARD });
+    await telegram("sendMessage", { chat_id: chatId, parse_mode: "HTML", text: "🛡 <b>CANCHA · FÚTBOL ANALÍTICO</b>\nAnálisis de partidos, predicciones y estadísticas basadas en datos.", reply_markup: KEYBOARD });
     return;
   }
   if (text === "/cancha" || text === "⚽ CANCHA" || text === "⚽ Cancha") { await cancha(chatId, "menu"); return; }
