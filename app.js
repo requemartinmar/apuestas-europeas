@@ -5,7 +5,7 @@ const e=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt
 const ic=(n,c='')=>`<svg class="ic ${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[n]||P.ball}"/></svg>`;
 const f=(n,d=1)=>n==null||n===''?'—':Number(n).toLocaleString('es-ES',{minimumFractionDigits:d,maximumFractionDigits:d});
 const T=id=>DATA.teams[id]||[id,'#556'];
-const cr=(id,s=32)=>{const t=T(id),initials=String(t[0]||'').split(/\\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase()||'•';return `<span class="cr" style="--c:${t[1]};--t:${t[2]||'#fff'};--s:${s}px" title="${e(t[0])}">${e(initials)}</span>`};
+const cr=(id,s=32)=>{const t=T(id),initials=String(t[0]||'').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase()||'•';return `<span class="cr" style="--c:${t[1]};--t:${t[2]||'#fff'};--s:${s}px" title="${e(t[0])}">${e(initials)}</span>`};
 const frm=(s='',c='',results=[])=>`<span class="${c}" aria-label="Últimos resultados">${[...s].map((x,i)=>{const label=x==='G'?'V':x==='E'?'E':'D',title=results[i]?`${label} · ${results[i].score} · ${new Intl.DateTimeFormat('es-ES',{day:'2-digit',month:'2-digit'}).format(new Date(results[i].date))}`:label;return `<span class="fb ${x}" title="${title}" aria-label="${title}">${label}</span>`;}).join('')}</span>`;
 const bar=p=>`<div class="bar" role="progressbar" aria-valuenow="${p}" aria-valuemin="0" aria-valuemax="100"><i style="width:${p}%"></i></div>`;
 const spark=(s,w=130,h=46)=>{if(!s?.length)return '<div class="spwrap"><small class="hint">Sin muestras evaluables</small></div>';const mx=Math.max(...s),mn=Math.min(...s),pts=s.map((v,i)=>[i*w/Math.max(1,s.length-1),h-4-(v-mn)/(mx-mn||1)*(h-8)]);return `<div class="spwrap"><svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true"><path d="M${pts.map(p=>p.join(',')).join('L')}" fill="none" stroke="#58e068" stroke-width="2.4" stroke-linejoin="round"/></svg><div class="ends"><span>${f(s[0],0)}%</span><span>${f(s[s.length-1],0)}%</span></div></div>`};
@@ -363,7 +363,7 @@ function renderBetTip(x,payload,met,odds){
  const sampleH=Number(payload.sample?.home||0),sampleA=Number(payload.sample?.away||0);
  const enough=!!x.snapshot&&sampleH>=5&&sampleA>=5;
  const pct=v=>{const n=Number(v);return Number.isFinite(n)?(n>1?n/100:n):null;};
- const norm=s=>String(s||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9+., ]/g,' ').replace(/\\s+/g,' ').trim();
+ const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9+., ]/g,' ').replace(/\s+/g,' ').trim();
  const home=norm(x.home.nombre+' '+(x.home.nombre_corto||'')),away=norm(x.away.nombre+' '+(x.away.nombre_corto||''));
  const rows=(odds||[]).filter(o=>/bet365|betfair/i.test(String(o.casa_apuestas||''))&&Number(o.cuota)>1);
  const candidates=[];
@@ -401,6 +401,8 @@ function renderBetTip(x,payload,met,odds){
   body='<strong>'+e(best.label)+'</strong><p>Cuota '+best.price.toFixed(2)+' · '+e(best.book)+' · Probabilidad CANCHA '+pctText(best.probability)+' · Cuota justa '+(1/best.probability).toFixed(2)+'</p><p>Ventaja estimada: +'+(best.edge*100).toFixed(1)+' puntos · valor esperado: '+(best.ev*100).toFixed(1)+'% por unidad apostada.</p><p>Motivo: el modelo estima una probabilidad superior a la implícita en la cuota verificada. Confianza limitada a los datos históricos disponibles.</p>';
  }
  return '<section class="bet-tip" style="margin-top:16px;padding:14px;border:1px solid '+(best?'#2d8a50':'#a47b37')+';border-radius:12px;background:rgba(12,35,39,.65)"><h3>🎯 Tip de apuesta CANCHA</h3>'+body+'<p class="hint">Criterio: muestra mínima de 5 partidos por equipo, cuota comprobada de Bet365/Betfair y ventaja mínima de 5 pp. No garantiza resultados; apuesta solo si eres mayor de 18 años y con límites.</p></section>';
+
+}
 
 function renderFeat(filter=''){
   const entries=D.featured.map((x,idx)=>({x,idx})).filter(({x})=>{
