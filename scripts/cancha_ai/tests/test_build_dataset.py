@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from build_dataset import build_dataset, include_datahub_season, team_identity
+from build_dataset import build_alias_map, build_dataset, include_datahub_season, team_identity, ALIAS_MAP_CONFLICTS
 
 
 def row(mid, day, home, away, hg, ag, league="E0", season="2026/27", shots=10):
@@ -102,6 +102,32 @@ class DatasetBuilderTests(unittest.TestCase):
         self.assertEqual(team_identity("F1", "Paris SG", {}), team_identity("F1", "Paris Saint-Germain", {}))
         self.assertEqual(team_identity("UNL", "Turkey", {}), team_identity("UNL", "Türkiye", {}))
         self.assertEqual(team_identity("UNL", "Czech Republic", {}), team_identity("UNL", "Czechia", {}))
+
+    def test_database_alias_rows_and_source_names_share_the_same_canonical_key(self):
+        alias_rows = [
+            {"hist_league": "SP1", "hist_team": "Atlético de Madrid", "equipo_id": 900},
+            {"hist_league": "SP1", "hist_team": "Sevilla FC", "equipo_id": 901},
+        ]
+        aliases, conflicts = build_alias_map(alias_rows)
+        self.assertEqual(conflicts, {})
+        self.assertEqual(aliases[("SP1", "athmadrid")], "900")
+        self.assertEqual(team_identity("SP1", "Club Atlético de Madrid", aliases), "id:900")
+
+    def test_conflicting_alias_ids_are_not_merged(self):
+        alias_rows = [
+            {"hist_league": "E0", "hist_team": "Man City", "equipo_id": 501},
+            {"hist_league": "E0", "hist_team": "Manchester City", "equipo_id": 999},
+        ]
+        aliases, conflicts = build_alias_map(alias_rows)
+        self.assertNotIn(("E0", "mancity"), aliases)
+        self.assertEqual(conflicts[("E0", "mancity")], ["501", "999"])
+        old = dict(ALIAS_MAP_CONFLICTS)
+        self.addCleanup(ALIAS_MAP_CONFLICTS.clear)
+        self.addCleanup(ALIAS_MAP_CONFLICTS.update, old)
+        ALIAS_MAP_CONFLICTS.clear()
+        ALIAS_MAP_CONFLICTS.update(conflicts)
+        self.assertEqual(team_identity("E0", "Man City", aliases), "name:mancity")
+        self.assertEqual(team_identity("E0", "Manchester City", aliases), "name:manchestercity")
 
     def test_competitions_are_isolated(self):
         rows = [
