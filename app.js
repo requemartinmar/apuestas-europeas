@@ -410,7 +410,7 @@ function renderBetTip(x,payload,met,odds){
   const best=viable.sort((a,b)=>b.line-a.line)[0],rate=best.hit/n*100;
   if(rate<60)continue;
   const tier=n>=30&&rate>=70?'Tendencia alta':n>=18&&rate>=65?'Tendencia media':'Señal moderada';
-  summary.push({name:targets[ti].label+' · más de '+best.line.toFixed(1).replace('.',',')+' '+d.label,detail:Math.round(rate)+'% histórico ('+best.hit+'/'+n+') · media '+f(avg),tier,sort:rate+(Math.min(n,40)*.15)});
+  summary.push({name:targets[ti].label+' · más de '+best.line.toFixed(1).replace('.',',')+' '+d.label,detail:Math.round(rate)+'% combinado ('+best.hit+'/'+n+') · media '+f(avg)+' · muestra equipo '+h.own.length+' / rival concede '+h.opp.length,tier,sort:rate+(Math.min(n,40)*.15)});
  }
  const goals=[];
  for(let ti=0;ti<2;ti++){
