@@ -241,7 +241,7 @@ def build_dataset(
             league: {
                 "unique_teams": len(teams),
                 "mapped_teams": sum((league, normalize_team_name(team)) in alias_map for team in teams),
-                "unmapped_teams": sorted(team for team in teams if (league, team.casefold()) not in alias_map),
+                "unmapped_teams": sorted(team for team in teams if (league, normalize_team_name(team)) not in alias_map),
             }
             for league, teams in sorted({
                 league: {str(r[side]).strip() for r in valid if r["league_code"] == league for side in ("home_team", "away_team")}
@@ -302,31 +302,11 @@ def fetch_alias_map() -> dict[tuple[str, str], str]:
 
 
 def fetch_all() -> list[dict[str, Any]]:
-    return fetch_rest_table("historical_matches", ",".join(SOURCE_COLUMNS), "match_date.asc,id.asc")
-    if not API_KEY:
-        raise RuntimeError("Set SUPABASE_SERVICE_ROLE_KEY in the environment; never commit it.")
-    rows: list[dict[str, Any]] = []
-    offset = 0
-    select = ",".join(SOURCE_COLUMNS)
-    while True:
-        query = urllib.parse.urlencode({"select": select, "order": "match_date.asc,id.asc", "limit": str(PAGE_SIZE), "offset": str(offset)})
-        request = urllib.request.Request(
-            f"{BASE_URL}/rest/v1/historical_matches?{query}",
-            headers={"apikey": API_KEY, "Authorization": f"Bearer {API_KEY}", "Accept": "application/json"},
-        )
-        try:
-            with urllib.request.urlopen(request, timeout=60) as response:
-                page = json.loads(response.read().decode("utf-8"))
-        except urllib.error.HTTPError as exc:
-            body = exc.read().decode("utf-8", errors="replace")
-            raise RuntimeError(f"Supabase REST request failed ({exc.code}): {body[:500]}") from exc
-        if not isinstance(page, list):
-            raise RuntimeError("Unexpected response from historical_matches.")
-        rows.extend(page)
-        if len(page) < PAGE_SIZE:
-            break
-        offset += PAGE_SIZE
-    return rows
+    return fetch_rest_table(
+        "historical_matches",
+        ",".join(SOURCE_COLUMNS),
+        "match_date.asc,id.asc",
+    )
 
 
 def write_outputs(dataset: list[dict[str, Any]], manifest: dict[str, Any]) -> None:
