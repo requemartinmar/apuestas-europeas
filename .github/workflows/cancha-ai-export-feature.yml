@@ -1,0 +1,106 @@
+name: CANCHA AI historical dataset export
+
+on:
+  push:
+    branches: [feat/cancha-ai-model-20270102]
+    paths:
+      - ".github/workflows/cancha-ai-export-feature.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  export-and-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: feat/cancha-ai-model-20270102
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - name: Build historical dataset
+        env:
+          SUPABASE_URL: https://ieqwkcznmbvewtavbpbn.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          CANCHA_AI_OUTPUT_DIR: artifacts/cancha-ai
+          CANCHA_AI_INCLUDE_DATAHUB: "true"
+        run: |
+          python scripts/cancha_ai/build_dataset.py
+      - name: Build leakage-safe player dataset
+        env:
+          SUPABASE_URL: https://ieqwkcznmbvewtavbpbn.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          CANCHA_AI_OUTPUT_DIR: artifacts/cancha-ai
+        run: python scripts/cancha_ai/build_player_dataset.py
+      - name: Install pinned ML dependencies
+        run: python -m pip install -r scripts/cancha_ai/requirements-cancha-ai.txt
+      - name: Train and evaluate competition models
+        env:
+          CANCHA_AI_DATASET: artifacts/cancha-ai/matches_dataset_v1.csv
+          CANCHA_AI_TRAIN_OUTPUT: artifacts/cancha-ai/training
+          CANCHA_AI_MIN_TRAIN_ROWS: "500"
+          CANCHA_AI_MIN_EVAL_ROWS: "100"
+          CANCHA_AI_WALK_FORWARD_FOLDS: "3"
+        run: python scripts/cancha_ai/train_models.py
+      - name: Train and evaluate player models
+        env:
+          CANCHA_AI_PLAYER_DATASET: artifacts/cancha-ai/player_matches_dataset_v1.csv
+          CANCHA_AI_TRAIN_OUTPUT: artifacts/cancha-ai/training
+          CANCHA_AI_PLAYER_MIN_TRAIN_ROWS: "300"
+          CANCHA_AI_PLAYER_MIN_EVAL_ROWS: "50"
+          CANCHA_AI_PLAYER_MIN_PRIOR_APPS: "3"
+          CANCHA_AI_PLAYER_FOLDS: "2"
+        run: python scripts/cancha_ai/train_player_models.py
+      - name: Publish quality and model summary
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          p = Path("artifacts/cancha-ai")
+          manifest = json.loads((p / "dataset_manifest.json").read_text())
+          quality = json.loads((p / "data_quality_report.json").read_text())
+          lines = [
+              "# CANCHA AI dataset export",
+              f"- Filas exportadas: {manifest['output_rows']}",
+              f"- Filas fuente: {manifest['source_rows']}",
+              f"- Filas inválidas: {manifest['invalid_rows']}",
+              f"- Duplicados ignorados: {manifest['duplicate_rows_ignored']}",
+              f"- Colisiones de duplicados: {manifest['conflicting_duplicate_keys']}",
+              f"- Partidos conflictivos excluidos: {manifest['conflicting_matches_excluded']}",
+              f"- Alias cargados: {manifest['team_aliases_loaded']}",
+              f"- Competiciones: {json.dumps(manifest['rows_by_competition'], ensure_ascii=False)}",
+              f"- Temporadas: {json.dumps(manifest['rows_by_competition_season'], ensure_ascii=False)}",
+              f"- Fechas: {json.dumps(manifest['date_range'], ensure_ascii=False)}",
+              f"- Cobertura alias: {json.dumps(manifest['team_alias_coverage_by_competition'], ensure_ascii=False)}",
+              "",
+              "## Columnas y nulos",
+              f"- Features: {quality['feature_columns']}",
+              f"- Labels: {quality['label_columns']}",
+              f"- Nulos: {json.dumps(quality['null_counts'], ensure_ascii=False)}",
+              f"- Cobertura de etiquetas por competición: {json.dumps(quality['label_coverage_by_competition'], ensure_ascii=False)}",
+          ]
+          summary = "\n".join(lines)
+          print(summary)
+          Path("dataset-summary.md").write_text(summary, encoding="utf-8")
+          PY
+      - name: Upload aggregate audit and model artifacts (never upload match-level CSV)
+        uses: actions/upload-artifact@v5
+        with:
+          name: cancha-ai-trained-models-and-audit
+          path: |
+            dataset-summary.md
+            artifacts/cancha-ai/dataset_manifest.json
+            artifacts/cancha-ai/data_quality_report.json
+            artifacts/cancha-ai/training/walk_forward_metrics.json
+            artifacts/cancha-ai/training/cancha_ai_models.joblib
+            artifacts/cancha-ai/player_dataset_manifest.json
+            artifacts/cancha-ai/training/player_walk_forward_metrics.json
+            artifacts/cancha-ai/training/cancha_ai_player_models.joblib
+          retention-days: 30
+      - name: Remove match-level dataset from runner
+        if: always()
+        run: rm -f artifacts/cancha-ai/matches_dataset_v1.csv artifacts/cancha-ai/player_matches_dataset_v1.csv
