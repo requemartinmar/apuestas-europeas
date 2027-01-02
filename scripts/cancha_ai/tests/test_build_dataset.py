@@ -105,7 +105,7 @@ class DatasetBuilderTests(unittest.TestCase):
 
     def test_database_alias_rows_and_source_names_share_the_same_canonical_key(self):
         alias_rows = [
-            {"hist_league": "SP1", "hist_team": "Atlético de Madrid", "equipo_id": 900},
+            {"hist_league": "SP1", "hist_team": "Ath Madrid", "equipo_id": 900},
             {"hist_league": "SP1", "hist_team": "Sevilla FC", "equipo_id": 901},
         ]
         aliases, conflicts = build_alias_map(alias_rows)
