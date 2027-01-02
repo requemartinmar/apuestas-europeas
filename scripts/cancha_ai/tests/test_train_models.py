@@ -19,5 +19,19 @@ class TrainingTests(unittest.TestCase):
   for _,train,test,start,end in tm.make_folds(rows):
    self.assertTrue(all(rows[i]["match_date"]<start for i in train))
    self.assertTrue(all(rows[i]["match_date"]>=start for i in test))
+ def test_count_market_reports_aggregate_baseline_and_never_auto_adopts(self):
+  old_train,old_eval=tm.MIN_TRAIN,tm.MIN_EVAL
+  tm.MIN_TRAIN,tm.MIN_EVAL=2,1
+  self.addCleanup(setattr,tm,"MIN_TRAIN",old_train)
+  self.addCleanup(setattr,tm,"MIN_EVAL",old_eval)
+  rows=[{"match_date":f"2020-01-{i:02d}","form":str(i%4),"label_home_goals":str(i%3)} for i in range(1,21)]
+  _,x=tm.make_features(rows)
+  report,model=tm.count_eval(rows,x,tm.make_folds(rows),"label_home_goals")
+  self.assertIsNotNone(model)
+  self.assertEqual(report["status"],"evaluated")
+  self.assertIn("baseline_mae",report)
+  self.assertIn("baseline_poisson_deviance",report)
+  self.assertIn("beats_base_rate",report)
+  self.assertFalse(report["adopt_candidate"])
 
 if __name__=="__main__":unittest.main()
