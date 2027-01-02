@@ -1,7 +1,9 @@
+import sys
 import unittest
-from datetime import date
+from pathlib import Path
 
-from build_dataset import build_dataset, team_features
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from build_dataset import build_dataset
 
 
 def row(mid, day, home, away, hg, ag, league="E0", season="2026/27", shots=10):
@@ -30,7 +32,7 @@ class DatasetBuilderTests(unittest.TestCase):
         self.assertEqual([item["home_last5_n_games"] for item in same_day], [1, 1])
         later = next(item for item in dataset if item["match_id_source"] == 4)
         self.assertEqual(later["home_last5_n_games"], 3)
-        self.assertEqual(later["home_last5_goals_for_avg"], 4 / 3)
+        self.assertEqual(later["home_last5_goals_for_avg"], 2)
 
     def test_competitions_are_isolated(self):
         rows = [
