@@ -155,6 +155,7 @@ def build_dataset(
     histories: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
     output: list[dict[str, Any]] = []
     by_league: dict[str, int] = defaultdict(int)
+    by_league_season: dict[str, int] = defaultdict(int)
 
     # Process date batches: all fixtures on a date are featured before any same-day
     # result is added to history, preventing same-day cross-fixture leakage.
@@ -204,6 +205,7 @@ def build_dataset(
                 features[f"label_away_{metric}"] = as_number(row.get(f"away_{source_metric}"))
             output.append(features)
             by_league[league] += 1
+            by_league_season[f"{league}|{row.get('season') or 'unknown'}"] += 1
 
         # Add the whole date batch only after feature generation for that date.
         for row in batch:
@@ -234,6 +236,11 @@ def build_dataset(
             }.items())
         },
         "rows_by_competition": dict(sorted(by_league.items())),
+        "rows_by_competition_season": dict(sorted(by_league_season.items())),
+        "date_range": {
+            "first": min((str(r["match_date"])[:10] for r in valid), default=None),
+            "last": max((str(r["match_date"])[:10] for r in valid), default=None),
+        },
         "cutoff_rule": "same competition; prior match_date strictly less than target match_date; same-day matches excluded",
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "feature_version": "team-form-v1",
@@ -320,10 +327,19 @@ def write_outputs(dataset: list[dict[str, Any]], manifest: dict[str, Any]) -> No
         writer.writeheader()
         writer.writerows(dataset)
     manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
+    label_columns = [c for c in columns if c.startswith("label_")]
+    coverage_by_competition = {}
+    for league in sorted({str(row["league_code"]) for row in dataset}):
+        subset = [row for row in dataset if str(row["league_code"]) == league]
+        coverage_by_competition[league] = {
+            "rows": len(subset),
+            "labels": {column: sum(row.get(column) is not None for row in subset) for column in label_columns},
+        }
     quality = {
         "rows": len(dataset),
         "feature_columns": len([c for c in columns if not c.startswith("label_")]),
-        "label_columns": len([c for c in columns if c.startswith("label_")]),
+        "label_columns": len(label_columns),
+        "label_coverage_by_competition": coverage_by_competition,
         "null_counts": {c: sum(row.get(c) is None for row in dataset) for c in columns},
         "competitions": manifest["rows_by_competition"],
         "conflicting_duplicate_keys": manifest["conflicting_duplicate_keys"],
