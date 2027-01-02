@@ -388,7 +388,7 @@ function renderBetTip(x,payload,met,odds){
  if(Number.isFinite(Number(hv[3]))&&Number.isFinite(Number(av[3]))){
   const hc=Number(hv[3]),ac=Number(av[3]);
   if(Math.abs(hc-ac)>=.6){const lead=hc>ac?targets[0].label:targets[1].label;const value=Math.max(hc,ac);suggestions.push({title:lead+' · córners',detail:'Media propia reciente: '+f(value)+' córners por partido (muestras: '+sampleH+' local / '+sampleA+' visitante).',pick:'Línea orientativa a estudiar: '+lead+' más de '+Math.max(1,Math.floor(value-1)) + ',5 córners.',strength:'Tendencia de equipo; no incluye córners concedidos del rival.'});}
-  else suggestions.push({title:'Córners · sin ventaja clara',detail:'Medias recientes: '+f(hc)+' local y '+f(ac)+' visitante.',pick:'No hay diferencia suficiente para elegir un equipo en este mercado.',strength:'');
+  else suggestions.push({title:'Córners · sin ventaja clara',detail:'Medias recientes: '+f(hc)+' local y '+f(ac)+' visitante.',pick:'No hay diferencia suficiente para elegir un equipo en este mercado.',strength:'Comparación basada en medias propias; muestra pequeña.'});
  }
  if(picks.length)picks.forEach(p=>{const team=targets.find(t=>t.names.some(n=>norm(n)===norm(p.team)))?.label||p.team;suggestions.push({title:p.player+' · '+p.label,detail:team+' · media '+f(p.avg)+' por partido · '+p.hits+'/'+p.n+' partidos ('+Math.round(p.rate*100)+'%).',pick:'Mercado individual a considerar: '+p.label+'.',strength:'Muestra individual de últimos partidos; comprobar titularidad y minutos.'});});
  const teamCards=[{name:targets[0].label,value:hv[4],n:sampleH},{name:targets[1].label,value:av[4],n:sampleA}].filter(z=>z.value!=null);
