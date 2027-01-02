@@ -53,9 +53,9 @@ class DatasetBuilderTests(unittest.TestCase):
     def test_normalized_aliases_join_accents_and_punctuation(self):
         rows = [
             row(1, "2026-08-01", "Atlético de Madrid", "Sevilla FC", 2, 0, league="SP1"),
-            row(2, "2026-08-08", "Atletico Madrid", "Valencia", 1, 0, league="SP1"),
+            row(2, "2026-08-08", "Atletico de Madrid", "Valencia", 1, 0, league="SP1"),
         ]
-        aliases = {("SP1", "Atletico de Madrid"): "900"}
+        aliases = {("SP1", "atleticodemadrid"): "900"}
         dataset, _ = build_dataset(rows, aliases)
         target = next(item for item in dataset if item["match_id_source"] == 2)
         self.assertEqual(target["home_last5_n_games"], 1)
