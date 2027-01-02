@@ -43,12 +43,15 @@ jobs:
               f"- Partidos conflictivos excluidos: {manifest['conflicting_matches_excluded']}",
               f"- Alias cargados: {manifest['team_aliases_loaded']}",
               f"- Competiciones: {json.dumps(manifest['rows_by_competition'], ensure_ascii=False)}",
+              f"- Temporadas: {json.dumps(manifest['rows_by_competition_season'], ensure_ascii=False)}",
+              f"- Fechas: {json.dumps(manifest['date_range'], ensure_ascii=False)}",
               f"- Cobertura alias: {json.dumps(manifest['team_alias_coverage_by_competition'], ensure_ascii=False)}",
               "",
               "## Columnas y nulos",
               f"- Features: {quality['feature_columns']}",
               f"- Labels: {quality['label_columns']}",
               f"- Nulos: {json.dumps(quality['null_counts'], ensure_ascii=False)}",
+              f"- Cobertura de etiquetas por competición: {json.dumps(quality['label_coverage_by_competition'], ensure_ascii=False)}",
           ]
           summary = "\n".join(lines)
           print(summary)
