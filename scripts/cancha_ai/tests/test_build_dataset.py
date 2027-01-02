@@ -122,8 +122,10 @@ class DatasetBuilderTests(unittest.TestCase):
         self.assertNotIn(("E0", "mancity"), aliases)
         self.assertEqual(conflicts[("E0", "mancity")], ["501", "999"])
         old = dict(ALIAS_MAP_CONFLICTS)
-        self.addCleanup(ALIAS_MAP_CONFLICTS.clear)
-        self.addCleanup(ALIAS_MAP_CONFLICTS.update, old)
+        def restore_conflicts():
+            ALIAS_MAP_CONFLICTS.clear()
+            ALIAS_MAP_CONFLICTS.update(old)
+        self.addCleanup(restore_conflicts)
         ALIAS_MAP_CONFLICTS.clear()
         ALIAS_MAP_CONFLICTS.update(conflicts)
         self.assertEqual(team_identity("E0", "Man City", aliases), "name:mancity")
