@@ -16,7 +16,7 @@ jobs:
           python-version: "3.11"
           cache: pip
       - name: Install scraper dependencies
-        run: python -m pip install --upgrade pip "soccerdata==1.9.2" pandas
+        run: python -m pip install --upgrade pip "soccerdata==2026.43.0" pandas
       - name: Run read-only FBref comparison
         env:
           SUPABASE_URL: https://ieqwkcznmbvewtavbpbn.supabase.co
