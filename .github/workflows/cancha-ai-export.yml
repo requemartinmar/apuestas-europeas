@@ -23,6 +23,7 @@ jobs:
           SUPABASE_URL: https://ieqwkcznmbvewtavbpbn.supabase.co
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           CANCHA_AI_OUTPUT_DIR: artifacts/cancha-ai
+          CANCHA_AI_INCLUDE_DATAHUB: "true"
         run: |
           python scripts/cancha_ai/build_dataset.py
       - name: Publish quality summary only
