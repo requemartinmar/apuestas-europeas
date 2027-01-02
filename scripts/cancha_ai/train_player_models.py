@@ -70,7 +70,7 @@ def main():
   import joblib
   joblib.dump(bundles,OUT/"cancha_ai_player_models.joblib",compress=3)
  (OUT/"player_walk_forward_metrics.json").write_text(json.dumps(summary,ensure_ascii=False,indent=2),encoding="utf-8")
- print(json.dumps({"input_rows":len(all_rows),"model_artifacts":len(bundles),"competitions":{k:{"rows":v["rows"],"eligible_rows":v["eligible_rows"],"status":v["status"],"markets":{m:{"status":x["status"],"oos_rows":x.get("oos_rows"),"mae":x.get("model_mae")} for m,x in v["markets"].items()}} for k,v in summary["competitions"].items()}},ensure_ascii=False,indent=2));return 0
+ print(json.dumps({"input_rows":len(all_rows),"model_artifacts":len(bundles),"competitions":{k:{"rows":v["rows"],"eligible_rows":v["eligible_rows"],"status":v["status"],"markets":{m:{k:x.get(k) for k in ("status","oos_rows","model_mae","baseline_mae","model_poisson_deviance","baseline_poisson_deviance","beats_base_rate","adopt_candidate")} for m,x in v["markets"].items()}} for k,v in summary["competitions"].items()}},ensure_ascii=False,indent=2));return 0
 if __name__=="__main__":
  try:raise SystemExit(main())
  except Exception as e:print(f"Player model training failed: {e}",file=sys.stderr);raise SystemExit(1)
