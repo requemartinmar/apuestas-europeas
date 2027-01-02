@@ -63,6 +63,11 @@ def match_key(row: dict[str, Any], alias_map: dict[tuple[str, str], str]) -> tup
     )
 
 
+def duplicate_signature(row: dict[str, Any]) -> tuple[tuple[str, str], ...]:
+    ignored = {"id", "source", "captured_at", "home_team", "away_team"}
+    return tuple(sorted((str(key), json.dumps(value, sort_keys=True, ensure_ascii=False)) for key, value in row.items() if key not in ignored))
+
+
 def valid_match(row: dict[str, Any]) -> bool:
     required = ("league_code", "season", "match_date", "home_team", "away_team")
     if any(not row.get(key) for key in required):
@@ -130,19 +135,22 @@ def build_dataset(
     alias_map = alias_map or {}
     valid, invalid = [], 0
     seen: dict[tuple[str, str, str, str, str], dict[str, Any]] = {}
-    duplicate_keys: list[tuple[str, str, str, str, str]] = []
+    conflict_keys: set[tuple[str, str, str, str, str]] = set()
+    exact_duplicates = 0
     for row in rows:
         if not valid_match(row):
             invalid += 1
             continue
         key = match_key(row, alias_map)
         if key in seen:
-            if seen[key] != row:
-                duplicate_keys.append(key)
+            if duplicate_signature(seen[key]) != duplicate_signature(row):
+                conflict_keys.add(key)
+            else:
+                exact_duplicates += 1
             continue
         seen[key] = row
-        valid.append(row)
 
+    valid = [row for key, row in seen.items() if key not in conflict_keys]
     valid.sort(key=lambda r: (str(r["league_code"]), parse_date(r["match_date"]), str(r.get("kickoff_time") or ""), int(r.get("id") or 0)))
     histories: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
     output: list[dict[str, Any]] = []
@@ -210,8 +218,9 @@ def build_dataset(
         "valid_unique_matches": len(valid),
         "output_rows": len(output),
         "invalid_rows": invalid,
-        "duplicate_rows_ignored": len(rows) - invalid - len(valid),
-        "conflicting_duplicate_keys": len(duplicate_keys),
+        "duplicate_rows_ignored": exact_duplicates,
+        "conflicting_duplicate_keys": len(conflict_keys),
+        "conflicting_matches_excluded": len(conflict_keys),
         "team_aliases_loaded": len(alias_map),
         "team_alias_coverage_by_competition": {
             league: {
