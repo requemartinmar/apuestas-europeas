@@ -63,9 +63,9 @@ El workflow se ejecutó sin `SUPABASE_SERVICE_ROLE_KEY`; por tanto, el campo `ma
 
 ## FBref
 
-La web de FBref muestra datos de la temporada 2026/27 para Premier League y LaLiga, incluyendo calendarios, estadísticas de equipo, tiros y tiros a puerta, además de match logs por equipo. Esto podría complementar los datos de equipo y jugador de CANCHA en la temporada actual.
+La web de FBref muestra datos de la temporada 2026/27 para Premier League y LaLiga, incluyendo calendarios, estadísticas de equipo, tiros y tiros a puerta, además de match logs por equipo. Se hizo una comprobación manual de un partido que sí está en nuestro histórico: Espanyol 1-2 Real Madrid, 2026-08-22. FBref y Supabase coinciden en marcador (1-2), tiros (8-21), tiros a puerta (3-8), córneres (0-8) y tarjetas amarillas/rojas (5-1 / 0-0). La ficha FBref añade, para ese mismo partido, posesión (37%-63%), asistencia (33.304), capitán, sistemas (4-4-2 vs 4-2-3-1), árbitro y métricas como faltas, fueras de juego, centros, intercepciones y entradas ganadas. Es una coincidencia puntual verificada, no una auditoría de toda la temporada.
 
-Pero el camino SoccerData es scraping HTML con Selenium y caché, no una API contractual. La documentación de SoccerData advierte que los cambios en las webs pueden romper los scrapers y que cada usuario debe cumplir los términos del proveedor. También hay incidencias documentadas en 2025 sobre match logs que dejaron de extraerse correctamente para varias ligas. No se debe incorporar como sincronización automática crítica sin un piloto reproducible, límites de petición, caché y control de calidad.
+Pero el camino SoccerData es scraping HTML con Selenium y caché, no una API contractual. La documentación de SoccerData advierte que los cambios en las webs pueden romper los scrapers y que cada usuario debe cumplir los términos del proveedor. También hay incidencias documentadas en 2025 sobre match logs que dejaron de extraerse correctamente para varias ligas. No se debe incorporar como sincronización automática crítica sin un piloto reproducible de temporada completa, límites de petición, caché y control de calidad. La muestra demuestra que puede aportar campos adicionales reales, pero todavía no cuantifica cuántos de los 3.800 partidos tienen esos campos ni qué cobertura de estadísticas individuales de jugador ofrece.
 
 ## Understat
 
