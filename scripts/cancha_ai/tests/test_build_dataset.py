@@ -15,6 +15,7 @@ def row(mid, day, home, away, hg, ag, league="E0", season="2026/27", shots=10):
         "home_shots_on_target": 4, "away_shots_on_target": 5,
         "home_corners": 3, "away_corners": 4,
         "home_yellow": 1, "away_yellow": 2, "home_red": 0, "away_red": 0,
+        "home_fouls": 11, "away_fouls": 13,
     }
 
 
@@ -47,6 +48,24 @@ class DatasetBuilderTests(unittest.TestCase):
         target = next(item for item in dataset if item["match_id_source"] == 2)
         self.assertEqual(target["home_last5_n_games"], 1)
         self.assertEqual(target["home_last5_goals_for_avg"], 2)
+
+
+    def test_normalized_aliases_join_accents_and_punctuation(self):
+        rows = [
+            row(1, "2026-08-01", "Atlético de Madrid", "Sevilla FC", 2, 0, league="SP1"),
+            row(2, "2026-08-08", "Atletico Madrid", "Valencia", 1, 0, league="SP1"),
+        ]
+        aliases = {("SP1", "Atletico de Madrid"): "900"}
+        dataset, _ = build_dataset(rows, aliases)
+        target = next(item for item in dataset if item["match_id_source"] == 2)
+        self.assertEqual(target["home_last5_n_games"], 1)
+
+    def test_fouls_are_kept_as_an_independent_statistic(self):
+        rows = [row(1, "2026-08-01", "A", "B", 1, 0), row(2, "2026-08-08", "A", "C", 1, 1)]
+        dataset, _ = build_dataset(rows)
+        target = next(item for item in dataset if item["match_id_source"] == 2)
+        self.assertEqual(target["home_last5_fouls_avg"], 11)
+        self.assertEqual(target["home_last5_fouls_n"], 1)
 
     def test_competitions_are_isolated(self):
         rows = [
