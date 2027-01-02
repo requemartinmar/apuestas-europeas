@@ -36,7 +36,7 @@ jobs:
       - name: Build leakage-safe player dataset
         env:
           SUPABASE_URL: https://ieqwkcznmbvewtavbpbn.supabase.co
-          SUPABASE_SERVICE_ROLE_KEY: \${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           CANCHA_AI_OUTPUT_DIR: artifacts/cancha-ai
         run: python scripts/cancha_ai/build_player_dataset.py
       - name: Install pinned ML dependencies
