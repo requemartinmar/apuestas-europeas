@@ -67,7 +67,7 @@ Cobertura por temporadas relevantes:
 
 LaLiga también contiene temporadas parciales con entre 7 y 38 partidos; no deben tratarse como temporadas completas. Los 2.187 partidos no son 2.187 partidos con una cobertura homogénea: la mayor parte del volumen útil se concentra en cuatro temporadas de 2015/16.
 
-En las 45 muestras se confirmó que los eventos pueden incluir disparos con `statsbomb_xg`, jugador, equipo, minuto y resultado; las alineaciones incluyen jugadores, intervalos de posición y tarjetas. Esto demuestra riqueza de campos, pero no demuestra cobertura completa de eventos en todos los partidos.
+En las 45 muestras se descargaron correctamente los eventos y alineaciones (sin errores de archivo). Se observaron 1.282 disparos y los 1.282 tenían `statsbomb_xg`; además, 1.524 eventos de faltas cometidas y 194 eventos de tarjeta. Las alineaciones incluyen jugadores, intervalos de posición y tarjetas. Son cifras de las 45 muestras, no del conjunto completo de partidos: demuestran riqueza de campos, pero no demuestran cobertura completa de eventos en todos los partidos.
 
 **Decisión:** no añadir aún StatsBomb al entrenamiento principal. Cuatro temporadas con cobertura completa/casi completa pueden servir para un experimento separado de xG y eventos, pero no aportan suficiente continuidad temporal para mejorar de forma fiable los modelos actuales ni para alimentar recomendaciones actuales de jugadores. Las competiciones y temporadas parciales quedan excluidas de un dataset de entrenamiento general. No descargar miles de archivos de eventos hasta demostrar primero que la coincidencia exacta con nuestro histórico y la cobertura real justifican ese coste.
 
