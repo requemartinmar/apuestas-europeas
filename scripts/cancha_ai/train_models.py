@@ -66,7 +66,7 @@ def binary_eval(rows,X,folds,label):
  return {"status":"evaluated","folds":reports,"oos_rows":len(yy),"model_brier":float(mb),"baseline_brier":float(bl),"model_log_loss":float(ml),"baseline_log_loss":float(ll),"adopt_candidate":bool(fitted is not None and mb<bl and ml<=ll)},fitted
 
 def result_eval(rows,X,folds):
- order=["H","D","A"]; reports=[]; yy=[];pp=[];bb=[]
+ order=["A","D","H"]; reports=[]; yy=[];pp=[];bb=[]
  for n,tr,te,a,z in folds:
   tr=[i for i in tr if rows[i].get("label_result") in order];te=[i for i in te if rows[i].get("label_result") in order]
   if len(tr)<MIN_TRAIN or len(te)<MIN_EVAL:continue
