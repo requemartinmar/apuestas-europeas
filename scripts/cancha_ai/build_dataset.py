@@ -1,0 +1,281 @@
+#!/usr/bin/env python3
+"""Build a leakage-safe CANCHA AI v1 match dataset using only Python stdlib."""
+
+from __future__ import annotations
+
+import csv
+import json
+import os
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections import defaultdict
+from datetime import date, datetime, timezone
+from pathlib import Path
+from typing import Any
+
+BASE_URL = os.environ.get("SUPABASE_URL", "https://ieqwkcznmbvewtavbpbn.supabase.co").rstrip("/")
+API_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
+PAGE_SIZE = int(os.environ.get("CANCHA_AI_PAGE_SIZE", "1000"))
+OUTPUT_DIR = Path(os.environ.get("CANCHA_AI_OUTPUT_DIR", "artifacts/cancha-ai"))
+
+SOURCE_COLUMNS = [
+    "id", "league_code", "league_name", "season", "match_date", "kickoff_time",
+    "home_team", "away_team", "home_goals", "away_goals",
+    "home_shots", "away_shots", "home_shots_on_target", "away_shots_on_target",
+    "home_corners", "away_corners", "home_yellow", "away_yellow",
+    "home_red", "away_red", "source", "captured_at",
+]
+METRICS = ("goals_for", "goals_against", "shots", "shots_on_target", "corners", "cards")
+WINDOWS = (5, 10, 12)
+
+
+def parse_date(value: Any) -> date:
+    if isinstance(value, date) and not isinstance(value, datetime):
+        return value
+    return date.fromisoformat(str(value)[:10])
+
+
+def as_number(value: Any) -> int | None:
+    if value is None or value == "":
+        return None
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return None
+    return number if number >= 0 else None
+
+
+def match_key(row: dict[str, Any]) -> tuple[str, str, str, str, str]:
+    return (
+        str(row.get("league_code") or ""),
+        str(row.get("season") or ""),
+        str(row.get("match_date") or "")[:10],
+        str(row.get("home_team") or "").strip().casefold(),
+        str(row.get("away_team") or "").strip().casefold(),
+    )
+
+
+def valid_match(row: dict[str, Any]) -> bool:
+    required = ("league_code", "season", "match_date", "home_team", "away_team")
+    if any(not row.get(key) for key in required):
+        return False
+    hg, ag = as_number(row.get("home_goals")), as_number(row.get("away_goals"))
+    return hg is not None and ag is not None and bool(str(row["home_team"]).strip()) and bool(str(row["away_team"]).strip())
+
+
+def team_record(row: dict[str, Any], side: str) -> dict[str, Any]:
+    other = "away" if side == "home" else "home"
+    gf = as_number(row.get(f"{side}_goals"))
+    ga = as_number(row.get(f"{other}_goals"))
+    shots = as_number(row.get(f"{side}_shots"))
+    sot = as_number(row.get(f"{side}_shots_on_target"))
+    corners = as_number(row.get(f"{side}_corners"))
+    yellow = as_number(row.get(f"{side}_yellow"))
+    red = as_number(row.get(f"{side}_red"))
+    cards = yellow + red if yellow is not None and red is not None else None
+    total_goals = gf + ga if gf is not None and ga is not None else None
+    return {
+        "date": parse_date(row["match_date"]),
+        "venue": "home" if side == "home" else "away",
+        "goals_for": gf,
+        "goals_against": ga,
+        "shots": shots,
+        "shots_on_target": sot,
+        "corners": corners,
+        "cards": cards,
+        "over_1_5": int(total_goals >= 2) if total_goals is not None else None,
+        "over_2_5": int(total_goals >= 3) if total_goals is not None else None,
+        "btts": int(gf > 0 and ga > 0) if gf is not None and ga is not None else None,
+    }
+
+
+def summarize(records: list[dict[str, Any]], prefix: str) -> dict[str, Any]:
+    out: dict[str, Any] = {f"{prefix}_n_games": len(records)}
+    for metric in METRICS:
+        values = [r[metric] for r in records if r.get(metric) is not None]
+        out[f"{prefix}_{metric}_n"] = len(values)
+        out[f"{prefix}_{metric}_avg"] = round(sum(values) / len(values), 4) if values else None
+    for label in ("over_1_5", "over_2_5", "btts"):
+        values = [r[label] for r in records if r.get(label) is not None]
+        out[f"{prefix}_{label}_n"] = len(values)
+        out[f"{prefix}_{label}_rate"] = round(sum(values) / len(values), 4) if values else None
+    if records:
+        out[f"{prefix}_days_since_last"] = (records[-1]["date"] - records[-1]["date"]).days
+    else:
+        out[f"{prefix}_days_since_last"] = None
+    return out
+
+
+def team_features(history: list[dict[str, Any]], venue: str, cutoff: date, prefix: str) -> dict[str, Any]:
+    eligible = [r for r in history if r["date"] < cutoff]
+    eligible.sort(key=lambda r: r["date"])
+    out: dict[str, Any] = {}
+    for window in WINDOWS:
+        recent = eligible[-window:]
+        out.update(summarize(recent, f"{prefix}_last{window}"))
+        venue_recent = [r for r in eligible if r["venue"] == venue][-window:]
+        out.update(summarize(venue_recent, f"{prefix}_{venue}_last{window}"))
+    out[f"{prefix}_days_since_last"] = (cutoff - eligible[-1]["date"]).days if eligible else None
+    return out
+
+
+def build_dataset(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    valid, invalid = [], 0
+    seen: dict[tuple[str, str, str, str, str], dict[str, Any]] = {}
+    duplicate_keys: list[tuple[str, str, str, str, str]] = []
+    for row in rows:
+        if not valid_match(row):
+            invalid += 1
+            continue
+        key = match_key(row)
+        if key in seen:
+            if seen[key] != row:
+                duplicate_keys.append(key)
+            continue
+        seen[key] = row
+        valid.append(row)
+
+    valid.sort(key=lambda r: (str(r["league_code"]), parse_date(r["match_date"]), str(r.get("kickoff_time") or ""), int(r.get("id") or 0)))
+    histories: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+    output: list[dict[str, Any]] = []
+    by_league: dict[str, int] = defaultdict(int)
+
+    # Process date batches: all fixtures on a date are featured before any same-day
+    # result is added to history, preventing same-day cross-fixture leakage.
+    index = 0
+    while index < len(valid):
+        league = str(valid[index]["league_code"])
+        day = parse_date(valid[index]["match_date"])
+        batch = []
+        while index < len(valid) and str(valid[index]["league_code"]) == league and parse_date(valid[index]["match_date"]) == day:
+            batch.append(valid[index])
+            index += 1
+
+        for row in batch:
+            home, away = str(row["home_team"]).strip(), str(row["away_team"]).strip()
+            home_history = histories[(league, home.casefold())]
+            away_history = histories[(league, away.casefold())]
+            features = {
+                "match_id_source": row.get("id"),
+                "league_code": league,
+                "league_name": row.get("league_name"),
+                "season": row.get("season"),
+                "match_date": str(row["match_date"])[:10],
+                "kickoff_time": row.get("kickoff_time"),
+                "home_team": home,
+                "away_team": away,
+                "cutoff_rule": "strictly_before_match_date",
+            }
+            features.update(team_features(home_history, "home", day, "home"))
+            features.update(team_features(away_history, "away", day, "away"))
+
+            hg, ag = as_number(row.get("home_goals")), as_number(row.get("away_goals"))
+            total = hg + ag
+            features.update({
+                "label_home_goals": hg,
+                "label_away_goals": ag,
+                "label_total_goals": total,
+                "label_result": "H" if hg > ag else ("A" if ag > hg else "D"),
+                "label_over_1_5": int(total >= 2),
+                "label_over_2_5": int(total >= 3),
+                "label_btts": int(hg > 0 and ag > 0),
+            })
+            for metric, source_metric in (
+                ("shots", "shots"), ("shots_on_target", "shots_on_target"),
+                ("corners", "corners"), ("yellow", "yellow"), ("red", "red"),
+            ):
+                features[f"label_home_{metric}"] = as_number(row.get(f"home_{source_metric}"))
+                features[f"label_away_{metric}"] = as_number(row.get(f"away_{source_metric}"))
+            output.append(features)
+            by_league[league] += 1
+
+        # Add the whole date batch only after feature generation for that date.
+        for row in batch:
+            league_key = str(row["league_code"])
+            histories[(league_key, str(row["home_team"]).strip().casefold())].append(team_record(row, "home"))
+            histories[(league_key, str(row["away_team"]).strip().casefold())].append(team_record(row, "away"))
+
+    manifest = {
+        "dataset_version": "cancha-matches-v1",
+        "source_table": "historical_matches",
+        "source_rows": len(rows),
+        "valid_unique_matches": len(valid),
+        "output_rows": len(output),
+        "invalid_rows": invalid,
+        "duplicate_rows_ignored": len(rows) - invalid - len(valid),
+        "conflicting_duplicate_keys": len(duplicate_keys),
+        "rows_by_competition": dict(sorted(by_league.items())),
+        "cutoff_rule": "same competition; prior match_date strictly less than target match_date; same-day matches excluded",
+        "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+        "feature_version": "team-form-v1",
+        "labels": ["home_goals", "away_goals", "result", "over_1_5", "over_2_5", "btts", "team_stats"],
+        "note": "Null statistics remain null; feature metrics carry independent sample counts.",
+    }
+    return output, manifest
+
+
+def fetch_all() -> list[dict[str, Any]]:
+    if not API_KEY:
+        raise RuntimeError("Set SUPABASE_SERVICE_ROLE_KEY in the environment; never commit it.")
+    rows: list[dict[str, Any]] = []
+    offset = 0
+    select = ",".join(SOURCE_COLUMNS)
+    while True:
+        query = urllib.parse.urlencode({"select": select, "order": "match_date.asc,id.asc", "limit": str(PAGE_SIZE), "offset": str(offset)})
+        request = urllib.request.Request(
+            f"{BASE_URL}/rest/v1/historical_matches?{query}",
+            headers={"apikey": API_KEY, "Authorization": f"Bearer {API_KEY}", "Accept": "application/json"},
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                page = json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            body = exc.read().decode("utf-8", errors="replace")
+            raise RuntimeError(f"Supabase REST request failed ({exc.code}): {body[:500]}") from exc
+        if not isinstance(page, list):
+            raise RuntimeError("Unexpected response from historical_matches.")
+        rows.extend(page)
+        if len(page) < PAGE_SIZE:
+            break
+        offset += PAGE_SIZE
+    return rows
+
+
+def write_outputs(dataset: list[dict[str, Any]], manifest: dict[str, Any]) -> None:
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    csv_path = OUTPUT_DIR / "matches_dataset_v1.csv"
+    manifest_path = OUTPUT_DIR / "dataset_manifest.json"
+    quality_path = OUTPUT_DIR / "data_quality_report.json"
+    columns = sorted({key for row in dataset for key in row})
+    with csv_path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=columns)
+        writer.writeheader()
+        writer.writerows(dataset)
+    manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
+    quality = {
+        "rows": len(dataset),
+        "feature_columns": len([c for c in columns if not c.startswith("label_")]),
+        "label_columns": len([c for c in columns if c.startswith("label_")]),
+        "null_counts": {c: sum(row.get(c) is None for row in dataset) for c in columns},
+        "competitions": manifest["rows_by_competition"],
+        "conflicting_duplicate_keys": manifest["conflicting_duplicate_keys"],
+    }
+    quality_path.write_text(json.dumps(quality, indent=2, ensure_ascii=False), encoding="utf-8")
+    print(json.dumps({"csv": str(csv_path), "manifest": str(manifest_path), "quality": str(quality_path), "rows": len(dataset)}, indent=2))
+
+
+def main() -> int:
+    try:
+        rows = fetch_all()
+        dataset, manifest = build_dataset(rows)
+        write_outputs(dataset, manifest)
+        return 0
+    except Exception as exc:
+        print(f"CANCHA AI dataset build failed: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
