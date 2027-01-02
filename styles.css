@@ -271,6 +271,8 @@ footer{color:var(--mu);font-size:12px;text-align:center;margin-top:4px}.demo{dis
 .today-status.live{color:#ff777b}.today-status.finished{color:#9fb2d0}.today-status.pending{color:#d8a23f}.today-status.other{color:#e6a5a5}
 .today-fixture-side{display:flex;flex-direction:column;align-items:flex-end;gap:2px;flex:0 0 auto}
 .today-fixture-time{font-size:12px;font-weight:750;font-variant-numeric:tabular-nums;white-space:nowrap}
+.today-fixture-score{font-size:15px;font-weight:850;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--tx)}
+.today-fixture-scorers{margin-top:4px;font-size:10px;line-height:1.4;color:var(--mu);overflow-wrap:anywhere}
 .today-fixture-round{font-size:9px;color:var(--mu)}
 .today-results-foot{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:9px}
 @media(max-width:700px){
