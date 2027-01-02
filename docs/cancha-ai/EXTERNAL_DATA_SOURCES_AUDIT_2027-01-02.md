@@ -28,19 +28,19 @@ Se añade un auditor reproducible que:
 
 ### FBref — descartado para entrenamiento de IA
 
-Aunque SoccerData ofrece extractores de FBref con estadísticas de equipo y jugador, los términos de Sports Reference prohíben expresamente usar contenido del sitio para entrenar, ajustar, dar instrucciones o respaldar métodos de machine learning/IA para predecir, clasificar o puntuar. Por tanto, no descargaremos ni incorporaremos datos de FBref al entrenamiento de CANCHA AI. No intentar eludir la restricción mediante SoccerData.
+Aunque SoccerData ofrece extractores de FBref con estadísticas de equipo y jugador, los [términos oficiales de Sports Reference](https://static.fbref.com/termsofuse.html) prohíben expresamente usar contenido del sitio para entrenar, ajustar, dar instrucciones o respaldar métodos de machine learning/IA para predecir, clasificar o puntuar. Por tanto, no descargaremos ni incorporaremos datos de FBref al entrenamiento de CANCHA AI. No intentar eludir la restricción mediante SoccerData.
 
 ### Understat — no automatizar todavía
 
-SoccerData documenta xG, xA, xGChain/xGBuildup y tiros individuales. Es técnicamente atractivo para goles y jugadores, pero no se ha verificado una autorización suficientemente clara para extracción automatizada y reutilización en entrenamiento. No se conectará a pipelines hasta revisar las condiciones aplicables y confirmar acceso estable. La inspección del código de un scraper no constituye permiso de uso de los datos.
+[La documentación de Understat en SoccerData](https://soccerdata.readthedocs.io/en/stable/reference/understat.html) describe xG, xA, xGChain/xGBuildup y tiros individuales. Es técnicamente atractivo para goles y jugadores, pero no se ha verificado una autorización suficientemente clara para extracción automatizada y reutilización en entrenamiento. No se conectará a pipelines hasta revisar las condiciones aplicables y confirmar acceso estable. La inspección del código de un scraper no constituye permiso de uso de los datos.
 
 ### ClubElo — bloqueado por disponibilidad
 
-La documentación de SoccerData describe ratings históricos por equipo y fecha, una variable potencialmente útil para fuerza relativa. Sin embargo, un issue reciente del propio proyecto reporta que el API CSV dejó de funcionar y responde 502/parece requerir autenticación desde septiembre de 2026. No construir una dependencia sobre ese endpoint ni sustituirlo por scraping de páginas sin autorización. Si el acceso oficial vuelve a estar disponible, probar Elo prepartido (último rating anterior al kickoff) en un experimento separado.
+La documentación de SoccerData describe ratings históricos por equipo y fecha, una variable potencialmente útil para fuerza relativa. Sin embargo, un [issue del propio proyecto abierto el 23-09-2026](https://github.com/probberechts/soccerdata/issues/977) reporta que el API CSV dejó de funcionar y responde 502/parece requerir autenticación desde septiembre de 2026. No construir una dependencia sobre ese endpoint ni sustituirlo por scraping de páginas sin autorización. Si el acceso oficial vuelve a estar disponible, probar Elo prepartido (último rating anterior al kickoff) en un experimento separado.
 
 ### SoccerData — herramienta, no proveedor de datos
 
-Es una biblioteca de scrapers y adaptadores; no crea derechos de reutilización sobre los datos de las webs que consulta. Puede servir para investigación local con fuentes cuyo uso esté permitido. No se añadirá como dependencia de producción ni se programará scraping periódico de múltiples webs.
+[La documentación de SoccerData](https://soccerdata.readthedocs.io/en/stable/datasources/) confirma que es una biblioteca de scrapers y adaptadores; no crea derechos de reutilización sobre los datos de las webs que consulta. Puede servir para investigación local con fuentes cuyo uso esté permitido. No se añadirá como dependencia de producción ni se programará scraping periódico de múltiples webs.
 
 ## Resultado de la auditoría StatsBomb (ejecución 2027-01-02)
 
@@ -48,7 +48,7 @@ El workflow descargó el catálogo y los archivos de partidos de seis competicio
 - 45 combinaciones de competición-temporada.
 - 2.187 partidos listados.
 - 45 muestras de eventos y alineaciones (una por competición-temporada).
-- La comparación automática con Supabase no se ejecutó: el secreto `SUPABASE_SERVICE_ROLE_KEY` no estaba configurado en GitHub. No se han escrito datos.
+- La ejecución correcta quedó registrada en [GitHub Actions, auditoría StatsBomb](https://github.com/requemartinmar/apuestas-europeas/actions/runs/53290481897). La comparación automática con Supabase no se ejecutó: el secreto `SUPABASE_SERVICE_ROLE_KEY` no estaba configurado en GitHub. No se han escrito datos.
 
 Cobertura por temporadas relevantes:
 
