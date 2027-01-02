@@ -88,7 +88,7 @@ jobs:
           Path("dataset-summary.md").write_text(summary, encoding="utf-8")
           PY
       - name: Upload aggregate audit and model artifacts (never upload match-level CSV)
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: cancha-ai-trained-models-and-audit
           path: |
