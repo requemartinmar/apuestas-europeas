@@ -42,6 +42,35 @@ La documentación de SoccerData describe ratings históricos por equipo y fecha,
 
 Es una biblioteca de scrapers y adaptadores; no crea derechos de reutilización sobre los datos de las webs que consulta. Puede servir para investigación local con fuentes cuyo uso esté permitido. No se añadirá como dependencia de producción ni se programará scraping periódico de múltiples webs.
 
+## Resultado de la auditoría StatsBomb (ejecución 2027-01-02)
+
+El workflow descargó el catálogo y los archivos de partidos de seis competiciones:
+- 45 combinaciones de competición-temporada.
+- 2.187 partidos listados.
+- 45 muestras de eventos y alineaciones (una por competición-temporada).
+- La comparación automática con Supabase no se ejecutó: el secreto `SUPABASE_SERVICE_ROLE_KEY` no estaba configurado en GitHub. No se han escrito datos.
+
+Cobertura por temporadas relevantes:
+
+| Competición | Temporada | Partidos listados | Evaluación |
+|---|---:|---:|---|
+| Premier League | 2003/04 | 38 | Parcial |
+| Premier League | 2015/16 | 380 | Completa |
+| LaLiga | 2015/16 | 380 | Completa |
+| Serie A | 2015/16 | 380 | Completa |
+| Ligue 1 | 2015/16 | 377 | Casi completa; faltan 3 |
+| Ligue 1 | 2021/22 | 26 | Parcial |
+| Ligue 1 | 2022/23 | 32 | Parcial |
+| Bundesliga | 2015/16 | 34 | Parcial |
+| Bundesliga | 2023/24 | 34 | Parcial |
+| Champions League | 18 temporadas | 1 por temporada | Solo una final por temporada en el catálogo |
+
+LaLiga también contiene temporadas parciales con entre 7 y 38 partidos; no deben tratarse como temporadas completas. Los 2.187 partidos no son 2.187 partidos con una cobertura homogénea: la mayor parte del volumen útil se concentra en cuatro temporadas de 2015/16.
+
+En las 45 muestras se confirmó que los eventos pueden incluir disparos con `statsbomb_xg`, jugador, equipo, minuto y resultado; las alineaciones incluyen jugadores, intervalos de posición y tarjetas. Esto demuestra riqueza de campos, pero no demuestra cobertura completa de eventos en todos los partidos.
+
+**Decisión:** no añadir aún StatsBomb al entrenamiento principal. Cuatro temporadas con cobertura completa/casi completa pueden servir para un experimento separado de xG y eventos, pero no aportan suficiente continuidad temporal para mejorar de forma fiable los modelos actuales ni para alimentar recomendaciones actuales de jugadores. Las competiciones y temporadas parciales quedan excluidas de un dataset de entrenamiento general. No descargar miles de archivos de eventos hasta demostrar primero que la coincidencia exacta con nuestro histórico y la cobertura real justifican ese coste.
+
 ## Criterio de incorporación
 
 - Primero auditar cobertura y coincidencia con el histórico propio.
@@ -60,6 +89,6 @@ Es una biblioteca de scrapers y adaptadores; no crea derechos de reutilización 
 - [x] FBref excluido por restricción explícita de entrenamiento de IA.
 - [x] Understat aplazado por derechos/condiciones de reutilización no confirmados.
 - [x] ClubElo aplazado por fallo de su API CSV.
-- [ ] Ejecutar auditoría completa y revisar el informe agregado.
-- [ ] Decidir qué temporadas/eventos StatsBomb tienen cobertura suficiente para dataset de jugador/equipo.
-- [ ] Incorporar solo después de validar coincidencias y backtesting.
+- [x] Ejecutar auditoría completa y revisar cobertura por competición-temporada y muestras de eventos/alineaciones.
+- [x] Decidir: no incorporar aún al dataset principal; mantener como candidato a experimento aislado para las cuatro temporadas 2015/16 casi/completamente cubiertas.
+- [ ] Si se realiza experimento separado, validar alias y coincidencia partido a partido con DataHub/Supabase y comparar backtesting antes de aceptar variables.
