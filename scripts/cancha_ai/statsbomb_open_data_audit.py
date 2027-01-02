@@ -172,7 +172,8 @@ def run() -> dict[str, Any]:
     match_rows: list[dict[str, Any]] = []
     season_reports = []
     event_samples = []
-    for item in sorted(selected, key=lambda x: (x["competition_id"], x["season_name"])):
+    sampled_competitions: set[int] = set()
+    for item in sorted(selected, key=lambda x: (x["competition_id"], -int(x["season_name"][:4]))):
         comp_id, season_id = item["competition_id"], item["season_id"]
         code, name = COMPETITIONS[comp_id]
         path = f"data/matches/{comp_id}/{season_id}.json"
@@ -185,7 +186,9 @@ def run() -> dict[str, Any]:
             "match_id": m.get("match_id"), "match_status": m.get("match_status"),
         } for m in matches)
         available = [m for m in matches if m.get("match_status") == "available"]
-        sample = [available[len(available) // 2]] if available else []
+        sample = [available[len(available) // 2]] if available and comp_id not in sampled_competitions else []
+        if sample:
+            sampled_competitions.add(comp_id)
         for match in sample:
             mid = match["match_id"]
             sample_report: dict[str, Any] = {
@@ -230,7 +233,7 @@ def run() -> dict[str, Any]:
         "event_lineup_samples": event_samples,
         "match_comparison": None,
         "usage_note": "Research use; attribute StatsBomb and use its logo when publishing/sharing research or insights. Do not treat this dataset as a current-season feed.",
-        "safety": "Read-only source audit. No Supabase writes. Event/lineup samples are representative samples, not a full download.",
+        "safety": "Read-only source audit. No Supabase writes. Event/lineup samples are one representative match per competition, not a full download.",
     }
     if SB_KEY:
         aliases_rows = fetch_db("equipo_alias", "hist_league,hist_team,equipo_id", "hist_league.asc,hist_team.asc")
