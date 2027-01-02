@@ -93,16 +93,19 @@ def result_eval(rows,X,folds):
  return {"status":"evaluated","folds":reports,"oos_rows":len(y),"model_brier":mb,"baseline_brier":bl,"model_log_loss":ml,"baseline_log_loss":ll,"top_label_ece_10":ece_top_label(y,p),"beats_base_rate":bool(mb<bl and ml<=ll),"adopt_candidate":False,"adoption_blocker":"CANCHA Poisson v1 snapshot comparison and multi-window stability review still required"},fitted
 
 def count_eval(rows,X,folds,label):
- reports=[];yy=[];pp=[]
+ reports=[];yy=[];pp=[];bb=[]
  for n,tr,te,a,z in folds:
   tr=[i for i in tr if num(rows[i].get(label)) is not None];te=[i for i in te if num(rows[i].get(label)) is not None]
   if len(tr)<MIN_TRAIN or len(te)<MIN_EVAL:continue
   yt=np.array([num(rows[i][label]) for i in tr]);y=np.array([num(rows[i][label]) for i in te]);model=pipe("poisson").fit(X[tr],yt);p=np.maximum(model.predict(X[te]),1e-8);base=np.full(len(y),yt.mean())
   reports.append({"fold":n,"train_rows":len(tr),"test_rows":len(te),"test_start":a,"test_end":z,"model_mae":float(mean_absolute_error(y,p)),"baseline_mae":float(mean_absolute_error(y,base)),"model_poisson_deviance":float(mean_poisson_deviance(y,p)),"baseline_poisson_deviance":float(mean_poisson_deviance(y,base))})
-  yy.extend(y);pp.extend(p)
+  yy.extend(y);pp.extend(p);bb.extend(base)
  if not reports:return {"status":"insufficient_evaluation_sample","folds":[]},None
  ids=[i for i,r in enumerate(rows) if num(r.get(label)) is not None];fitted=pipe("poisson").fit(X[ids],[num(rows[i][label]) for i in ids]) if len(ids)>=MIN_TRAIN else None
- return {"status":"evaluated","folds":reports,"oos_rows":len(yy),"model_mae":float(mean_absolute_error(yy,pp)),"model_poisson_deviance":float(mean_poisson_deviance(yy,np.maximum(pp,1e-8)))},fitted
+ model_mae=float(mean_absolute_error(yy,pp));baseline_mae=float(mean_absolute_error(yy,bb))
+ model_dev=float(mean_poisson_deviance(yy,np.maximum(pp,1e-8)));baseline_dev=float(mean_poisson_deviance(yy,np.maximum(bb,1e-8)))
+ beats=bool(model_mae<baseline_mae and model_dev<baseline_dev)
+ return {"status":"evaluated","folds":reports,"oos_rows":len(yy),"model_mae":model_mae,"baseline_mae":baseline_mae,"model_poisson_deviance":model_dev,"baseline_poisson_deviance":baseline_dev,"beats_base_rate":beats,"adopt_candidate":False,"adoption_blocker":"CANCHA Poisson v1 comparison, calibration and multi-window stability review still required"},fitted
 
 def main():
  if not INPUT.exists():raise RuntimeError(f"Dataset not found: {INPUT}")
