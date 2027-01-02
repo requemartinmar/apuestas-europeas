@@ -80,10 +80,35 @@ def normalize_team_name(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "", value)
 
 
+def canonical_team_key(league: str, name: str) -> str:
+    normalized = normalize_team_name(name)
+    return TEAM_ALIAS_OVERRIDES.get(league, {}).get(normalized, normalized)
+
+
+# Conflicting alias IDs are deliberately not resolved automatically.
+ALIAS_MAP_CONFLICTS: dict[tuple[str, str], list[str]] = {}
+
+
+def build_alias_map(alias_rows: list[dict[str, Any]]) -> tuple[dict[tuple[str, str], str], dict[tuple[str, str], list[str]]]:
+    grouped: dict[tuple[str, str], set[str]] = defaultdict(set)
+    for row in alias_rows:
+        league, name, entity_id = row.get("hist_league"), row.get("hist_team"), row.get("equipo_id")
+        if not league or not name or entity_id is None:
+            continue
+        grouped[(str(league), canonical_team_key(str(league), str(name)))].add(str(entity_id))
+    conflicts = {key: sorted(ids) for key, ids in grouped.items() if len(ids) > 1}
+    mapping = {key: next(iter(ids)) for key, ids in grouped.items() if len(ids) == 1}
+    return mapping, conflicts
+
+
 def team_identity(league: str, name: str, alias_map: dict[tuple[str, str], str]) -> str:
     normalized = normalize_team_name(name)
-    canonical = TEAM_ALIAS_OVERRIDES.get(league, {}).get(normalized, normalized)
-    alias_id = alias_map.get((league, canonical))
+    canonical = canonical_team_key(league, name)
+    key = (league, canonical)
+    if key in ALIAS_MAP_CONFLICTS:
+        # Fail closed: never merge two historical spellings when their alias IDs disagree.
+        return f"name:{normalized}"
+    alias_id = alias_map.get(key)
     return f"id:{alias_id}" if alias_id is not None else f"name:{canonical}"
 
 
@@ -266,13 +291,27 @@ def build_dataset(
         "team_alias_coverage_by_competition": {
             league: {
                 "unique_teams": len(teams),
-                "mapped_teams": sum((league, TEAM_ALIAS_OVERRIDES.get(league, {}).get(normalize_team_name(team), normalize_team_name(team))) in alias_map for team in teams),
-                "unmapped_teams": sorted(team for team in teams if (league, TEAM_ALIAS_OVERRIDES.get(league, {}).get(normalize_team_name(team), normalize_team_name(team))) not in alias_map),
+                "mapped_teams": sum((league, canonical_team_key(league, team)) in alias_map for team in teams),
+                "mapped_via_manual_override": sum(
+                    normalize_team_name(team) != canonical_team_key(league, team)
+                    and (league, canonical_team_key(league, team)) in alias_map for team in teams
+                ),
+                "ambiguous_teams": sorted(
+                    team for team in teams if (league, canonical_team_key(league, team)) in ALIAS_MAP_CONFLICTS
+                ),
+                "unmapped_teams": sorted(
+                    team for team in teams
+                    if (league, canonical_team_key(league, team)) not in alias_map
+                    and (league, canonical_team_key(league, team)) not in ALIAS_MAP_CONFLICTS
+                ),
             }
             for league, teams in sorted({
                 league: {str(r[side]).strip() for r in valid if r["league_code"] == league for side in ("home_team", "away_team")}
                 for league in {str(r["league_code"]) for r in valid}
             }.items())
+        },
+        "team_alias_conflicts": {
+            f"{league}|{team}": ids for (league, team), ids in sorted(ALIAS_MAP_CONFLICTS.items())
         },
         "rows_by_competition": dict(sorted(by_league.items())),
         "rows_by_competition_season": dict(sorted(by_league_season.items())),
@@ -319,12 +358,11 @@ def fetch_rest_table(table: str, select: str, order: str | None = None) -> list[
 
 
 def fetch_alias_map() -> dict[tuple[str, str], str]:
+    global ALIAS_MAP_CONFLICTS
     aliases = fetch_rest_table("equipo_alias", "hist_league,hist_team,equipo_id", "hist_league.asc,hist_team.asc")
-    return {
-        (str(row["hist_league"]), normalize_team_name(str(row["hist_team"]))): str(row["equipo_id"])
-        for row in aliases
-        if row.get("hist_league") and row.get("hist_team") and row.get("equipo_id") is not None
-    }
+    mapping, conflicts = build_alias_map(aliases)
+    ALIAS_MAP_CONFLICTS = conflicts
+    return mapping
 
 
 def fetch_all() -> list[dict[str, Any]]:
