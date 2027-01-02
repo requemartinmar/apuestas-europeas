@@ -71,7 +71,7 @@ def team_identity(league: str, name: str, alias_map: dict[tuple[str, str], str])
     normalized = normalize_team_name(name)
     canonical = TEAM_ALIAS_OVERRIDES.get(league, {}).get(normalized, normalized)
     alias_id = alias_map.get((league, canonical))
-    return f"id:{alias_id}" if alias_id is not None else f"name:{normalized}"
+    return f"id:{alias_id}" if alias_id is not None else f"name:{canonical}"
 
 
 def match_key(row: dict[str, Any], alias_map: dict[tuple[str, str], str]) -> tuple[str, str, str, str, str]:
