@@ -34,6 +34,20 @@ class DatasetBuilderTests(unittest.TestCase):
         self.assertEqual(later["home_last5_n_games"], 3)
         self.assertEqual(later["home_last5_goals_for_avg"], 2)
 
+    def test_aliases_join_team_history_without_cross_competition_leakage(self):
+        rows = [
+            row(1, "2026-08-01", "Man City", "Arsenal", 2, 0),
+            row(2, "2026-08-08", "Manchester City", "Chelsea", 1, 0),
+        ]
+        aliases = {
+            ("E0", "man city"): "501",
+            ("E0", "manchester city"): "501",
+        }
+        dataset, _ = build_dataset(rows, aliases)
+        target = next(item for item in dataset if item["match_id_source"] == 2)
+        self.assertEqual(target["home_last5_n_games"], 1)
+        self.assertEqual(target["home_last5_goals_for_avg"], 2)
+
     def test_competitions_are_isolated(self):
         rows = [
             row(1, "2026-08-01", "A", "B", 3, 0, league="E0"),
