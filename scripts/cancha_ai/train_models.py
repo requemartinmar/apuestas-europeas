@@ -125,7 +125,7 @@ def main():
   import joblib
   joblib.dump(bundles,OUT/"cancha_ai_models.joblib",compress=3)
  path=OUT/"walk_forward_metrics.json";path.write_text(json.dumps(summary,ensure_ascii=False,indent=2),encoding="utf-8")
- print(json.dumps({"input_rows":len(rows),"model_artifacts":len(bundles),"competitions":{k:{"rows":v["rows"],"status":v["status"],"markets":{m:{"status":x["status"],"oos_rows":x.get("oos_rows"),"model_brier":x.get("model_brier"),"baseline_brier":x.get("baseline_brier"),"adopt_candidate":x.get("adopt_candidate")} for m,x in v.get("markets",{}).items()}} for k,v in summary["competitions"].items()}},ensure_ascii=False,indent=2))
+ print(json.dumps({"input_rows":len(rows),"model_artifacts":len(bundles),"competitions":{k:{"rows":v["rows"],"status":v["status"],"markets":{m:{k:x.get(k) for k in ("status","oos_rows","model_brier","baseline_brier","model_log_loss","baseline_log_loss","model_mae","baseline_mae","model_poisson_deviance","baseline_poisson_deviance","beats_base_rate","adopt_candidate")} for m,x in v.get("markets",{}).items()}} for k,v in summary["competitions"].items()}},ensure_ascii=False,indent=2))
  return 0
 if __name__=="__main__":
  try:raise SystemExit(main())
