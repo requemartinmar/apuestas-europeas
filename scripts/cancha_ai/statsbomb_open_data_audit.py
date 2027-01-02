@@ -84,7 +84,7 @@ def fetch_db(table: str, select: str, order: str) -> list[dict[str, Any]]:
 
 
 def normalize_season(value: Any) -> str:
-    match = re.fullmatch(r"(\\d{4})/(\\d{4})", str(value or "").strip())
+    match = re.fullmatch(r"(\d{4})/(\d{4})", str(value or "").strip())
     if not match:
         return str(value or "").strip()
     return f"{match.group(1)}/{match.group(2)[-2:]}"
