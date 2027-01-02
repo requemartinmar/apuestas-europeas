@@ -32,6 +32,18 @@ SOURCE_COLUMNS = [
 METRICS = ("goals_for", "goals_against", "shots", "shots_on_target", "corners", "cards", "fouls")
 WINDOWS = (5, 10, 12)
 
+# Exact, manually reviewed historical spellings only; never fuzzy-match teams.
+TEAM_ALIAS_OVERRIDES = {
+    "E0": {"manchestercity": "mancity", "manchesterunited": "manunited", "tottenhamhotspur": "tottenham"},
+    "SP1": {"villareal": "villarreal", "atleticodemadrid": "athmadrid", "athleticbilbao": "athbilbao",
+            "deportivoalaves": "alaves", "realbetisbalompie": "betis", "realsociedad": "sociedad",
+            "rcdespanol": "espanol"},
+    "I1": {"fcinternazionalemilano": "inter", "internazionalemilano": "inter", "asroma": "roma",
+           "acmilan": "milan", "sscnapoli": "napoli"},
+    "D1": {"borussiadortmund": "dortmund", "fcbayernmunchen": "bayernmunich",
+           "vfb stuttgart": "stuttgart", "borussiamonchengladbach": "mgladbach"},
+}
+
 
 def parse_date(value: Any) -> date:
     if isinstance(value, date) and not isinstance(value, datetime):
@@ -57,7 +69,8 @@ def normalize_team_name(name: str) -> str:
 
 def team_identity(league: str, name: str, alias_map: dict[tuple[str, str], str]) -> str:
     normalized = normalize_team_name(name)
-    alias_id = alias_map.get((league, normalized))
+    canonical = TEAM_ALIAS_OVERRIDES.get(league, {}).get(normalized, normalized)
+    alias_id = alias_map.get((league, canonical))
     return f"id:{alias_id}" if alias_id is not None else f"name:{normalized}"
 
 
@@ -240,8 +253,8 @@ def build_dataset(
         "team_alias_coverage_by_competition": {
             league: {
                 "unique_teams": len(teams),
-                "mapped_teams": sum((league, normalize_team_name(team)) in alias_map for team in teams),
-                "unmapped_teams": sorted(team for team in teams if (league, normalize_team_name(team)) not in alias_map),
+                "mapped_teams": sum((league, TEAM_ALIAS_OVERRIDES.get(league, {}).get(normalize_team_name(team), normalize_team_name(team))) in alias_map for team in teams),
+                "unmapped_teams": sorted(team for team in teams if (league, TEAM_ALIAS_OVERRIDES.get(league, {}).get(normalize_team_name(team), normalize_team_name(team))) not in alias_map),
             }
             for league, teams in sorted({
                 league: {str(r[side]).strip() for r in valid if r["league_code"] == league for side in ("home_team", "away_team")}
