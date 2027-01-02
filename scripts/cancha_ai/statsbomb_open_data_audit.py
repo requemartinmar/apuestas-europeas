@@ -83,13 +83,20 @@ def fetch_db(table: str, select: str, order: str) -> list[dict[str, Any]]:
         offset += 1000
 
 
+def normalize_season(value: Any) -> str:
+    match = re.fullmatch(r"(\\d{4})/(\\d{4})", str(value or "").strip())
+    if not match:
+        return str(value or "").strip()
+    return f"{match.group(1)}/{match.group(2)[-2:]}"
+
+
 def match_key(row: dict[str, Any], aliases: dict[tuple[str, str], str]) -> tuple[str, ...]:
     league = str(row.get("league_code") or "")
     def identity(team: str) -> str:
         alias = aliases.get((league, norm_team(team)))
         return "id:" + alias if alias else "name:" + norm_team(team)
     return (
-        league, str(row.get("season") or ""), str(row.get("match_date") or "")[:10],
+        league, normalize_season(row.get("season")), str(row.get("match_date") or "")[:10],
         identity(str(row.get("home_team") or "")), identity(str(row.get("away_team") or "")),
     )
 
