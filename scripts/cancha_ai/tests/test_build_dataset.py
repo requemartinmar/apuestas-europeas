@@ -87,6 +87,17 @@ class DatasetBuilderTests(unittest.TestCase):
         self.assertIn("Sevilla FC", coverage["unmapped_teams"])
         self.assertNotIn("Atlético de Madrid", coverage["unmapped_teams"])
 
+    def test_audited_team_name_overrides_resolve_to_existing_alias_ids(self):
+        rows = [
+            row(1, "2026-08-01", "Manchester City", "A", 2, 0, league="E0"),
+            row(2, "2026-08-08", "Man City", "Chelsea", 1, 0, league="E0"),
+        ]
+        aliases = {("E0", "mancity"): "501"}
+        dataset, _ = build_dataset(rows, aliases)
+        target = next(item for item in dataset if item["match_id_source"] == 2)
+        self.assertEqual(target["home_last5_n_games"], 1)
+        self.assertEqual(target["home_last5_goals_for_avg"], 2)
+
     def test_competitions_are_isolated(self):
         rows = [
             row(1, "2026-08-01", "A", "B", 3, 0, league="E0"),
