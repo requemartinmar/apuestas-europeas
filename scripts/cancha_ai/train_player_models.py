@@ -39,7 +39,7 @@ def folds_for(rows):
   if tr and te:out.append((k,tr,te,a,z))
  return out
 def evaluate(rows,X,folds,target):
- reports=[];ys=[];ps=[]
+ reports=[];ys=[];ps=[];bs=[]
  for k,tr,te,a,z in folds:
   tr=[i for i in tr if int(rows[i]["prev_appearances"])>=MIN_HISTORY and num(rows[i].get("label_"+target)) is not None]
   te=[i for i in te if int(rows[i]["prev_appearances"])>=MIN_HISTORY and num(rows[i].get("label_"+target)) is not None]
@@ -47,11 +47,14 @@ def evaluate(rows,X,folds,target):
   yt=np.array([num(rows[i]["label_"+target]) for i in tr]);y=np.array([num(rows[i]["label_"+target]) for i in te])
   model=pipe().fit(X[tr],yt);p=np.maximum(model.predict(X[te]),1e-8);base=np.full(len(y),yt.mean())
   reports.append({"fold":k,"train_rows":len(tr),"test_rows":len(te),"test_start":a,"test_end":z,"model_mae":float(mean_absolute_error(y,p)),"baseline_mae":float(mean_absolute_error(y,base)),"model_poisson_deviance":float(mean_poisson_deviance(y,p)),"baseline_poisson_deviance":float(mean_poisson_deviance(y,base))})
-  ys.extend(y.tolist());ps.extend(p.tolist())
+  ys.extend(y.tolist());ps.extend(p.tolist());bs.extend(base.tolist())
  if not reports:return {"status":"insufficient_evaluation_sample","folds":[]},None
  ids=[i for i,r in enumerate(rows) if int(r["prev_appearances"])>=MIN_HISTORY and num(r.get("label_"+target)) is not None]
  fitted=pipe().fit(X[ids],[num(rows[i]["label_"+target]) for i in ids]) if len(ids)>=MIN_TRAIN else None
- return {"status":"evaluated","folds":reports,"oos_rows":len(ys),"model_mae":float(mean_absolute_error(ys,ps)),"model_poisson_deviance":float(mean_poisson_deviance(ys,np.maximum(ps,1e-8)))},fitted
+ model_mae=float(mean_absolute_error(ys,ps));baseline_mae=float(mean_absolute_error(ys,bs))
+ model_dev=float(mean_poisson_deviance(ys,np.maximum(ps,1e-8)));baseline_dev=float(mean_poisson_deviance(ys,np.maximum(bs,1e-8)))
+ beats=bool(model_mae<baseline_mae and model_dev<baseline_dev)
+ return {"status":"evaluated","folds":reports,"oos_rows":len(ys),"model_mae":model_mae,"baseline_mae":baseline_mae,"model_poisson_deviance":model_dev,"baseline_poisson_deviance":baseline_dev,"beats_base_rate":beats,"adopt_candidate":False,"adoption_blocker":"Player model requires stronger season coverage, calibration and repeated walk-forward validation"},fitted
 def main():
  if not INPUT.exists():raise RuntimeError(f"Player dataset not found: {INPUT}")
  with INPUT.open(newline="",encoding="utf-8") as f:all_rows=list(csv.DictReader(f))
