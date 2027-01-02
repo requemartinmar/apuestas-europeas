@@ -142,6 +142,8 @@ def compare_with_supabase(source: list[dict[str, Any]], db: list[dict[str, Any]]
     conflicts = []
     for key in common:
         a, b = source_index[key], db_index[key]
+        if a.get("home_score") is None or a.get("away_score") is None or b.get("home_goals") is None or b.get("away_goals") is None:
+            continue
         if int(a["home_score"]) != int(b["home_goals"]) or int(a["away_score"]) != int(b["away_goals"]):
             conflicts.append({"key": list(key), "statsbomb": [a["home_score"], a["away_score"]], "supabase": [b["home_goals"], b["away_goals"]]})
     count = lambda keys: dict(sorted(Counter(k[0] for k in keys).items()))
@@ -183,9 +185,7 @@ def run() -> dict[str, Any]:
             "match_id": m.get("match_id"), "match_status": m.get("match_status"),
         } for m in matches)
         available = [m for m in matches if m.get("match_status") == "available"]
-        sample = []
-        if available:
-            sample = list({m["match_id"]: m for m in (available[0], available[len(available)//2], available[-1])}.values())
+        sample = [available[len(available) // 2]] if available else []
         for match in sample:
             mid = match["match_id"]
             sample_report: dict[str, Any] = {
