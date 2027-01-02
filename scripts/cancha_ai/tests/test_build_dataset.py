@@ -76,6 +76,17 @@ class DatasetBuilderTests(unittest.TestCase):
         self.assertFalse(include_datahub_season("CL", "2023/24"))
         self.assertFalse(include_datahub_season("F1", "unknown"))
 
+    def test_manifest_alias_coverage_uses_normalized_team_names(self):
+        rows = [
+            row(1, "2026-08-01", "Atlético de Madrid", "Sevilla FC", 2, 0, league="SP1"),
+        ]
+        aliases = {("SP1", "atleticodemadrid"): "900"}
+        _, manifest = build_dataset(rows, aliases)
+        coverage = manifest["team_alias_coverage_by_competition"]["SP1"]
+        self.assertEqual(coverage["mapped_teams"], 1)
+        self.assertIn("Sevilla FC", coverage["unmapped_teams"])
+        self.assertNotIn("Atlético de Madrid", coverage["unmapped_teams"])
+
     def test_competitions_are_isolated(self):
         rows = [
             row(1, "2026-08-01", "A", "B", 3, 0, league="E0"),
