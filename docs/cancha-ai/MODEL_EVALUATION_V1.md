@@ -1,7 +1,7 @@
 # CANCHA AI — Protocolo de evaluación y primer modelo
 
 Fecha: 2027-01-02
-Estado: especificación; no hay modelos nuevos entrenados.
+Estado: motor implementado en rama de desarrollo; primera ejecución de entrenamiento pendiente.
 
 ## 1. Objetivo de la primera versión
 
@@ -89,6 +89,6 @@ No se traducirá directamente una probabilidad alta en una apuesta recomendada. 
 - [x] Definido el protocolo de modelos y métricas.
 - [x] Definida la validación cronológica sin leakage.
 - [ ] Generar y auditar dataset real.
-- [ ] Implementar entrenamiento y evaluación walk-forward.
+- [x] Implementar entrenamiento y evaluación walk-forward.
 - [ ] Comparar modelos por competición/mercado.
-- [ ] Registrar primera versión experimental sin sustituir el modelo actual.
+- [ ] Ejecutar entrenamiento real y revisar métricas antes de registrar una versión experimental.
