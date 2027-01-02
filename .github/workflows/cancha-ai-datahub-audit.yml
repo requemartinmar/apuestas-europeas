@@ -22,15 +22,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Run read-only DataHub audit
+      - name: Run DataHub source audit
         env:
           SUPABASE_SERVICE_ROLE_KEY: \${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
-          if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
-            echo "Missing repository secret SUPABASE_SERVICE_ROLE_KEY" >&2
-            exit 1
+          if [ -n "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "Running read-only source audit and Supabase comparison."
+            python scripts/cancha_ai/import_datahub.py
+          else
+            echo "SUPABASE_SERVICE_ROLE_KEY is not configured; running source-only audit."
+            python scripts/cancha_ai/import_datahub.py --no-supabase
           fi
-          python scripts/cancha_ai/import_datahub.py
       - name: Upload aggregate audit report
         uses: actions/upload-artifact@v4
         with:
