@@ -41,8 +41,8 @@ class DatasetBuilderTests(unittest.TestCase):
             row(2, "2026-08-08", "Manchester City", "Chelsea", 1, 0),
         ]
         aliases = {
-            ("E0", "man city"): "501",
-            ("E0", "manchester city"): "501",
+            ("E0", "mancity"): "501",
+            ("E0", "manchestercity"): "501",
         }
         dataset, _ = build_dataset(rows, aliases)
         target = next(item for item in dataset if item["match_id_source"] == 2)
