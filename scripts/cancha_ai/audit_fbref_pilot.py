@@ -6,8 +6,6 @@ from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
-import pandas as pd
-import soccerdata as sd
 
 SUPABASE_URL=os.environ.get("SUPABASE_URL","https://ieqwkcznmbvewtavbpbn.supabase.co").rstrip("/")
 SUPABASE_KEY=os.environ.get("SUPABASE_SERVICE_ROLE_KEY","")
@@ -27,7 +25,8 @@ def season_code(v: Any)->str:
     m=re.fullmatch(r"(\d{4})[-/](\d{4})",s)
     return f"{m.group(1)}/{m.group(2)[-2:]}" if m else s
 
-def flatten(df: pd.DataFrame)->pd.DataFrame:
+def flatten(df):
+    import pandas as pd
     x=df.copy()
     if isinstance(x.columns,pd.MultiIndex):
         x.columns=[str(next((p for p in reversed(c) if str(p) not in ("","None")), c[-1])) for c in x.columns.to_flat_index()]
@@ -57,6 +56,7 @@ def fetch_db(table,select,order):
         offset+=1000
 
 def fetch_fbref():
+    import soccerdata as sd
     CACHE.mkdir(parents=True,exist_ok=True); records=[]; coverage={}
     for league,code in LEAGUES.items():
         scraper=sd.FBref(leagues=league,seasons=SEASON,data_dir=CACHE/"FBref",no_store=False)
