@@ -54,7 +54,7 @@ jobs:
               f"- Nulos: {json.dumps(quality['null_counts'], ensure_ascii=False)}",
               f"- Cobertura de etiquetas por competición: {json.dumps(quality['label_coverage_by_competition'], ensure_ascii=False)}",
           ]
-          summary = "\\n".join(lines)
+          summary = "\n".join(lines)
           print(summary)
           Path("dataset-summary.md").write_text(summary, encoding="utf-8")
           PY
