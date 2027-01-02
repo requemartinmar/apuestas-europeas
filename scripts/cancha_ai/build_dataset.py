@@ -41,7 +41,7 @@ TEAM_ALIAS_OVERRIDES = {
     "I1": {"fcinternazionalemilano": "inter", "internazionalemilano": "inter", "asroma": "roma",
            "acmilan": "milan", "sscnapoli": "napoli"},
     "D1": {"borussiadortmund": "dortmund", "fcbayernmunchen": "bayernmunich",
-           "vfb stuttgart": "stuttgart", "borussiamonchengladbach": "mgladbach"},
+           "vfbstuttgart": "stuttgart", "borussiamonchengladbach": "mgladbach"},
 }
 
 
