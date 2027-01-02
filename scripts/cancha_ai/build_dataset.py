@@ -42,6 +42,19 @@ TEAM_ALIAS_OVERRIDES = {
            "acmilan": "milan", "sscnapoli": "napoli"},
     "D1": {"borussiadortmund": "dortmund", "fcbayernmunchen": "bayernmunich",
            "vfbstuttgart": "stuttgart", "borussiamonchengladbach": "mgladbach"},
+    "F1": {"parissg": "parissaintgermain", "psg": "parissaintgermain",
+           "saintetienne": "saintetienne", "stetienne": "saintetienne",
+           "olympiquemarseille": "marseille", "olympiquelyonnais": "lyon",
+           "asmonaco": "monaco", "losclille": "lille", "ogcnice": "nice",
+           "stadederennais": "rennes", "fcnantes": "nantes", "toulousefc": "toulouse",
+           "girondinsdebordeaux": "bordeaux", "montpellierhsc": "montpellier",
+           "staderemims": "reims", "rclens": "lens", "fclorient": "lorient",
+           "stadebrestois": "brest", "rcstrasbourg": "strasbourg", "fcmetz": "metz",
+           "estactroyes": "troyes", "ajauxerre": "auxerre", "smcaen": "caen",
+           "fcsochaux": "sochaux", "lehavreac": "lehavre"},
+    "UNL": {"turkey": "turkiye", "czechrepublic": "czechia",
+            "republicofireland": "ireland", "bosniaherzegovina": "bosniaandherzegovina",
+            "macedonia": "northmacedonia"},
 }
 
 
