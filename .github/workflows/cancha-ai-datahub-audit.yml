@@ -24,7 +24,7 @@ jobs:
           python-version: "3.11"
       - name: Run DataHub source audit
         env:
-          SUPABASE_SERVICE_ROLE_KEY: \${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
           if [ -n "$SUPABASE_SERVICE_ROLE_KEY" ]; then
             echo "Running read-only source audit and Supabase comparison."
