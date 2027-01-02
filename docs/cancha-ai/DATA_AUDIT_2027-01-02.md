@@ -65,6 +65,10 @@ Mapa verificado de IDs: 2 Champions League, 3 Europa League, 5 Nations League, 3
 
 `cancha_prediction_snapshots` contiene 264 snapshots en cinco competiciones. Los 264 se capturaron antes del kickoff; 218 están en estado SETTLED con `settled_at` y 46 siguen PENDING con `actual_payload` como objeto JSON vacío (`{}`). La muestra JSON confirma que el modelo actual guarda versión, probabilidades, xG, métricas de equipo y muestra de 12 partidos por lado. Para el backtesting hay que comprobar que la liquidación real está completa y que las etiquetas coinciden con el marcador oficial.
 
+## Auditoría de alias de equipos
+
+La tabla `equipo_alias` contiene 78 claves históricas únicas, pero su cobertura exacta frente a los nombres de `historical_matches` es incompleta: Bundesliga 18/23 equipos, Premier League 20/25, Serie A 20/24, LaLiga 20/26; Champions, Ligue 1 y Nations League no tienen coincidencias exactas en esta tabla. El exportador v1 agrupa por nombre exacto dentro de cada competición y no fuerza fusiones. Antes de entrenar modelos se debe resolver este punto con una tabla de normalización auditada por competición; de lo contrario, los cambios de nombre pueden fragmentar el historial de algunos equipos.
+
 ## Diseño del dataset sin leakage
 
 Una fila de entrenamiento representa un partido y se construye con un corte temporal estricto:
@@ -78,7 +82,7 @@ Una fila de entrenamiento representa un partido y se construye con un corte temp
 ## Riesgos y límites detectados
 1. El volumen de Ligue 1, Champions y Nations League no permite prometer un modelo complejo independiente con la misma fiabilidad que las cuatro grandes ligas con tres temporadas.
 2. La tabla `player_match_stats` es demasiado pequeña y concentrada en dos fechas para ser la fuente principal. `open_matchday_player_match_stats` tiene 38.969 filas de la fuente `open-matchday`, 1.245 partidos y cobertura del 15-08-2026 al 01-01-2027; no presenta claves ausentes ni duplicados potenciales por (fixture_key, player_id), ni nulos en los campos básicos auditados. Aun así, hay que comprobar cobertura por jugador/mercado y la disponibilidad temporal de alineaciones.
-3. Los snapshots requieren validación temporal y de etiquetas antes del backtesting.
+3. Los snapshots están capturados antes del kickoff y 218 tienen etiquetas liquidadas, pero la evaluación descriptiva inicial no sustituye al backtesting walk-forward (ver `SNAPSHOT_DIAGNOSTIC_2027-01-02.md`).
 4. No hay que mostrar una probabilidad como “confianza alta” solo por un porcentaje elevado. Deben evaluarse Brier score, log loss, calibración, cobertura y tamaño muestral.
 5. Los resultados del backtest deben ser cronológicos (entrenamiento en pasado, prueba en futuro); nada de partición aleatoria que mezcle futuro y pasado.
 
