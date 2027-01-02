@@ -399,6 +399,23 @@ function renderBetTip(x,payload,met,odds){
  html+='<p class="hint">CANCHA prioriza tendencias observadas en los equipos y jugadores, no exige encontrar una cuota para describir un mercado. Cada media y frecuencia procede de la muestra indicada.</p>';
  if(!suggestions.length)html+='<p>No hay estadísticas recientes suficientes de córners, tarjetas o jugadores para proponer mercados de este encuentro. No se inventan picks.</p>';
  else html+='<div class="bet-tip-list">'+suggestions.map((s,i)=>'<article style="padding:10px 0;border-top:1px solid var(--line)"><b>'+e((i+1)+'. '+s.title)+'</b><p>'+e(s.detail)+'</p><p><b>'+e(s.pick)+'</b></p><small class="hint">'+e(s.strength)+'</small></article>').join('')+'</div>';
+ const summary=[];
+ const addTeamLine=(team,avg,label,line,min,n)=>{
+  if(avg!=null&&Number.isFinite(Number(avg))&&Number(avg)>=min&&n>=3)summary.push({name:team+' · '+label+' más de '+line,why:'Media reciente '+f(avg)+' por partido · muestra '+n+'.',note:'Línea orientativa derivada de la media; no equivale a una frecuencia de acierto.'});
+ };
+ addTeamLine(targets[0].label,hv[1],'remates','17,5',18,sampleH);
+ addTeamLine(targets[1].label,av[1],'remates','17,5',18,sampleA);
+ addTeamLine(targets[0].label,hv[2],'tiros a puerta','2,5',3,sampleH);
+ addTeamLine(targets[1].label,av[2],'tiros a puerta','2,5',3,sampleA);
+ addTeamLine(targets[0].label,hv[3],'córners','5,5',6,sampleH);
+ addTeamLine(targets[1].label,av[3],'córners','5,5',6,sampleA);
+ const btts=Number(met.btts_pct),over25=Number(met.over_2_5_pct);
+ if(met.btts_pct!=null&&Number.isFinite(btts)&&btts>=55)summary.push({name:'Ambos equipos marcan',why:'Probabilidad del modelo CANCHA: '+f(btts)+'% · muestra del modelo '+Number(payload.sample?.home||0)+' local / '+Number(payload.sample?.away||0)+' visitante.',note:'Estimación del modelo, no frecuencia observada de una línea de cuota.'});
+ if(met.over_2_5_pct!=null&&Number.isFinite(over25)&&over25>=55)summary.push({name:'Más de 2,5 goles',why:'Probabilidad del modelo CANCHA: '+f(over25)+'% · muestra del modelo '+Number(payload.sample?.home||0)+' local / '+Number(payload.sample?.away||0)+' visitante.',note:'Estimación del modelo, no garantía.'});
+ html+='<section class="bet-tip-summary" style="margin-top:14px;padding:12px;border:1px solid var(--line);border-radius:10px;background:rgba(30,45,58,.35)"><h3>📋 Resumen CANCHA · mercados a estudiar</h3><p class="hint">Selección rápida de las tendencias anteriores y de las proyecciones del modelo. Solo aparecen mercados que superan los umbrales de referencia.</p>';
+ if(summary.length)html+='<ul class="ck">'+summary.map(s=>'<li><span><b>'+e(s.name)+'</b><br>'+e(s.why)+'<br><small class="hint">'+e(s.note)+'</small></span></li>').join('')+'</ul>';
+ else html+='<p>No hay medias o proyecciones suficientemente favorables para resumir mercados en este partido. No se fuerzan selecciones.</p>';
+ html+='<p class="hint">No combinar automáticamente todos los mercados: revisar alineaciones, minutos, rival y cuota. Las medias de remates, tiros a puerta y córners no demuestran por sí solas que se supere una línea.</p></section>';
  html+='<p class="hint">Esto es una lectura de tendencias, no una garantía. Para recomendar líneas exactas de 2+ faltas, tarjetas o córners se necesita la frecuencia histórica de esa línea y, cuando proceda, la cuota disponible.</p></section>';
  return html;
 }
