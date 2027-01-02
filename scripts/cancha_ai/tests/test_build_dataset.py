@@ -55,7 +55,7 @@ class DatasetBuilderTests(unittest.TestCase):
             row(1, "2026-08-01", "Atlético de Madrid", "Sevilla FC", 2, 0, league="SP1"),
             row(2, "2026-08-08", "Atletico de Madrid", "Valencia", 1, 0, league="SP1"),
         ]
-        aliases = {("SP1", "atleticodemadrid"): "900"}
+        aliases = {("SP1", "athmadrid"): "900"}
         dataset, _ = build_dataset(rows, aliases)
         target = next(item for item in dataset if item["match_id_source"] == 2)
         self.assertEqual(target["home_last5_n_games"], 1)
@@ -80,7 +80,7 @@ class DatasetBuilderTests(unittest.TestCase):
         rows = [
             row(1, "2026-08-01", "Atlético de Madrid", "Sevilla FC", 2, 0, league="SP1"),
         ]
-        aliases = {("SP1", "atleticodemadrid"): "900"}
+        aliases = {("SP1", "athmadrid"): "900"}
         _, manifest = build_dataset(rows, aliases)
         coverage = manifest["team_alias_coverage_by_competition"]["SP1"]
         self.assertEqual(coverage["mapped_teams"], 1)
