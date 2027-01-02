@@ -101,10 +101,6 @@ def summarize(records: list[dict[str, Any]], prefix: str) -> dict[str, Any]:
         values = [r[label] for r in records if r.get(label) is not None]
         out[f"{prefix}_{label}_n"] = len(values)
         out[f"{prefix}_{label}_rate"] = round(sum(values) / len(values), 4) if values else None
-    if records:
-        out[f"{prefix}_days_since_last"] = (records[-1]["date"] - records[-1]["date"]).days
-    else:
-        out[f"{prefix}_days_since_last"] = None
     return out
 
 
