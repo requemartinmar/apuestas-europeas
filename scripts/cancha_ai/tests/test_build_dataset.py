@@ -1,0 +1,63 @@
+import unittest
+from datetime import date
+
+from build_dataset import build_dataset, team_features
+
+
+def row(mid, day, home, away, hg, ag, league="E0", season="2026/27", shots=10):
+    return {
+        "id": mid, "league_code": league, "league_name": "Premier League",
+        "season": season, "match_date": day, "kickoff_time": "15:00:00",
+        "home_team": home, "away_team": away, "home_goals": hg, "away_goals": ag,
+        "home_shots": shots, "away_shots": shots + 1,
+        "home_shots_on_target": 4, "away_shots_on_target": 5,
+        "home_corners": 3, "away_corners": 4,
+        "home_yellow": 1, "away_yellow": 2, "home_red": 0, "away_red": 0,
+    }
+
+
+class DatasetBuilderTests(unittest.TestCase):
+    def test_same_day_fixtures_do_not_leak_into_each_other(self):
+        rows = [
+            row(1, "2026-08-01", "A", "B", 1, 0),
+            row(2, "2026-08-08", "A", "C", 2, 1),
+            row(3, "2026-08-08", "B", "A", 0, 3),
+            row(4, "2026-08-15", "A", "B", 1, 1),
+        ]
+        dataset, _ = build_dataset(rows)
+        same_day = [item for item in dataset if item["match_date"] == "2026-08-08"]
+        self.assertEqual(len(same_day), 2)
+        self.assertEqual([item["home_last5_n_games"] for item in same_day], [1, 1])
+        later = next(item for item in dataset if item["match_id_source"] == 4)
+        self.assertEqual(later["home_last5_n_games"], 3)
+        self.assertEqual(later["home_last5_goals_for_avg"], 4 / 3)
+
+    def test_competitions_are_isolated(self):
+        rows = [
+            row(1, "2026-08-01", "A", "B", 3, 0, league="E0"),
+            row(2, "2026-08-08", "A", "C", 1, 1, league="SP1"),
+        ]
+        dataset, _ = build_dataset(rows)
+        target = next(item for item in dataset if item["match_id_source"] == 2)
+        self.assertEqual(target["home_last5_n_games"], 0)
+
+    def test_missing_stats_remain_null_and_have_zero_metric_sample(self):
+        first = row(1, "2026-08-01", "A", "B", 1, 0)
+        first["home_shots"] = None
+        target = row(2, "2026-08-08", "A", "C", 1, 1)
+        dataset, _ = build_dataset([first, target])
+        second = next(item for item in dataset if item["match_id_source"] == 2)
+        self.assertIsNone(second["home_last5_shots_avg"])
+        self.assertEqual(second["home_last5_shots_n"], 0)
+
+    def test_duplicate_rows_are_not_double_counted(self):
+        first = row(1, "2026-08-01", "A", "B", 1, 0)
+        duplicate = dict(first)
+        duplicate["id"] = 99
+        dataset, manifest = build_dataset([first, duplicate])
+        self.assertEqual(len(dataset), 1)
+        self.assertEqual(manifest["duplicate_rows_ignored"], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
