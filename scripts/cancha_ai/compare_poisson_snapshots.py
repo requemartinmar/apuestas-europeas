@@ -63,16 +63,21 @@ def snapshot_alias_lookup() -> dict[tuple[str, str], str]:
     aliases = fetch_table("equipo_alias", "equipo_id,hist_league,hist_team")
     by_id = {str(t["id"]): norm(t["nombre"]) for t in teams if t.get("nombre")}
     lookup = {}
+    conflicts = set()
     for alias in aliases:
         league = str(alias.get("hist_league") or "")
         official = by_id.get(str(alias.get("equipo_id")))
         hist = norm(alias.get("hist_team") or "")
-        if league and official and hist:
-            key = (league, official)
-            if key in lookup and lookup[key] != hist:
-                lookup.pop(key, None)  # ambiguous: fall back to exact normalized names
-            else:
-                lookup[key] = hist
+        if not (league and official and hist):
+            continue
+        key = (league, official)
+        if key in conflicts:
+            continue
+        if key in lookup and lookup[key] != hist:
+            lookup.pop(key, None)
+            conflicts.add(key)
+        else:
+            lookup[key] = hist
     return lookup
 
 
