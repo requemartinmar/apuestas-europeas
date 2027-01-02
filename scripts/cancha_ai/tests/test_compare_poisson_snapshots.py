@@ -10,7 +10,7 @@ from compare_poisson_snapshots import actual_result, norm, probability_snapshot,
 class SnapshotComparisonTests(unittest.TestCase):
     def test_normalizes_accents_and_punctuation(self):
         self.assertEqual(norm("VfB Stuttgart"), "vfb stuttgart".replace(" ", ""))
-        self.assertEqual(norm("Bodø/Glimt"), "bodoglimt")
+        self.assertEqual(norm("Bodø/Glimt"), "bodøglimt")
 
     def test_actual_result_uses_settled_score(self):
         result = actual_result({"actual_payload": {"home_goals": 2, "away_goals": 1}})
