@@ -1,0 +1,33 @@
+name: CANCHA AI FBref read-only pilot
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fbref-pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/cancha-ai-model-20270102
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install scraper dependencies
+        run: python -m pip install --upgrade pip "soccerdata==2026.43.0" pandas
+      - name: Run read-only FBref comparison
+        env:
+          SUPABASE_URL: https://ieqwkcznmbvewtavbpbn.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          FBREF_SEASON: "2027"
+          CANCHA_FBREF_OUTPUT_DIR: artifacts/cancha-fbref
+          SOCCERDATA_DIR: artifacts/soccerdata-cache
+        run: python scripts/cancha_ai/audit_fbref_pilot.py
+      - name: Upload aggregate report only
+        uses: actions/upload-artifact@v4
+        with:
+          name: cancha-fbref-readonly-pilot
+          path: artifacts/cancha-fbref/fbref_pilot_report.json
+          retention-days: 7
