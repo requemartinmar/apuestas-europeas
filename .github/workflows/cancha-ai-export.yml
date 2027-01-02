@@ -1,6 +1,10 @@
 name: CANCHA AI historical dataset export
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/cancha-ai-export.yml"
   workflow_dispatch:
   schedule:
     # Después de la sincronización nocturna de partidos y estadísticas.
