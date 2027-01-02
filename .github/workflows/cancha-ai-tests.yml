@@ -21,10 +21,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.11"
-      - name: Run dataset builder tests
+      - name: Install ML dependencies
+        run: python -m pip install -r scripts/cancha_ai/requirements-cancha-ai.txt
+      - name: Run CANCHA AI tests
         run: python -m unittest discover -s scripts/cancha_ai/tests -v
