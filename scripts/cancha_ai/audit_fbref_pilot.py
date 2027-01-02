@@ -30,7 +30,7 @@ def season_code(v: Any)->str:
 def flatten(df: pd.DataFrame)->pd.DataFrame:
     x=df.copy()
     if isinstance(x.columns,pd.MultiIndex):
-        x.columns=["_".join(str(p) for p in c if str(p) not in ("","None")) for c in x.columns.to_flat_index()]
+        x.columns=[str(next((p for p in reversed(c) if str(p) not in ("","None")), c[-1])) for c in x.columns.to_flat_index()]
     else: x.columns=[str(c) for c in x.columns]
     return x
 
