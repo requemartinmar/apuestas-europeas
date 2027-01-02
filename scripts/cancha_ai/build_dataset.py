@@ -35,9 +35,10 @@ WINDOWS = (5, 10, 12)
 # Exact, manually reviewed historical spellings only; never fuzzy-match teams.
 TEAM_ALIAS_OVERRIDES = {
     "E0": {"manchestercity": "mancity", "manchesterunited": "manunited", "tottenhamhotspur": "tottenham"},
-    "SP1": {"villareal": "villarreal", "atleticodemadrid": "athmadrid", "athleticbilbao": "athbilbao",
-            "deportivoalaves": "alaves", "realbetisbalompie": "betis", "realsociedad": "sociedad",
-            "rcdespanol": "espanol"},
+    "SP1": {"villareal": "villarreal", "atleticodemadrid": "athmadrid", "atleticomadrid": "athmadrid",
+            "clubatleticodemadrid": "athmadrid", "athleticbilbao": "athbilbao", "athleticclub": "athbilbao",
+            "athleticclubdebilbao": "athbilbao", "deportivoalaves": "alaves",
+            "realbetisbalompie": "betis", "realsociedad": "sociedad", "rcdespanol": "espanol"},
     "I1": {"fcinternazionalemilano": "inter", "internazionalemilano": "inter", "asroma": "roma",
            "acmilan": "milan", "sscnapoli": "napoli"},
     "D1": {"borussiadortmund": "dortmund", "fcbayernmunchen": "bayernmunich",
@@ -295,6 +296,12 @@ def build_dataset(
                 "mapped_via_manual_override": sum(
                     normalize_team_name(team) != canonical_team_key(league, team)
                     and (league, canonical_team_key(league, team)) in alias_map for team in teams
+                ),
+                "canonicalized_teams_without_database_id": sum(
+                    normalize_team_name(team) != canonical_team_key(league, team)
+                    and (league, canonical_team_key(league, team)) not in alias_map
+                    and (league, canonical_team_key(league, team)) not in ALIAS_MAP_CONFLICTS
+                    for team in teams
                 ),
                 "ambiguous_teams": sorted(
                     team for team in teams if (league, canonical_team_key(league, team)) in ALIAS_MAP_CONFLICTS
