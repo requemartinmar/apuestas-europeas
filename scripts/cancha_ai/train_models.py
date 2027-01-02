@@ -49,6 +49,14 @@ def make_folds(rows):
   if tr and te:out.append((n,tr,te,a,z))
  return out
 
+def ece_binary(y,p,bins=10):
+ edges=np.linspace(0,1,bins+1);total=len(y);score=0.0
+ for lo,hi in zip(edges[:-1],edges[1:]):
+  mask=(p>=lo)&(p<(hi if hi<1 else hi+1e-12))
+  if mask.any():score+=mask.sum()/total*abs(float(y[mask].mean())-float(p[mask].mean()))
+ return float(score)
+def ece_top_label(y,p,bins=10):
+ confidence=p.max(axis=1);correct=(p.argmax(axis=1)==y).astype(float);return ece_binary(correct,confidence,bins)
 def binary_eval(rows,X,folds,label):
  reports=[]; yy=[];pp=[];bb=[]
  for n,tr,te,a,z in folds:
@@ -57,13 +65,13 @@ def binary_eval(rows,X,folds,label):
   yt=np.array([int(num(rows[i][label])) for i in tr]); y=np.array([int(num(rows[i][label])) for i in te])
   if len(np.unique(yt))<2:continue
   model=pipe("logistic").fit(X[tr],yt); classes=list(model.named_steps["model"].classes_);p=model.predict_proba(X[te])[:,classes.index(1)];base=np.full(len(y),yt.mean())
-  reports.append({"fold":n,"train_rows":len(tr),"test_rows":len(te),"test_start":a,"test_end":z,"model_brier":float(brier_score_loss(y,p)),"baseline_brier":float(brier_score_loss(y,base)),"model_log_loss":float(log_loss(y,p,labels=[0,1])),"baseline_log_loss":float(log_loss(y,base,labels=[0,1]))})
+  reports.append({"fold":n,"train_rows":len(tr),"test_rows":len(te),"test_start":a,"test_end":z,"model_brier":float(brier_score_loss(y,p)),"baseline_brier":float(brier_score_loss(y,base)),"model_log_loss":float(log_loss(y,p,labels=[0,1])),"baseline_log_loss":float(log_loss(y,base,labels=[0,1])),"model_ece_10":ece_binary(y,p),"baseline_ece_10":ece_binary(y,base)})
   yy.extend(y);pp.extend(p);bb.extend(base)
  if not reports:return {"status":"insufficient_evaluation_sample","folds":[]},None
  ids=[i for i,r in enumerate(rows) if num(r.get(label)) is not None]; yf=np.array([int(num(rows[i][label])) for i in ids])
  fitted=pipe("logistic").fit(X[ids],yf) if len(ids)>=MIN_TRAIN and len(np.unique(yf))==2 else None
  mb=brier_score_loss(yy,pp);bl=brier_score_loss(yy,bb);ml=log_loss(yy,pp,labels=[0,1]);ll=log_loss(yy,bb,labels=[0,1])
- return {"status":"evaluated","folds":reports,"oos_rows":len(yy),"model_brier":float(mb),"baseline_brier":float(bl),"model_log_loss":float(ml),"baseline_log_loss":float(ll),"adopt_candidate":bool(fitted is not None and mb<bl and ml<=ll)},fitted
+ return {"status":"evaluated","folds":reports,"oos_rows":len(yy),"model_brier":float(mb),"baseline_brier":float(bl),"model_log_loss":float(ml),"baseline_log_loss":float(ll),"model_ece_10":ece_binary(np.asarray(yy),np.asarray(pp)),"baseline_ece_10":ece_binary(np.asarray(yy),np.asarray(bb)),"beats_base_rate":bool(mb<bl and ml<=ll),"adopt_candidate":False,"adoption_blocker":"CANCHA Poisson v1 snapshot comparison and multi-window stability review still required"},fitted
 
 def result_eval(rows,X,folds):
  order=["A","D","H"]; reports=[]; yy=[];pp=[];bb=[]
@@ -76,13 +84,13 @@ def result_eval(rows,X,folds):
   for j,c in enumerate(classes):p[:,order.index(c)]=raw[:,j]
   counts=Counter(yt);base=np.tile([counts[c]/len(yt) for c in order],(len(te),1));yi=np.array([order.index(v) for v in y]);one=np.eye(3)[yi]
   mb=float(np.mean(np.sum((p-one)**2,axis=1)));bl=float(np.mean(np.sum((base-one)**2,axis=1)));ml=float(log_loss(y,p,labels=order));ll=float(log_loss(y,base,labels=order))
-  reports.append({"fold":n,"train_rows":len(tr),"test_rows":len(te),"test_start":a,"test_end":z,"model_brier":mb,"baseline_brier":bl,"model_log_loss":ml,"baseline_log_loss":ll,"accuracy":float(accuracy_score(y,model.predict(X[te])))})
+  reports.append({"fold":n,"train_rows":len(tr),"test_rows":len(te),"test_start":a,"test_end":z,"model_brier":mb,"baseline_brier":bl,"model_log_loss":ml,"baseline_log_loss":ll,"top_label_ece_10":ece_top_label(yi,p),"accuracy":float(accuracy_score(y,model.predict(X[te])))})
   yy.extend(yi);pp.extend(p);bb.extend(base)
  if not reports:return {"status":"insufficient_evaluation_sample","folds":[]},None
  ids=[i for i,r in enumerate(rows) if r.get("label_result") in order]; yf=[rows[i]["label_result"] for i in ids]
  fitted=pipe("logistic").fit(X[ids],yf) if len(ids)>=MIN_TRAIN and len(set(yf))==3 else None
  y=np.asarray(yy);p=np.asarray(pp);base=np.asarray(bb);one=np.eye(3)[y];mb=float(np.mean(np.sum((p-one)**2,axis=1)));bl=float(np.mean(np.sum((base-one)**2,axis=1)));ml=float(log_loss(y,p,labels=[0,1,2]));ll=float(log_loss(y,base,labels=[0,1,2]))
- return {"status":"evaluated","folds":reports,"oos_rows":len(y),"model_brier":mb,"baseline_brier":bl,"model_log_loss":ml,"baseline_log_loss":ll,"adopt_candidate":bool(fitted is not None and mb<bl and ml<=ll)},fitted
+ return {"status":"evaluated","folds":reports,"oos_rows":len(y),"model_brier":mb,"baseline_brier":bl,"model_log_loss":ml,"baseline_log_loss":ll,"top_label_ece_10":ece_top_label(y,p),"beats_base_rate":bool(mb<bl and ml<=ll),"adopt_candidate":False,"adoption_blocker":"CANCHA Poisson v1 snapshot comparison and multi-window stability review still required"},fitted
 
 def count_eval(rows,X,folds,label):
  reports=[];yy=[];pp=[]
@@ -100,7 +108,7 @@ def main():
  if not INPUT.exists():raise RuntimeError(f"Dataset not found: {INPUT}")
  with INPUT.open(newline="",encoding="utf-8") as f:rows=list(csv.DictReader(f))
  if not rows:raise RuntimeError("Dataset is empty")
- OUT.mkdir(parents=True,exist_ok=True);summary={"version":"cancha-ai-walkforward-v1","generated_at_utc":datetime.now(timezone.utc).isoformat(),"input_rows":len(rows),"minimum_train_rows":MIN_TRAIN,"minimum_eval_rows":MIN_EVAL,"competitions":{}};bundles={}
+ OUT.mkdir(parents=True,exist_ok=True);summary={"version":"cancha-ai-walkforward-v1","generated_at_utc":datetime.now(timezone.utc).isoformat(),"input_rows":len(rows),"minimum_train_rows":MIN_TRAIN,"minimum_eval_rows":MIN_EVAL,"competitions":{},"current_model_comparison":"CANCHA Poisson v1 snapshots not yet joined; no candidate is auto-adopted"};bundles={}
  for league in sorted({r["league_code"] for r in rows}):
   part=[r for r in rows if r["league_code"]==league];part.sort(key=lambda r:(r["match_date"],r.get("kickoff_time") or ""));names,X=make_features(part);folds=make_folds(part)
   entry={"rows":len(part),"dates":len({r["match_date"] for r in part}),"feature_count":len(names),"fold_count":len(folds),"markets":{}}
