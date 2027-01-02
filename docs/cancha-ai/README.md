@@ -70,3 +70,10 @@ Mostrar selección sugerida, probabilidad, rango de incertidumbre/confianza, tam
 - [ ] Modelos candidatos.
 - [ ] Automatización.
 - [ ] Integración web/Telegram.
+
+
+## Evaluación de modelos
+
+Consulta [MODEL_EVALUATION_V1.md](./MODEL_EVALUATION_V1.md) para el protocolo de Poisson, regresión logística, Gradient Boosting, validación walk-forward, métricas y reglas de adopción.
+
+La primera exportación real se ejecuta siguiendo [RUN_DATASET_EXPORT.md](./RUN_DATASET_EXPORT.md).
