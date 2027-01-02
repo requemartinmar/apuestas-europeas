@@ -240,7 +240,7 @@ def build_dataset(
         "team_alias_coverage_by_competition": {
             league: {
                 "unique_teams": len(teams),
-                "mapped_teams": sum((league, team.casefold()) in alias_map for team in teams),
+                "mapped_teams": sum((league, normalize_team_name(team)) in alias_map for team in teams),
                 "unmapped_teams": sorted(team for team in teams if (league, team.casefold()) not in alias_map),
             }
             for league, teams in sorted({
