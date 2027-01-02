@@ -63,7 +63,7 @@ Mapa verificado de IDs: 2 Champions League, 3 Europa League, 5 Nations League, 3
 
 ## Predicciones históricas
 
-`cancha_prediction_snapshots` contiene 264 snapshots en cinco competiciones. Los 264 se capturaron antes del kickoff; 218 están en estado SETTLED con `settled_at` y 46 siguen PENDING con `actual_payload` vacío. La muestra JSON confirma que el modelo actual guarda versión, probabilidades, xG, métricas de equipo y muestra de 12 partidos por lado. Para el backtesting hay que comprobar que la liquidación real está completa y que las etiquetas coinciden con el marcador oficial.
+`cancha_prediction_snapshots` contiene 264 snapshots en cinco competiciones. Los 264 se capturaron antes del kickoff; 218 están en estado SETTLED con `settled_at` y 46 siguen PENDING con `actual_payload` como objeto JSON vacío (`{}`). La muestra JSON confirma que el modelo actual guarda versión, probabilidades, xG, métricas de equipo y muestra de 12 partidos por lado. Para el backtesting hay que comprobar que la liquidación real está completa y que las etiquetas coinciden con el marcador oficial.
 
 ## Diseño del dataset sin leakage
 
@@ -77,14 +77,15 @@ Una fila de entrenamiento representa un partido y se construye con un corte temp
 
 ## Riesgos y límites detectados
 1. El volumen de Ligue 1, Champions y Nations League no permite prometer un modelo complejo independiente con la misma fiabilidad que las cuatro grandes ligas con tres temporadas.
-2. La tabla `player_match_stats` es demasiado pequeña y concentrada en dos fechas para ser la fuente principal. La tabla `open_matchday_player_match_stats` es la candidata prioritaria, pendiente de auditar su fuente, duplicados y cobertura por jugador.
+2. La tabla `player_match_stats` es demasiado pequeña y concentrada en dos fechas para ser la fuente principal. `open_matchday_player_match_stats` tiene 38.969 filas de la fuente `open-matchday`, 1.245 partidos y cobertura del 15-08-2026 al 01-01-2027; no presenta claves ausentes ni duplicados potenciales por (fixture_key, player_id), ni nulos en los campos básicos auditados. Aun así, hay que comprobar cobertura por jugador/mercado y la disponibilidad temporal de alineaciones.
 3. Los snapshots requieren validación temporal y de etiquetas antes del backtesting.
 4. No hay que mostrar una probabilidad como “confianza alta” solo por un porcentaje elevado. Deben evaluarse Brier score, log loss, calibración, cobertura y tamaño muestral.
 5. Los resultados del backtest deben ser cronológicos (entrenamiento en pasado, prueba en futuro); nada de partición aleatoria que mezcle futuro y pasado.
 
 ## Próxima fase
-1. Auditar claves, duplicados, fuentes, estado y fecha de captura de las tablas de jugadores y snapshots.
-2. Definir y materializar un dataset reproducible de características prepartido + etiquetas.
+1. [x] Auditar claves, duplicados, fuentes, estado y fecha de captura de las tablas de jugadores y snapshots.
+2. [x] Definir el contrato de un dataset reproducible de características prepartido + etiquetas (ver `DATASET_SPEC_V1.md`).
+3. Implementar exportador y pruebas; generar dataset y revisar informe de calidad.
 3. Construir baselines por competición: Poisson para goles, regresión logística/calibración para 1X2 y mercados binarios; después comparar con Gradient Boosting si hay muestra suficiente.
 4. Evaluar por temporadas y jornadas futuras simuladas.
 5. Entrenar modelos de estadísticas de equipo y jugador solo donde la cobertura lo permita.
