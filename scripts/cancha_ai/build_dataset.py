@@ -47,13 +47,19 @@ def as_number(value: Any) -> int | None:
     return number if number >= 0 else None
 
 
-def match_key(row: dict[str, Any]) -> tuple[str, str, str, str, str]:
+def team_identity(league: str, name: str, alias_map: dict[tuple[str, str], str]) -> str:
+    alias_id = alias_map.get((league, name.strip().casefold()))
+    return f"id:{alias_id}" if alias_id is not None else f"name:{name.strip().casefold()}"
+
+
+def match_key(row: dict[str, Any], alias_map: dict[tuple[str, str], str]) -> tuple[str, str, str, str, str]:
+    league = str(row.get("league_code") or "")
     return (
-        str(row.get("league_code") or ""),
+        league,
         str(row.get("season") or ""),
         str(row.get("match_date") or "")[:10],
-        str(row.get("home_team") or "").strip().casefold(),
-        str(row.get("away_team") or "").strip().casefold(),
+        team_identity(league, str(row.get("home_team") or ""), alias_map),
+        team_identity(league, str(row.get("away_team") or ""), alias_map),
     )
 
 
@@ -117,7 +123,11 @@ def team_features(history: list[dict[str, Any]], venue: str, cutoff: date, prefi
     return out
 
 
-def build_dataset(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+def build_dataset(
+    rows: list[dict[str, Any]],
+    alias_map: dict[tuple[str, str], str] | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    alias_map = alias_map or {}
     valid, invalid = [], 0
     seen: dict[tuple[str, str, str, str, str], dict[str, Any]] = {}
     duplicate_keys: list[tuple[str, str, str, str, str]] = []
@@ -125,7 +135,7 @@ def build_dataset(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dic
         if not valid_match(row):
             invalid += 1
             continue
-        key = match_key(row)
+        key = match_key(row, alias_map)
         if key in seen:
             if seen[key] != row:
                 duplicate_keys.append(key)
@@ -151,8 +161,8 @@ def build_dataset(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dic
 
         for row in batch:
             home, away = str(row["home_team"]).strip(), str(row["away_team"]).strip()
-            home_history = histories[(league, home.casefold())]
-            away_history = histories[(league, away.casefold())]
+            home_history = histories[(league, team_identity(league, home, alias_map))]
+            away_history = histories[(league, team_identity(league, away, alias_map))]
             features = {
                 "match_id_source": row.get("id"),
                 "league_code": league,
@@ -190,8 +200,8 @@ def build_dataset(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dic
         # Add the whole date batch only after feature generation for that date.
         for row in batch:
             league_key = str(row["league_code"])
-            histories[(league_key, str(row["home_team"]).strip().casefold())].append(team_record(row, "home"))
-            histories[(league_key, str(row["away_team"]).strip().casefold())].append(team_record(row, "away"))
+            histories[(league_key, team_identity(league_key, str(row["home_team"]), alias_map))].append(team_record(row, "home"))
+            histories[(league_key, team_identity(league_key, str(row["away_team"]), alias_map))].append(team_record(row, "away"))
 
     manifest = {
         "dataset_version": "cancha-matches-v1",
@@ -202,6 +212,18 @@ def build_dataset(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dic
         "invalid_rows": invalid,
         "duplicate_rows_ignored": len(rows) - invalid - len(valid),
         "conflicting_duplicate_keys": len(duplicate_keys),
+        "team_aliases_loaded": len(alias_map),
+        "team_alias_coverage_by_competition": {
+            league: {
+                "unique_teams": len(teams),
+                "mapped_teams": sum((league, team.casefold()) in alias_map for team in teams),
+                "unmapped_teams": sorted(team for team in teams if (league, team.casefold()) not in alias_map),
+            }
+            for league, teams in sorted({
+                league: {str(r[side]).strip() for r in valid if r["league_code"] == league for side in ("home_team", "away_team")}
+                for league in {str(r["league_code"]) for r in valid}
+            }.items())
+        },
         "rows_by_competition": dict(sorted(by_league.items())),
         "cutoff_rule": "same competition; prior match_date strictly less than target match_date; same-day matches excluded",
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
@@ -212,7 +234,43 @@ def build_dataset(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dic
     return output, manifest
 
 
+def fetch_rest_table(table: str, select: str) -> list[dict[str, Any]]:
+    if not API_KEY:
+        raise RuntimeError("Set SUPABASE_SERVICE_ROLE_KEY in the environment; never commit it.")
+    rows: list[dict[str, Any]] = []
+    offset = 0
+    while True:
+        query = urllib.parse.urlencode({"select": select, "limit": str(PAGE_SIZE), "offset": str(offset)})
+        request = urllib.request.Request(
+            f"{BASE_URL}/rest/v1/{table}?{query}",
+            headers={"apikey": API_KEY, "Authorization": f"Bearer {API_KEY}", "Accept": "application/json"},
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                page = json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            body = exc.read().decode("utf-8", errors="replace")
+            raise RuntimeError(f"Supabase REST request for {table} failed ({exc.code}): {body[:500]}") from exc
+        if not isinstance(page, list):
+            raise RuntimeError(f"Unexpected response from {table}.")
+        rows.extend(page)
+        if len(page) < PAGE_SIZE:
+            break
+        offset += PAGE_SIZE
+    return rows
+
+
+def fetch_alias_map() -> dict[tuple[str, str], str]:
+    aliases = fetch_rest_table("equipo_alias", "hist_league,hist_team,equipo_id")
+    return {
+        (str(row["hist_league"]), str(row["hist_team"]).strip().casefold()): str(row["equipo_id"])
+        for row in aliases
+        if row.get("hist_league") and row.get("hist_team") and row.get("equipo_id") is not None
+    }
+
+
 def fetch_all() -> list[dict[str, Any]]:
+    return fetch_rest_table("historical_matches", ",".join(SOURCE_COLUMNS))
     if not API_KEY:
         raise RuntimeError("Set SUPABASE_SERVICE_ROLE_KEY in the environment; never commit it.")
     rows: list[dict[str, Any]] = []
@@ -265,7 +323,8 @@ def write_outputs(dataset: list[dict[str, Any]], manifest: dict[str, Any]) -> No
 def main() -> int:
     try:
         rows = fetch_all()
-        dataset, manifest = build_dataset(rows)
+        aliases = fetch_alias_map()
+        dataset, manifest = build_dataset(rows, aliases)
         write_outputs(dataset, manifest)
         return 0
     except Exception as exc:
