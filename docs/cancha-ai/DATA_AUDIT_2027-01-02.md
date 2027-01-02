@@ -67,7 +67,7 @@ Mapa verificado de IDs: 2 Champions League, 3 Europa League, 5 Nations League, 3
 
 ## Auditoría de alias de equipos
 
-La tabla `equipo_alias` contiene 78 claves históricas únicas, pero su cobertura exacta frente a los nombres de `historical_matches` es incompleta: Bundesliga 18/23 equipos, Premier League 20/25, Serie A 20/24, LaLiga 20/26; Champions, Ligue 1 y Nations League no tienen coincidencias exactas en esta tabla. El exportador v1 agrupa por nombre exacto dentro de cada competición y no fuerza fusiones. Antes de entrenar modelos se debe resolver este punto con una tabla de normalización auditada por competición; de lo contrario, los cambios de nombre pueden fragmentar el historial de algunos equipos.
+La tabla `equipo_alias` contiene 78 claves históricas únicas, pero su cobertura exacta frente a los nombres de `historical_matches` es incompleta: Bundesliga 18/23 equipos, Premier League 20/25, Serie A 20/24, LaLiga 20/26; Champions, Ligue 1 y Nations League no tienen coincidencias exactas en esta tabla. El exportador v1 ya consulta `equipo_alias` y agrupa por `equipo_id` dentro de cada competición; cuando no existe alias, usa el nombre normalizado y lo registra como no mapeado en el manifiesto. Así se aprovechan los alias existentes sin inventar equivalencias. La cobertura restante se revisará en el informe generado antes del entrenamiento.
 
 ## Diseño del dataset sin leakage
 
