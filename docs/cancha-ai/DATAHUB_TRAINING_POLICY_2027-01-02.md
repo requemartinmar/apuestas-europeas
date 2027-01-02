@@ -6,14 +6,15 @@ Estado: incorporado al exportador de dataset en rama de desarrollo; pendiente de
 ## Qué se aprovecha
 
 - Solo las cinco ligas domésticas publicadas por el repositorio: Premier League (E0), LaLiga (SP1), Serie A (I1), Bundesliga (D1) y Ligue 1 (F1).
-- Solo temporadas hasta 2023/24 inclusive. Las temporadas 2024/25, 2025/26 y 2026/27 se excluyen de DataHub porque ya se compararon contra Supabase y no aportan partidos ni estadísticas nuevas.
+- Premier League, LaLiga, Serie A y Bundesliga: temporadas ausentes de Supabase según liga inclusive; desde 2024/25 ya están cubiertas por Supabase.
+- Ligue 1: temporadas hasta 2025/26 inclusive; Supabase solo dispone de 2026/27 para esta competición. La temporada 2026/27 de DataHub se excluye por estar ya cubierta.
 - Solo partidos con fecha válida, equipos identificados y marcador final válido. Los encuentros futuros, filas sin marcador y filas sin equipos quedan fuera.
 - Cada estadística se conserva por separado y solo si la fuente la proporciona: tiros, tiros a puerta, faltas, córneres, amarillas y rojas. Los nulos siguen siendo nulos; nunca se convierten en cero.
 - El histórico se usa para ampliar el entrenamiento y las variables de forma previa al partido dentro de la misma competición. No se mezclan ligas.
 
 ## Qué se descarta
 
-- Temporadas recientes duplicadas o ya cubiertas por Supabase.
+- Temporadas duplicadas o ya cubiertas por Supabase, según la cobertura específica de cada competición.
 - Filas sin marcador final, con fecha inválida o sin equipos.
 - El dataset de FIFA World Cup: no corresponde a una de las competiciones domésticas modeladas y tiene otra licencia/fuente.
 - Cualquier dato de jugadores, xG, alineaciones o eventos: el repositorio no los proporciona.
