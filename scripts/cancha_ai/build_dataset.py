@@ -361,8 +361,19 @@ def write_outputs(dataset: list[dict[str, Any]], manifest: dict[str, Any]) -> No
     print(json.dumps({"csv": str(csv_path), "manifest": str(manifest_path), "quality": str(quality_path), "rows": len(dataset)}, indent=2))
 
 
+def include_datahub_season(league: str, season: str) -> bool:
+    """Keep only seasons not already covered by Supabase in that competition."""
+    try:
+        season_start = int(str(season).split("/", 1)[0])
+    except (TypeError, ValueError):
+        return False
+    if league == "F1":
+        return season_start <= 2025  # Supabase only has Ligue 1 2026/27.
+    return league in {"E0", "SP1", "I1", "D1"} and season_start <= 2023
+
+
 def fetch_datahub_history() -> list[dict[str, Any]]:
-    """Fetch only pre-2024/25 seasons; recent seasons are already audited against Supabase."""
+    """Fetch only competition-seasons absent from Supabase; never duplicate recent coverage."""
     from import_datahub import discover_files, get_text, parse_csv
 
     rows: list[dict[str, Any]] = []
@@ -370,8 +381,7 @@ def fetch_datahub_history() -> list[dict[str, Any]]:
     for path in discover_files():
         parsed, _ = parse_csv(get_text(raw_base + path), path)
         for row in parsed:
-            season_start = int(str(row.get("season", "9999")).split("/", 1)[0])
-            if season_start <= 2023:
+            if include_datahub_season(str(row.get("league_code") or ""), str(row.get("season") or "")):
                 row["kickoff_time"] = None
                 rows.append(row)
     return rows
@@ -387,7 +397,7 @@ def main() -> int:
         aliases = fetch_alias_map()
         dataset, manifest = build_dataset(rows, aliases)
         manifest["datahub_historical_rows_added_to_memory_only"] = len(datahub_rows)
-        manifest["datahub_policy"] = "only seasons through 2023/24; recent seasons excluded after exact Supabase comparison; no database writes"
+        manifest["datahub_policy"] = "E0/SP1/I1/D1 through 2023/24 and F1 through 2025/26; competition-seasons already covered by Supabase excluded; no database writes"
         write_outputs(dataset, manifest)
         return 0
     except Exception as exc:
