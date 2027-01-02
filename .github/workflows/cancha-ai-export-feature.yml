@@ -28,8 +28,7 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           CANCHA_AI_OUTPUT_DIR: artifacts/cancha-ai
           CANCHA_AI_INCLUDE_DATAHUB: "true"
-        run: |
-          python scripts/cancha_ai/build_dataset.py
+        run: python scripts/cancha_ai/build_dataset.py
       - name: Build leakage-safe player dataset
         env:
           SUPABASE_URL: https://ieqwkcznmbvewtavbpbn.supabase.co
@@ -55,6 +54,14 @@ jobs:
           CANCHA_AI_PLAYER_MIN_PRIOR_APPS: "3"
           CANCHA_AI_PLAYER_FOLDS: "2"
         run: python scripts/cancha_ai/train_player_models.py
+      - name: Compare candidates against settled CANCHA Poisson v1 snapshots
+        env:
+          SUPABASE_URL: https://ieqwkcznmbvewtavbpbn.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          CANCHA_AI_DATASET: artifacts/cancha-ai/matches_dataset_v1.csv
+          CANCHA_AI_TRAIN_OUTPUT: artifacts/cancha-ai/training
+          CANCHA_AI_MIN_TRAIN_ROWS: "500"
+        run: python scripts/cancha_ai/compare_poisson_snapshots.py
       - name: Publish quality and model summary
         run: |
           python - <<'PY'
@@ -83,7 +90,12 @@ jobs:
               f"- Nulos: {json.dumps(quality['null_counts'], ensure_ascii=False)}",
               f"- Cobertura de etiquetas por competición: {json.dumps(quality['label_coverage_by_competition'], ensure_ascii=False)}",
           ]
-          summary = "\n".join(lines)
+          summary = "\\n".join(lines)
+          comparison = p / "training" / "poisson_v1_snapshot_comparison.json"
+          if comparison.exists():
+              lines.extend(["", "## Comparación contra CANCHA Poisson v1", ""])
+              lines.append("Informe completo: artifacts/cancha-ai/training/poisson_v1_snapshot_comparison.json")
+          summary = "\\n".join(lines)
           print(summary)
           Path("dataset-summary.md").write_text(summary, encoding="utf-8")
           PY
@@ -100,6 +112,7 @@ jobs:
             artifacts/cancha-ai/player_dataset_manifest.json
             artifacts/cancha-ai/training/player_walk_forward_metrics.json
             artifacts/cancha-ai/training/cancha_ai_player_models.joblib
+            artifacts/cancha-ai/training/poisson_v1_snapshot_comparison.json
           retention-days: 30
       - name: Remove match-level dataset from runner
         if: always()
