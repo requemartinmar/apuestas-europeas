@@ -2,6 +2,12 @@ name: CANCHA AI StatsBomb open-data audit
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - "feat/cancha-ai-model-*"
+    paths:
+      - "scripts/cancha_ai/statsbomb_open_data_audit.py"
+      - ".github/workflows/cancha-ai-statsbomb-audit.yml"
 
 permissions:
   contents: read
