@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from build_dataset import build_dataset, include_datahub_season
+from build_dataset import build_dataset, include_datahub_season, team_identity
 
 
 def row(mid, day, home, away, hg, ag, league="E0", season="2026/27", shots=10):
@@ -97,6 +97,11 @@ class DatasetBuilderTests(unittest.TestCase):
         target = next(item for item in dataset if item["match_id_source"] == 2)
         self.assertEqual(target["home_last5_n_games"], 1)
         self.assertEqual(target["home_last5_goals_for_avg"], 2)
+
+    def test_manual_aliases_join_variants_without_database_aliases(self):
+        self.assertEqual(team_identity("F1", "Paris SG", {}), team_identity("F1", "Paris Saint-Germain", {}))
+        self.assertEqual(team_identity("UNL", "Turkey", {}), team_identity("UNL", "Türkiye", {}))
+        self.assertEqual(team_identity("UNL", "Czech Republic", {}), team_identity("UNL", "Czechia", {}))
 
     def test_competitions_are_isolated(self):
         rows = [
