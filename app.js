@@ -27,7 +27,7 @@ async function loadCanchaData(){
   client.from('partidos').select('id,competid_id,temporada,jornada,fecha_utc,equipo_local_id,equipo_visitante_id,goles_local,goles_visitante,estado').gte('fecha_utc',iso(new Date(now.getTime()-86400000))).lt('fecha_utc',iso(end)).order('fecha_utc').limit(250),
   client.from('equipos').select('id,nombre,nombre_corto,escudo_url').limit(500),
   client.from('competiciones').select('id,nombre,pais,temporada_actual,activo').eq('activo',true).limit(100),
-  client.from('historical_matches').select('league_code,season,match_date,home_team,away_team,home_goals,away_goals,home_shots,away_shots,home_shots_on_target,away_shots_on_target,home_corners,away_corners,home_yellow,away_yellow,home_red,away_red').eq('season','2026/27').order('match_date',{ascending:false}).limit(5000),
+  client.from('historical_matches').select('league_code,season,match_date,home_team,away_team,home_goals,away_goals,home_shots,away_shots,home_shots_on_target,away_shots_on_target,home_corners,away_corners,home_yellow,away_yellow,home_red,away_red').in('season',['2024/25','2025/26','2026/27']).order('match_date',{ascending:false}).limit(5000),
   client.from('partidos').select('id,competid_id,temporada,jornada,fecha_utc,equipo_local_id,equipo_visitante_id,goles_local,goles_visitante,estado').eq('temporada','2026/27').eq('estado','FINISHED').not('goles_local','is',null).not('goles_visitante','is',null).order('fecha_utc',{ascending:true}).limit(3000),
   client.from('equipo_alias').select('equipo_id,hist_league,hist_team').limit(1000),
   playerAveragesPromise,
@@ -87,6 +87,11 @@ async function loadCanchaData(){
   return history.filter(h=>h.league_code===league&&h.home_goals!=null&&h.away_goals!=null&&Number.isFinite(Number(h.home_goals))&&Number.isFinite(Number(h.away_goals))&&Number.isInteger(Number(h.home_goals))&&Number.isInteger(Number(h.away_goals))&&Number(h.home_goals)>=0&&Number(h.away_goals)>=0&&new Date(h.match_date+'T23:59:59')<new Date(kickoff)&&[norm(h.home_team),norm(h.away_team)].some(n=>names.includes(n))).slice(0,12)
    .map(h=>({...h,_isHome:names.includes(norm(h.home_team))}));
  };
+ const byTeamAll=(team,compId,kickoff)=>{
+  const league=leagueCode[String(compId)],teamAliases=(aliasByTeam.get(String(team.id))||[]).filter(a=>a.hist_league===league).map(a=>norm(a.hist_team));
+  const names=[norm(team.nombre),norm(team.nombre_corto),...teamAliases].filter(Boolean);
+  return history.filter(h=>h.league_code===league&&h.home_goals!=null&&h.away_goals!=null&&new Date(h.match_date+'T23:59:59')<new Date(kickoff)&&[norm(h.home_team),norm(h.away_team)].some(n=>names.includes(n))).map(h=>({...h,_isHome:names.includes(norm(h.home_team))}));
+ };
  const resultRowsFor=(team,compId,kickoff)=>finished.filter(m=>
   String(m.competid_id)===String(compId)&&
   (String(m.equipo_local_id)===String(team.id)||String(m.equipo_visitante_id)===String(team.id))&&
@@ -121,7 +126,7 @@ async function loadCanchaData(){
  const fixtureInfo=fixtures.map(f=>{
   const h=teamById.get(String(f.equipo_local_id)),a=teamById.get(String(f.equipo_visitante_id)),c=compById.get(String(f.competid_id));
   if(!h||!a)return null;
-  return {raw:f,home:h,away:a,comp:c||{nombre:'Competición'},snapshot:snapshots.get(String(f.id)),recentH:recentFor(h,f.competid_id,f.fecha_utc),recentA:recentFor(a,f.competid_id,f.fecha_utc)};
+  return {raw:f,home:h,away:a,comp:c||{nombre:'Competición'},snapshot:snapshots.get(String(f.id)),recentH:recentFor(h,f.competid_id,f.fecha_utc),recentA:recentFor(a,f.competid_id,f.fecha_utc),historyH:byTeamAll(h,f.competid_id,f.fecha_utc),historyA:byTeamAll(a,f.competid_id,f.fecha_utc)};
  }).filter(Boolean);
  const selected=fixtureInfo[0];
  const makeMatch=x=>{
@@ -367,57 +372,83 @@ function renderAnalysis(x){
 }
 
 function renderBetTip(x,payload,met,odds){
- const home=x.recentH||{},away=x.recentA||{};
- const hv=home.values||[],av=away.values||[];
+ const home=x.recentH||{},away=x.recentA||{},hv=home.values||[],av=away.values||[];
  const sampleH=Number(home.n||0),sampleA=Number(away.n||0);
  const compId=Number(x.raw.competid_id),kickoff=new Date(x.raw.fecha_utc).getTime();
  const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\b(fc|cf|afc|club|football|de|del|the)\b/g,' ').replace(/[^a-z0-9]+/g,' ').trim();
- const targets=[{label:x.home.nombre||x.home.nombre_corto,names:[x.home.nombre,x.home.nombre_corto]},{label:x.away.nombre||x.away.nombre_corto,names:[x.away.nombre,x.away.nombre_corto]}];
- const players=(D._playerAverages||[]).filter(p=>(p.competition_id==null||Number(p.competition_id)===compId)&&p.player_name&&p.team_name&&new Date(p.last_match_at||0).getTime()<kickoff&&Number(p.games_l5)>=3&&Number(p.avg_minutes_l5)>=25&&targets.some(t=>t.names.some(n=>norm(n)===norm(p.team_name))));
- const playerRows=[];
+ const targets=[{label:x.home.nombre||x.home.nombre_corto,names:[x.home.nombre,x.home.nombre_corto],rows:x.historyH||[],recent:home},{label:x.away.nombre||x.away.nombre_corto,names:[x.away.nombre,x.away.nombre_corto],rows:x.historyA||[],recent:away}];
+ const valid=v=>v!==null&&v!==undefined&&Number.isFinite(Number(v));
+ const get=(r,side,key)=>{
+  const homeSide=side==='home';
+  if(key==='shots')return homeSide?r.home_shots:r.away_shots;
+  if(key==='sot')return homeSide?r.home_shots_on_target:r.away_shots_on_target;
+  if(key==='corners')return homeSide?r.home_corners:r.away_corners;
+  if(key==='cards'){const y=homeSide?r.home_yellow:r.away_yellow,red=homeSide?r.home_red:r.away_red;return valid(y)&&valid(red)?Number(y)+Number(red):null;}
+  if(key==='gf')return homeSide?r.home_goals:r.away_goals;
+  if(key==='ga')return homeSide?r.away_goals:r.home_goals;
+  return null;
+ };
+ const average=a=>a.length?a.reduce((v,n)=>v+n,0)/a.length:null;
+ const teamHistory=(idx,key)=>{
+  const own=targets[idx].rows.filter(r=>r._isHome===(idx===0)).map(r=>get(r,idx===0?'home':'away',key)).filter(valid).map(Number);
+  const oppRows=targets[1-idx].rows.filter(r=>r._isHome===(idx===1)).map(r=>get(r,idx===0?'home':'away',key)).filter(valid).map(Number);
+  return {own,opp:oppRows,all:[...own,...oppRows]};
+ };
  const defs=[
-  {field:'avg_shots_l5',hit:'hit_2plus_shots_l5',label:'2+ remates',kind:'shots',min:1.5},
-  {field:'avg_sot_l5',hit:'hit_1plus_sot_l5',label:'1+ remate a puerta',kind:'sot',min:.5},
-  {field:'avg_fouls_committed_l5',hit:'hit_2plus_fouls_l5',label:'2+ faltas cometidas',kind:'fouls',min:1.5},
-  {field:'avg_yellow_cards_l5',hit:'hit_1plus_card_l5',label:'1+ tarjeta',kind:'cards',min:.25}
+  {key:'shots',label:'remates',lines:[12.5,14.5,16.5,17.5],recentIndex:1},
+  {key:'sot',label:'tiros a puerta',lines:[2.5,3.5,4.5],recentIndex:2},
+  {key:'corners',label:'córners',lines:[3.5,4.5,5.5],recentIndex:3},
+  {key:'cards',label:'tarjetas',lines:[1.5,2.5,3.5],recentIndex:4}
  ];
- for(const d of defs)for(const p of players){
-  const avg=d.kind==='cards'?Number(p.total_cards_l5||0)/Math.max(1,Number(p.games_l5)):Number(p[d.field]);
-  const hits=Number(p[d.hit]);
-  if(Number.isFinite(avg)&&avg>=d.min&&Number.isFinite(hits)&&hits>=0){
-   const n=Number(p.games_l5),rate=hits/n;
-   if(rate>=.4)playerRows.push({player:p.player_name,team:p.team_name,label:d.label,avg,rate,hits,n,kind:d.kind});
+ const summary=[];
+ for(let ti=0;ti<2;ti++)for(const d of defs){
+  const h=teamHistory(ti,d.key),n=h.all.length;
+  if(n<12)continue;
+  const avg=average(h.all);if(avg==null)continue;
+  const viable=d.lines.filter(line=>avg>=line+.15).map(line=>({line,hit:h.all.filter(v=>v>line).length}));
+  if(!viable.length)continue;
+  const best=viable.sort((a,b)=>b.line-a.line)[0],rate=best.hit/n*100;
+  if(rate<60)continue;
+  const tier=n>=30&&rate>=70?'Tendencia alta':n>=18&&rate>=65?'Tendencia media':'Señal moderada';
+  summary.push({name:targets[ti].label+' · más de '+best.line.toFixed(1).replace('.',',')+' '+d.label,detail:Math.round(rate)+'% histórico ('+best.hit+'/'+n+') · media '+f(avg),tier,sort:rate+(Math.min(n,40)*.15)});
+ }
+ const goals=[];
+ for(let ti=0;ti<2;ti++){
+  const rows=targets[ti].rows;
+  for(const r of rows){
+   const gf=Number(get(r,r._isHome?'home':'away','gf')),ga=Number(get(r,r._isHome?'home':'away','ga'));
+   if(Number.isFinite(gf)&&Number.isFinite(ga))goals.push({gf,ga,total:gf+ga,btts:gf>0&&ga>0});
   }
  }
- playerRows.sort((a,b)=>b.rate-a.rate||b.avg-a.avg);
- const picks=playerRows.slice(0,4);
- const suggestions=[];
- if(hv[3]!=null&&av[3]!=null&&Number.isFinite(Number(hv[3]))&&Number.isFinite(Number(av[3]))){
-  const hc=Number(hv[3]),ac=Number(av[3]);
-  if(Math.abs(hc-ac)>=.6){const lead=hc>ac?targets[0].label:targets[1].label;const value=Math.max(hc,ac);suggestions.push({title:lead+' · córners',detail:'Media propia reciente: '+f(value)+' córners por partido (muestras: '+sampleH+' local / '+sampleA+' visitante).',pick:'Línea orientativa a estudiar: '+lead+' más de '+Math.max(1,Math.floor(value-1)) + ',5 córners.',strength:'Tendencia de equipo; no incluye córners concedidos del rival.'});}
-  else suggestions.push({title:'Córners · sin ventaja clara',detail:'Medias recientes: '+f(hc)+' local y '+f(ac)+' visitante.',pick:'No hay diferencia suficiente para elegir un equipo en este mercado.',strength:'Comparación basada en medias propias; muestra pequeña.'});
+ if(goals.length>=20){
+  for(const [name,fn] of [['Ambos equipos marcan',g=>g.btts],['Más de 1,5 goles',g=>g.total>1.5],['Más de 2,5 goles',g=>g.total>2.5],['Más de 3,5 goles',g=>g.total>3.5]]){
+   const hits=goals.filter(fn).length,rate=hits/goals.length*100;
+   if(rate>=60)summary.push({name,detail:Math.round(rate)+'% histórico ('+hits+'/'+goals.length+')',tier:'Frecuencia histórica',sort:rate+Math.min(goals.length,40)*.15});
+  }
  }
- if(picks.length)picks.forEach(p=>{const team=targets.find(t=>t.names.some(n=>norm(n)===norm(p.team)))?.label||p.team;suggestions.push({title:p.player+' · '+p.label,detail:team+' · media '+f(p.avg)+' por partido · '+p.hits+'/'+p.n+' partidos ('+Math.round(p.rate*100)+'%).',pick:'Mercado individual a considerar: '+p.label+'.',strength:'Muestra individual de últimos partidos; comprobar titularidad y minutos.'});});
- const teamCards=[{name:targets[0].label,value:hv[4],n:sampleH},{name:targets[1].label,value:av[4],n:sampleA}].filter(z=>z.value!=null);
- if(teamCards.length===2){const lead=teamCards.slice().sort((a,b)=>Number(b.value)-Number(a.value))[0];suggestions.push({title:'Tarjetas · '+lead.name,detail:'Media reciente de '+f(lead.value)+' tarjetas por partido, frente a '+f(teamCards.find(z=>z!==lead).value)+' del rival.',pick:'Tendencia disciplinaria del equipo; no permite atribuir tarjetas o faltas a un defensa concreto.',strength:'Media de equipo, no estadística individual.'});}
- const summary=[];
- const addTeamLine=(team,avg,label,line,min,n)=>{
-  if(avg!=null&&Number.isFinite(Number(avg))&&Number(avg)>=min&&n>=3)summary.push({name:team+' · '+label+' más de '+line,detail:'Media '+f(avg)+' · '+n+' partidos'});
- };
- addTeamLine(targets[0].label,hv[1],'remates','17,5',18,sampleH);
- addTeamLine(targets[1].label,av[1],'remates','17,5',18,sampleA);
- addTeamLine(targets[0].label,hv[2],'tiros a puerta','2,5',3,sampleH);
- addTeamLine(targets[1].label,av[2],'tiros a puerta','2,5',3,sampleA);
- addTeamLine(targets[0].label,hv[3],'córners','5,5',6,sampleH);
- addTeamLine(targets[1].label,av[3],'córners','5,5',6,sampleA);
- picks.forEach(p=>summary.push({name:p.player+' · '+p.label,detail:p.team+' · '+f(p.avg)+' por partido · '+p.hits+'/'+p.n+' ('+Math.round(p.rate*100)+'%)'}));
- const btts=Number(met.btts_pct),over25=Number(met.over_2_5_pct);
- if(met.btts_pct!=null&&Number.isFinite(btts)&&btts>=55)summary.push({name:'Ambos equipos marcan',detail:'Modelo CANCHA '+f(btts)+'%'});
- if(met.over_2_5_pct!=null&&Number.isFinite(over25)&&over25>=55)summary.push({name:'Más de 2,5 goles',detail:'Modelo CANCHA '+f(over25)+'%'});
- let html='<section class="bet-tip bet-tip-summary" style="margin-top:16px;padding:14px;border:1px solid var(--line);border-radius:12px;background:rgba(30,45,58,.35)"><h3>🤖 Tips IA · mercados a estudiar</h3>';
- if(summary.length)html+='<ul class="ck">'+summary.map(v=>'<li><span><b>'+e(v.name)+'</b>'+(v.detail?'<small class="hint"> · '+e(v.detail)+'</small>':'')+'</span></li>').join('')+'</ul>';
- else html+='<p class="hint">No hay tendencias con muestra suficiente para proponer mercados en este partido.</p>';
- html+='<p class="hint">Sugerencias estadísticas, no garantías. Revisar alineaciones, minutos, rival y cuota. Las líneas derivadas de medias son orientativas; las frecuencias individuales se muestran cuando están disponibles.</p></section>';
+ const players=(D._playerAverages||[]).filter(p=>(p.competition_id==null||Number(p.competition_id)===compId)&&p.player_name&&p.team_name&&new Date(p.last_match_at||0).getTime()<kickoff&&Number(p.games_l5)>=3&&Number(p.avg_minutes_l5)>=25&&targets.some(t=>t.names.some(n=>norm(n)===norm(p.team_name))));
+ const playerRows=[];
+ const defsPlayer=[
+  {field:'avg_shots_l5',hit:'hit_2plus_shots_l5',label:'2+ remates',min:1.5},
+  {field:'avg_sot_l5',hit:'hit_1plus_sot_l5',label:'1+ tiro a puerta',min:.5},
+  {field:'avg_fouls_committed_l5',hit:'hit_2plus_fouls_l5',label:'2+ faltas',min:1.5},
+  {field:'avg_yellow_cards_l5',hit:'hit_1plus_card_l5',label:'1+ tarjeta',min:.25}
+ ];
+ for(const d of defsPlayer)for(const p of players){
+  const avg=d.field==='avg_yellow_cards_l5'?Number(p.total_cards_l5||0)/Math.max(1,Number(p.games_l5)):Number(p[d.field]),hits=Number(p[d.hit]),n=Number(p.games_l5);
+  if(Number.isFinite(avg)&&avg>=d.min&&Number.isFinite(hits)&&hits>=0&&n>=3&&hits/n>=.4)playerRows.push({player:p.player_name,team:p.team_name,label:d.label,avg,rate:hits/n,hits,n});
+ }
+ playerRows.sort((a,b)=>b.rate-a.rate||b.avg-a.avg);
+ playerRows.slice(0,4).forEach(p=>summary.push({name:p.player+' · '+p.label,detail:p.team+' · '+f(p.avg)+' por partido · '+p.hits+'/'+p.n+' ('+Math.round(p.rate*100)+'%)',tier:'Tendencia individual',sort:p.rate*100+10}));
+ const btts=Number(met.btts_pct),over15=Number(met.over_1_5_pct),over25=Number(met.over_2_5_pct);
+ for(const [name,value] of [['Ambos marcan · modelo CANCHA',btts],['Más de 1,5 goles · modelo CANCHA',over15],['Más de 2,5 goles · modelo CANCHA',over25]]){
+  if(Number.isFinite(value)&&value>=60)summary.push({name,detail:'Proyección '+f(value)+'% · muestra '+Number(payload.sample?.home||0)+' local / '+Number(payload.sample?.away||0)+' visitante',tier:'Modelo',sort:value});
+ }
+ summary.sort((a,b)=>b.sort-a.sort);
+ let html='<section class="bet-tip bet-tip-summary" style="margin-top:16px;padding:14px;border:1px solid var(--line);border-radius:12px;background:rgba(30,45,58,.35)"><h3>🤖 Tips IA · predicción estadística</h3><p class="hint">Cruce de histórico de la competición (hasta 3 temporadas), rendimiento reciente, rival y modelo CANCHA. Se muestran frecuencias observadas cuando hay muestra suficiente.</p>';
+ if(summary.length)html+='<ol class="ck">'+summary.slice(0,8).map(v=>'<li><span><b>'+e(v.name)+'</b><br><small class="hint">'+e(v.detail)+' · '+e(v.tier)+'</small></span></li>').join('')+'</ol>';
+ else html+='<p class="hint">No hay líneas con respaldo estadístico suficiente en el histórico disponible. No se fuerzan recomendaciones.</p>';
+ html+='<p class="hint">Las frecuencias describen partidos anteriores, no garantizan el resultado futuro. Los históricos de cada competición se mantienen separados; los mercados individuales solo aparecen si hay datos verificables del jugador.</p></section>';
  return html;
 }
 function renderFeat(filter=''){
