@@ -3,10 +3,20 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from statsbomb_open_data_audit import compare_with_supabase, summarize_events, summarize_lineups
+from statsbomb_open_data_audit import compare_with_supabase, match_key, normalize_season, summarize_events, summarize_lineups
 
 
 class StatsBombAuditTests(unittest.TestCase):
+    def test_statsbomb_season_label_is_normalized_for_matching(self):
+        self.assertEqual(normalize_season("2020/2021"), "2020/21")
+        aliases = {("SP1", "atleticodemadrid"): "club-1"}
+        key = match_key({
+            "league_code": "SP1", "season": "2020/2021", "match_date": "2021-01-01",
+            "home_team": "Atlético de Madrid", "away_team": "Sevilla FC",
+        }, aliases)
+        self.assertEqual(key[:3], ("SP1", "2020/21", "2021-01-01"))
+        self.assertEqual(key[3], "id:club-1")
+
     def test_event_summary_extracts_shots_xg_goals_fouls_cards_and_players(self):
         events = [
             {"type": {"name": "Shot"}, "player": {"id": 10}, "shot": {"statsbomb_xg": 0.4, "outcome": {"name": "Goal"}}},
