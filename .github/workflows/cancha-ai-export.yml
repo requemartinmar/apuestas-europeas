@@ -2,6 +2,9 @@ name: CANCHA AI historical dataset export
 
 on:
   workflow_dispatch:
+  schedule:
+    # Después de la sincronización nocturna de partidos y estadísticas.
+    - cron: "30 0 * * *"
 
 permissions:
   contents: read
@@ -11,11 +14,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: feat/cancha-ai-model-20270102
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.11"
       - name: Build historical dataset
@@ -26,7 +29,17 @@ jobs:
           CANCHA_AI_INCLUDE_DATAHUB: "true"
         run: |
           python scripts/cancha_ai/build_dataset.py
-      - name: Publish quality summary only
+      - name: Install pinned ML dependencies
+        run: python -m pip install -r scripts/cancha_ai/requirements-cancha-ai.txt
+      - name: Train and evaluate competition models
+        env:
+          CANCHA_AI_DATASET: artifacts/cancha-ai/matches_dataset_v1.csv
+          CANCHA_AI_TRAIN_OUTPUT: artifacts/cancha-ai/training
+          CANCHA_AI_MIN_TRAIN_ROWS: "500"
+          CANCHA_AI_MIN_EVAL_ROWS: "100"
+          CANCHA_AI_WALK_FORWARD_FOLDS: "3"
+        run: python scripts/cancha_ai/train_models.py
+      - name: Publish quality and model summary
         run: |
           python - <<'PY'
           import json
@@ -61,12 +74,14 @@ jobs:
       - name: Upload aggregate audit only (never upload match-level CSV)
         uses: actions/upload-artifact@v4
         with:
-          name: cancha-ai-dataset-audit
+          name: cancha-ai-trained-models-and-audit
           path: |
             dataset-summary.md
             artifacts/cancha-ai/dataset_manifest.json
             artifacts/cancha-ai/data_quality_report.json
-          retention-days: 7
+            artifacts/cancha-ai/training/walk_forward_metrics.json
+            artifacts/cancha-ai/training/cancha_ai_models.joblib
+          retention-days: 30
       - name: Remove match-level dataset from runner
         if: always()
         run: rm -f artifacts/cancha-ai/matches_dataset_v1.csv
