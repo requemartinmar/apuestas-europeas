@@ -199,16 +199,23 @@ async function fetchTodayResults(){
  const today=madridDateKey(new Date());
  const start=madridMidnightUtc(today),end=madridMidnightUtc((()=>{const [y,m,d]=today.split('-').map(Number);return new Date(Date.UTC(y,m-1,d+1)).toISOString().slice(0,10);})());
  const matchesRes=await client.from('partidos')
-  .select('id,fecha_utc,jornada,estado,equipo_local:equipos!partidos_equipo_local_id_fkey(nombre),equipo_visitante:equipos!partidos_equipo_visitante_id_fkey(nombre),competicion:competiciones!partidos_competid_id_fkey(nombre)')
+  .select('id,fecha_utc,jornada,estado,goles_local,goles_visitante,equipo_local:equipos!partidos_equipo_local_id_fkey(nombre),equipo_visitante:equipos!partidos_equipo_visitante_id_fkey(nombre),competicion:competiciones!partidos_competid_id_fkey(nombre)')
   .gte('fecha_utc',start.toISOString()).lt('fecha_utc',end.toISOString())
   .order('fecha_utc',{ascending:true}).limit(500);
  if(matchesRes.error)throw matchesRes.error;
- return {rows:matchesRes.data||[]};
+ const rows=matchesRes.data||[];
+ const finished=rows.filter(m=>['FINISHED','FT','AET','PEN','FINALIZADO','FINAL'].includes(String(m.estado||'').toUpperCase())&&m.goles_local!=null&&m.goles_visitante!=null);
+ let goals=[];
+ if(finished.length){
+  const eventsRes=await client.from('partido_eventos').select('partido_id,jugador,equipo,minuto,tipo,detalle').in('partido_id',finished.map(m=>m.id)).or('tipo.ilike.%goal%,tipo.ilike.%gol%').order('minuto',{ascending:true});
+  if(!eventsRes.error)goals=eventsRes.data||[];
+ }
+ return {rows,goals};
 }
 function renderTodayResults(result,updatedAt){
  const list=document.getElementById('today-results-list'),filter=document.getElementById('today-results-filter');
  if(!list||!filter)return;
- const rows=result?.rows||[];
+ const rows=result?.rows||[],goals=result?.goals||[];
  const name=v=>Array.isArray(v)?(v[0]?.nombre||''):v?.nombre||'';
  const leagues=[...new Set(rows.map(m=>name(m.competicion)||'Otras competiciones'))].sort((a,b)=>a.localeCompare(b,'es'));
  const previous=filter.value||'ALL';
@@ -220,7 +227,7 @@ function renderTodayResults(result,updatedAt){
  const status=m=>{
   const s=String(m.estado||'').toUpperCase();
   if(live.has(s))return {label:s==='PAUSED'||s==='HT'||s==='HALFTIME'?'DESCANSO':'EN DIRECTO',cls:'live'};
-  if(finished.has(s))return {label:'FINALIZADO',cls:'finished'};
+  if(finished.has(s)||s==='FINALIZADO'||s==='FINAL')return {label:'FINALIZADO',cls:'finished'};
   if(s==='POSTPONED')return {label:'APLAZADO',cls:'other'};
   if(s==='CANCELLED'||s==='ABANDONED')return {label:'CANCELADO',cls:'other'};
   return {label:'PENDIENTE',cls:'pending'};
@@ -232,7 +239,11 @@ function renderTodayResults(result,updatedAt){
   const jornadaLabel=jornadas.length===1?' · Jornada '+e(jornadas[0]):jornadas.length>1?' · '+jornadas.length+' jornadas':'';
   const items=matches.map(m=>{
    const h=name(m.equipo_local)||'Local',a=name(m.equipo_visitante)||'Visitante',s=status(m);
-   return '<article class="today-fixture"><div class="today-fixture-main"><div class="today-fixture-teams">'+e(h)+' <span class="today-dash">—</span> '+e(a)+'</div><div class="today-fixture-meta"><span class="today-status '+s.cls+'">'+s.label+'</span></div></div><div class="today-fixture-side"><span class="today-fixture-time">'+timeFmt.format(new Date(m.fecha_utc))+'</span><span class="today-fixture-round">'+(m.jornada!=null?'J'+e(m.jornada):'')+'</span></div></article>';
+   const isFinished=s.cls==='finished'&&m.goles_local!=null&&m.goles_visitante!=null;
+   const score=isFinished?'<strong class="today-fixture-score">'+Number(m.goles_local)+' - '+Number(m.goles_visitante)+'</strong>':'<span class="today-fixture-time">'+timeFmt.format(new Date(m.fecha_utc))+'</span>';
+   const scorers=isFinished?goals.filter(g=>String(g.partido_id)===String(m.id)&&g.jugador).map(g=>e(g.jugador)+(g.minuto!=null?' ('+Number(g.minuto)+'\')':'')).join(' · '):'';
+   const scorerLine=scorers?'<div class="today-fixture-scorers">⚽ '+scorers+'</div>':'';
+   return '<article class="today-fixture"><div class="today-fixture-main"><div class="today-fixture-teams">'+e(h)+' <span class="today-dash">—</span> '+e(a)+'</div><div class="today-fixture-meta"><span class="today-status '+s.cls+'">'+s.label+'</span></div>'+scorerLine+'</div><div class="today-fixture-side">'+score+'<span class="today-fixture-round">'+(m.jornada!=null?'J'+e(m.jornada):'')+'</span></div></article>';
   }).join('');
   return '<details class="today-league"'+(index===0?'':'')+'><summary><span class="today-league-name">🏆 '+e(league)+'</span><span class="today-league-count">'+matches.length+' partidos'+jornadaLabel+'</span><span class="today-league-chevron">⌄</span></summary><div class="today-league-matches">'+items+'</div></details>';
  }).join('');
@@ -329,13 +340,13 @@ function renderAnalysis(x){
   const xg=payload.lambda_home!=null&&payload.lambda_away!=null?Number(payload.lambda_home).toFixed(2)+' – '+Number(payload.lambda_away).toFixed(2):'—';
   const when=new Intl.DateTimeFormat('es-ES',{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Madrid'}).format(new Date(x.raw.fecha_utc));
   $('match').innerHTML=`<div class="mh"><span>${ic('ball')} ${e(x.comp?.nombre||'Competición')} · Jornada ${e(x.raw.jornada??'—')}</span><span>● ${e(when)}</span></div><div class="vs">${side(h,'',x.recentH.results)}<span class="vsx">VS</span>${side(a,'r',x.recentA.results)}</div><div class="mi"><div class="l">Clasificación<b>${h.pos==='—'?'Sin datos':'#'+h.pos+' · '+h.pts+' pts'}</b>Racha<b style="margin:0">${e(h.streak)}</b></div><div class="sc"><small style="color:#fff;font-weight:600">Marcador probable</small><b>${e(score)}</b><small>xG estimado · forma reciente: ${e(xg)}</small></div><div class="l r">Clasificación<b>${a.pos==='—'?'Sin datos':'#'+a.pos+' · '+a.pts+' pts'}</b>Racha<b style="margin:0">${e(a.streak)}</b></div></div>${playerTrendsMarkup(x)}`;
-  $('match').innerHTML+=renderBetTip(x,payload,met,[]);
   const vals=(id,arr)=>{const v=arr?.values||[];return `<div><h4>${cr(id,24)}${e(T(id)[0])}</h4><div class="met">${D.metrics.map((k,i)=>`<div><small>${e(k)}</small><b>${f(v[i])}</b></div>`).join('')}</div></div>`;};
   $('recent').innerHTML=`<h3>${ic('bars')}Estadísticas de equipo · hasta 12 partidos <span class="unit">· media por partido</span></h3><p class="hint">Remates y demás medias por equipo. Muestra disponible: ${x.recentH.n} partidos del local · ${x.recentA.n} del visitante. Solo se usan datos históricos de la misma competición y temporada.</p><div class="rs">${vals(homeId,x.recentH)}${vals(awayId,x.recentA)}</div>`;
   const pred=x.snapshot?{p1:met.home_win_pct,px:met.draw_pct,p2:met.away_win_pct,o15:met.over_1_5_pct,o25:met.over_2_5_pct,btts:met.btts_pct,conf:(payload.sample?.home>=5&&payload.sample?.away>=5)?'Según muestra histórica':'Muestra limitada'}:null;
   $('pred').innerHTML=pred?`<h3>${ic('chart')}Predicciones CANCHA</h3><div class="x3"><div class="o"><small>1 · Local</small><b>${f(pred.p1)}%</b>${bar(pred.p1)}</div><div class="o"><small>X · Empate</small><b>${f(pred.px)}%</b>${bar(pred.px)}</div><div class="o"><small>2 · Visitante</small><b>${f(pred.p2)}%</b>${bar(pred.p2)}</div></div>${row('+1,5 goles',pred.o15)}${row('+2,5 goles',pred.o25)}${row('Ambos marcan',pred.btts)}<div class="cf">${ic('shield')}Confianza: ${e(pred.conf)}</div>`:`<h3>${ic('chart')}Predicciones CANCHA</h3><p class="hint">Este partido no tiene una predicción guardada y validada. No mostramos porcentajes inventados.</p>`;
   const recentMetricCards=(team,values)=>{const specs=[['Goles',0,'⚽'],['Remates',1,'🥅'],['A puerta',2,'🎯'],['Córners',3,'🚩'],['Tarjetas',4,'🟨']];return '<div class="recent-team-metrics"><h4>'+cr('T'+team.id,22)+e(team.nombre||team.nombre_corto)+'</h4><div class="recent-metric-grid">'+specs.map(([label,index,icon])=>'<div class="recent-metric"><span>'+icon+' '+label+'</span><b>'+f(values?.[index])+'</b></div>').join('')+'</div></div>';};
   $('pred').innerHTML+='<section class="prediction-recent"><h3>'+ic('activity')+'Estadísticas reales · muestra reciente</h3><p class="hint">Media por partido sobre hasta 12 encuentros de la temporada 2026/27, con ponderación de localía igual que el análisis de Telegram. La muestra efectiva se indica por equipo.</p><div class="prediction-recent-grid">'+recentMetricCards(x.home,x.recentH.values)+recentMetricCards(x.away,x.recentA.values)+'</div></section>';
+  $('pred').innerHTML+=renderBetTip(x,payload,met,[]);
   const keys=[];
   if(x.snapshot){
     const sh=Number(payload.sample?.home||0),sa=Number(payload.sample?.away||0);
@@ -389,15 +400,9 @@ function renderBetTip(x,payload,met,odds){
  if(picks.length)picks.forEach(p=>{const team=targets.find(t=>t.names.some(n=>norm(n)===norm(p.team)))?.label||p.team;suggestions.push({title:p.player+' · '+p.label,detail:team+' · media '+f(p.avg)+' por partido · '+p.hits+'/'+p.n+' partidos ('+Math.round(p.rate*100)+'%).',pick:'Mercado individual a considerar: '+p.label+'.',strength:'Muestra individual de últimos partidos; comprobar titularidad y minutos.'});});
  const teamCards=[{name:targets[0].label,value:hv[4],n:sampleH},{name:targets[1].label,value:av[4],n:sampleA}].filter(z=>z.value!=null);
  if(teamCards.length===2){const lead=teamCards.slice().sort((a,b)=>Number(b.value)-Number(a.value))[0];suggestions.push({title:'Tarjetas · '+lead.name,detail:'Media reciente de '+f(lead.value)+' tarjetas por partido, frente a '+f(teamCards.find(z=>z!==lead).value)+' del rival.',pick:'Tendencia disciplinaria del equipo; no permite atribuir tarjetas o faltas a un defensa concreto.',strength:'Media de equipo, no estadística individual.'});}
- const enough=sampleH>=3&&sampleA>=3;
- let html='<section class="bet-tip" style="margin-top:16px;padding:14px;border:1px solid #2d8a50;border-radius:12px;background:rgba(12,35,39,.65)"><h3>🎯 Tip de apuesta CANCHA · lectura estadística</h3>';
- if(!enough)html+='<p><b>Muestra limitada.</b> Hay '+sampleH+' partidos del local y '+sampleA+' del visitante. Las tendencias se muestran como referencia, sin convertirlas en picks firmes.</p>';
- html+='<p class="hint">CANCHA prioriza tendencias observadas en los equipos y jugadores, no exige encontrar una cuota para describir un mercado. Cada media y frecuencia procede de la muestra indicada.</p>';
- if(!suggestions.length)html+='<p>No hay estadísticas recientes suficientes de córners, tarjetas o jugadores para proponer mercados de este encuentro. No se inventan picks.</p>';
- else html+='<div class="bet-tip-list">'+suggestions.map((s,i)=>'<article style="padding:10px 0;border-top:1px solid var(--line)"><b>'+e((i+1)+'. '+s.title)+'</b><p>'+e(s.detail)+'</p><p><b>'+e(s.pick)+'</b></p><small class="hint">'+e(s.strength)+'</small></article>').join('')+'</div>';
  const summary=[];
  const addTeamLine=(team,avg,label,line,min,n)=>{
-  if(avg!=null&&Number.isFinite(Number(avg))&&Number(avg)>=min&&n>=3)summary.push({name:team+' · '+label+' más de '+line,why:'Media reciente '+f(avg)+' por partido · muestra '+n+'.',note:'Línea orientativa derivada de la media; no equivale a una frecuencia de acierto.'});
+  if(avg!=null&&Number.isFinite(Number(avg))&&Number(avg)>=min&&n>=3)summary.push({name:team+' · '+label+' más de '+line,detail:'Media '+f(avg)+' · '+n+' partidos'});
  };
  addTeamLine(targets[0].label,hv[1],'remates','17,5',18,sampleH);
  addTeamLine(targets[1].label,av[1],'remates','17,5',18,sampleA);
@@ -405,17 +410,16 @@ function renderBetTip(x,payload,met,odds){
  addTeamLine(targets[1].label,av[2],'tiros a puerta','2,5',3,sampleA);
  addTeamLine(targets[0].label,hv[3],'córners','5,5',6,sampleH);
  addTeamLine(targets[1].label,av[3],'córners','5,5',6,sampleA);
+ picks.forEach(p=>summary.push({name:p.player+' · '+p.label,detail:p.team+' · '+f(p.avg)+' por partido · '+p.hits+'/'+p.n+' ('+Math.round(p.rate*100)+'%)'}));
  const btts=Number(met.btts_pct),over25=Number(met.over_2_5_pct);
- if(met.btts_pct!=null&&Number.isFinite(btts)&&btts>=55)summary.push({name:'Ambos equipos marcan',why:'Probabilidad del modelo CANCHA: '+f(btts)+'% · muestra del modelo '+Number(payload.sample?.home||0)+' local / '+Number(payload.sample?.away||0)+' visitante.',note:'Estimación del modelo, no frecuencia observada de una línea de cuota.'});
- if(met.over_2_5_pct!=null&&Number.isFinite(over25)&&over25>=55)summary.push({name:'Más de 2,5 goles',why:'Probabilidad del modelo CANCHA: '+f(over25)+'% · muestra del modelo '+Number(payload.sample?.home||0)+' local / '+Number(payload.sample?.away||0)+' visitante.',note:'Estimación del modelo, no garantía.'});
- html+='<section class="bet-tip-summary" style="margin-top:14px;padding:12px;border:1px solid var(--line);border-radius:10px;background:rgba(30,45,58,.35)"><h3>📋 Resumen CANCHA · mercados a estudiar</h3><p class="hint">Selección rápida de las tendencias anteriores y de las proyecciones del modelo. Solo aparecen mercados que superan los umbrales de referencia.</p>';
- if(summary.length)html+='<ul class="ck">'+summary.map(s=>'<li><span><b>'+e(s.name)+'</b><br>'+e(s.why)+'<br><small class="hint">'+e(s.note)+'</small></span></li>').join('')+'</ul>';
- else html+='<p>No hay medias o proyecciones suficientemente favorables para resumir mercados en este partido. No se fuerzan selecciones.</p>';
- html+='<p class="hint">No combinar automáticamente todos los mercados: revisar alineaciones, minutos, rival y cuota. Las medias de remates, tiros a puerta y córners no demuestran por sí solas que se supere una línea.</p></section>';
- html+='<p class="hint">Esto es una lectura de tendencias, no una garantía. Para recomendar líneas exactas de 2+ faltas, tarjetas o córners se necesita la frecuencia histórica de esa línea y, cuando proceda, la cuota disponible.</p></section>';
+ if(met.btts_pct!=null&&Number.isFinite(btts)&&btts>=55)summary.push({name:'Ambos equipos marcan',detail:'Modelo CANCHA '+f(btts)+'%'});
+ if(met.over_2_5_pct!=null&&Number.isFinite(over25)&&over25>=55)summary.push({name:'Más de 2,5 goles',detail:'Modelo CANCHA '+f(over25)+'%'});
+ let html='<section class="bet-tip bet-tip-summary" style="margin-top:16px;padding:14px;border:1px solid var(--line);border-radius:12px;background:rgba(30,45,58,.35)"><h3>🤖 Tips IA · mercados a estudiar</h3>';
+ if(summary.length)html+='<ul class="ck">'+summary.map(v=>'<li><span><b>'+e(v.name)+'</b>'+(v.detail?'<small class="hint"> · '+e(v.detail)+'</small>':'')+'</span></li>').join('')+'</ul>';
+ else html+='<p class="hint">No hay tendencias con muestra suficiente para proponer mercados en este partido.</p>';
+ html+='<p class="hint">Sugerencias estadísticas, no garantías. Revisar alineaciones, minutos, rival y cuota. Las líneas derivadas de medias son orientativas; las frecuencias individuales se muestran cuando están disponibles.</p></section>';
  return html;
 }
-
 function renderFeat(filter=''){
   const entries=D.featured.map((x,idx)=>({x,idx})).filter(({x})=>{
     const hay=(x[0]+' '+T(x[2])[0]+' '+T(x[3])[0]).toLowerCase();
