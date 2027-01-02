@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from build_dataset import build_dataset
+from build_dataset import build_dataset, include_datahub_season
 
 
 def row(mid, day, home, away, hg, ag, league="E0", season="2026/27", shots=10):
@@ -66,6 +66,15 @@ class DatasetBuilderTests(unittest.TestCase):
         target = next(item for item in dataset if item["match_id_source"] == 2)
         self.assertEqual(target["home_last5_fouls_avg"], 11)
         self.assertEqual(target["home_last5_fouls_n"], 1)
+
+    def test_datahub_season_filter_uses_supabase_coverage_per_league(self):
+        self.assertTrue(include_datahub_season("E0", "2023/24"))
+        self.assertFalse(include_datahub_season("E0", "2024/25"))
+        self.assertTrue(include_datahub_season("F1", "2024/25"))
+        self.assertTrue(include_datahub_season("F1", "2025/26"))
+        self.assertFalse(include_datahub_season("F1", "2026/27"))
+        self.assertFalse(include_datahub_season("CL", "2023/24"))
+        self.assertFalse(include_datahub_season("F1", "unknown"))
 
     def test_competitions_are_isolated(self):
         rows = [
