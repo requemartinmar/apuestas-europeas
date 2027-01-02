@@ -333,6 +333,7 @@ function renderAnalysis(x){
   const xg=payload.lambda_home!=null&&payload.lambda_away!=null?Number(payload.lambda_home).toFixed(2)+' – '+Number(payload.lambda_away).toFixed(2):'—';
   const when=new Intl.DateTimeFormat('es-ES',{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Madrid'}).format(new Date(x.raw.fecha_utc));
   $('match').innerHTML=`<div class="mh"><span>${ic('ball')} ${e(x.comp?.nombre||'Competición')} · Jornada ${e(x.raw.jornada??'—')}</span><span>● ${e(when)}</span></div><div class="vs">${side(h,'',x.recentH.results)}<span class="vsx">VS</span>${side(a,'r',x.recentA.results)}</div><div class="mi"><div class="l">Clasificación<b>${h.pos==='—'?'Sin datos':'#'+h.pos+' · '+h.pts+' pts'}</b>Racha<b style="margin:0">${e(h.streak)}</b></div><div class="sc"><small style="color:#fff;font-weight:600">Marcador probable</small><b>${e(score)}</b><small>xG estimado · forma reciente: ${e(xg)}</small></div><div class="l r">Clasificación<b>${a.pos==='—'?'Sin datos':'#'+a.pos+' · '+a.pts+' pts'}</b>Racha<b style="margin:0">${e(a.streak)}</b></div></div>${playerTrendsMarkup(x)}`;
+  $('match').innerHTML+=renderBetTip(x,payload,met,[]);
   const vals=(id,arr)=>{const v=arr?.values||[];return `<div><h4>${cr(id,24)}${e(T(id)[0])}</h4><div class="met">${D.metrics.map((k,i)=>`<div><small>${e(k)}</small><b>${f(v[i])}</b></div>`).join('')}</div></div>`;};
   $('recent').innerHTML=`<h3>${ic('bars')}Estadísticas de equipo · hasta 12 partidos <span class="unit">· media por partido</span></h3><p class="hint">Remates y demás medias por equipo. Muestra disponible: ${x.recentH.n} partidos del local · ${x.recentA.n} del visitante. Solo se usan datos históricos de la misma competición y temporada.</p><div class="rs">${vals(homeId,x.recentH)}${vals(awayId,x.recentA)}</div>`;
   const pred=x.snapshot?{p1:met.home_win_pct,px:met.draw_pct,p2:met.away_win_pct,o15:met.over_1_5_pct,o25:met.over_2_5_pct,btts:met.btts_pct,conf:(payload.sample?.home>=5&&payload.sample?.away>=5)?'Según muestra histórica':'Muestra limitada'}:null;
@@ -356,7 +357,6 @@ function renderAnalysis(x){
   const bet365=odds.filter(o=>/bet365/i.test(o.casa_apuestas||''));
   $('odds').innerHTML=`<h3>${ic('chart')}Cuotas verificadas</h3><div class="odds-status"><div class="odds-book"><b>🔵 Betfair</b><span>${betfair.length?'✓ '+betfair.length+' cuotas registradas':'Sin cuotas para este partido'}</span></div><div class="odds-book"><b>🟢 Bet365</b><span>${bet365.length?'✓ '+bet365.length+' cuotas registradas':'⚠️ Sin datos recibidos en Supabase'}</span></div></div>${odds.length?`<div class="tw"><table class="od"><thead><tr><th>Casa</th><th>Cuota</th><th>Mercado</th><th>Selección</th></tr></thead><tbody>${odds.map(o=>`<tr><td>${/bet365/i.test(o.casa_apuestas||'')?'🟢':'🔵'} ${e(o.casa_apuestas)}</td><td><b>${f(o.cuota,2)}</b></td><td>${e(o.mercado)}</td><td>${e(o.seleccion)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="hint">No hay cuotas verificadas para este partido. No se estiman ni se inventan precios.</p>'}<p class="hint">Bet365 solo aparecerá con cuotas cuando la fuente de datos las entregue y queden guardadas en Supabase.</p>`;
 
-  $('pred').innerHTML += renderBetTip(x,payload,met,odds);
 }
 
 function renderBetTip(x,payload,met,odds){
@@ -385,7 +385,7 @@ function renderBetTip(x,payload,met,odds){
  playerRows.sort((a,b)=>b.rate-a.rate||b.avg-a.avg);
  const picks=playerRows.slice(0,4);
  const suggestions=[];
- if(Number.isFinite(Number(hv[3]))&&Number.isFinite(Number(av[3]))){
+ if(hv[3]!=null&&av[3]!=null&&Number.isFinite(Number(hv[3]))&&Number.isFinite(Number(av[3]))){
   const hc=Number(hv[3]),ac=Number(av[3]);
   if(Math.abs(hc-ac)>=.6){const lead=hc>ac?targets[0].label:targets[1].label;const value=Math.max(hc,ac);suggestions.push({title:lead+' · córners',detail:'Media propia reciente: '+f(value)+' córners por partido (muestras: '+sampleH+' local / '+sampleA+' visitante).',pick:'Línea orientativa a estudiar: '+lead+' más de '+Math.max(1,Math.floor(value-1)) + ',5 córners.',strength:'Tendencia de equipo; no incluye córners concedidos del rival.'});}
   else suggestions.push({title:'Córners · sin ventaja clara',detail:'Medias recientes: '+f(hc)+' local y '+f(ac)+' visitante.',pick:'No hay diferencia suficiente para elegir un equipo en este mercado.',strength:'Comparación basada en medias propias; muestra pequeña.'});
