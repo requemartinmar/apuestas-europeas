@@ -355,7 +355,52 @@ function renderAnalysis(x){
   const betfair=odds.filter(o=>/betfair/i.test(o.casa_apuestas||''));
   const bet365=odds.filter(o=>/bet365/i.test(o.casa_apuestas||''));
   $('odds').innerHTML=`<h3>${ic('chart')}Cuotas verificadas</h3><div class="odds-status"><div class="odds-book"><b>🔵 Betfair</b><span>${betfair.length?'✓ '+betfair.length+' cuotas registradas':'Sin cuotas para este partido'}</span></div><div class="odds-book"><b>🟢 Bet365</b><span>${bet365.length?'✓ '+bet365.length+' cuotas registradas':'⚠️ Sin datos recibidos en Supabase'}</span></div></div>${odds.length?`<div class="tw"><table class="od"><thead><tr><th>Casa</th><th>Cuota</th><th>Mercado</th><th>Selección</th></tr></thead><tbody>${odds.map(o=>`<tr><td>${/bet365/i.test(o.casa_apuestas||'')?'🟢':'🔵'} ${e(o.casa_apuestas)}</td><td><b>${f(o.cuota,2)}</b></td><td>${e(o.mercado)}</td><td>${e(o.seleccion)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="hint">No hay cuotas verificadas para este partido. No se estiman ni se inventan precios.</p>'}<p class="hint">Bet365 solo aparecerá con cuotas cuando la fuente de datos las entregue y queden guardadas en Supabase.</p>`;
+
+  $('pred').innerHTML += renderBetTip(x,payload,met,odds);
 }
+
+function renderBetTip(x,payload,met,odds){
+ const sampleH=Number(payload.sample?.home||0),sampleA=Number(payload.sample?.away||0);
+ const enough=!!x.snapshot&&sampleH>=5&&sampleA>=5;
+ const pct=v=>{const n=Number(v);return Number.isFinite(n)?(n>1?n/100:n):null;};
+ const norm=s=>String(s||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9+., ]/g,' ').replace(/\\s+/g,' ').trim();
+ const home=norm(x.home.nombre+' '+(x.home.nombre_corto||'')),away=norm(x.away.nombre+' '+(x.away.nombre_corto||''));
+ const rows=(odds||[]).filter(o=>/bet365|betfair/i.test(String(o.casa_apuestas||''))&&Number(o.cuota)>1);
+ const candidates=[];
+ for(const o of rows){
+  const market=norm(o.mercado),selection=norm(o.seleccion),price=Number(o.cuota);
+  let probability=null,label='';
+  if(/1x2|match winner|resultado|ganador|moneyline/.test(market)){
+   if(/^(1|local|home)$/.test(selection)||selection.includes(home.trim())){probability=pct(met.home_win_pct);label='Victoria local';}
+   else if(/^(x|draw|empate)$/.test(selection)){probability=pct(met.draw_pct);label='Empate';}
+   else if(/^(2|away|visitante)$/.test(selection)||selection.includes(away.trim())){probability=pct(met.away_win_pct);label='Victoria visitante';}
+  }else if(/btts|both teams|ambos marcan/.test(market)){
+   if(/^(yes|si|sí|ambos si)$/.test(selection)){probability=pct(met.btts_pct);label='Ambos marcan · Sí';}
+   else if(/^(no|ambos no)$/.test(selection)){probability=pct(met.btts_pct)==null?null:1-pct(met.btts_pct);label='Ambos marcan · No';}
+  }else if(/over|total goals|goles|mas de|más de/.test(market)||/over|mas de|más de/.test(selection)){
+   const line=(market+' '+selection).match(/(?:1[.,]5|2[.,]5)/)?.[0]?.replace(',','.');
+   if(line==='1.5'){probability=pct(met.over_1_5_pct);label='Más de 1,5 goles';}
+   if(line==='2.5'){probability=pct(met.over_2_5_pct);label='Más de 2,5 goles';}
+  }
+  if(probability!=null&&probability>0&&probability<1&&label){
+   const implied=1/price,edge=probability-implied,ev=probability*price-1;
+   candidates.push({label,probability,price,edge,ev,book:o.casa_apuestas,market:o.mercado,selection:o.seleccion});
+  }
+ }
+ candidates.sort((a,b)=>b.edge-a.edge||b.ev-a.ev);
+ const viable=candidates.filter(c=>c.edge>=.05&&c.ev>=.05);
+ const best=viable[0];
+ const pctText=v=>(v*100).toLocaleString('es-ES',{maximumFractionDigits:1})+'%';
+ let body='';
+ if(!enough) body='<strong>NO APOSTAR · muestra insuficiente</strong><p>El modelo necesita al menos 5 partidos válidos por equipo. Muestra actual: '+sampleH+' local y '+sampleA+' visitante. Se muestran estadísticas, pero no se recomienda una selección.</p>';
+ else if(!rows.length) body='<strong>ANÁLISIS SIN CUOTA VERIFICADA</strong><p>Hay datos para estudiar el encuentro, pero no se ha recibido una cuota actual de Bet365 o Betfair. No se puede comprobar si existe valor: por ahora, NO APOSTAR.</p>';
+ else if(!best){
+  const near=candidates[0];
+  body='<strong>NO APOSTAR · sin valor demostrado</strong><p>Se han contrastado '+candidates.length+' combinaciones de mercado y cuota verificadas. Ninguna alcanza una ventaja mínima de 5 puntos porcentuales y valor esperado positivo suficiente.</p>'+(near?'<p>La más cercana: '+e(near.label)+' a '+near.price.toFixed(2)+' en '+e(near.book)+', probabilidad del modelo '+pctText(near.probability)+', ventaja '+(near.edge*100).toFixed(1)+' pp.</p>':'<p>No se han podido emparejar de forma fiable las cuotas recibidas con los mercados calculados por CANCHA.</p>');
+ }else{
+  body='<strong>'+e(best.label)+'</strong><p>Cuota '+best.price.toFixed(2)+' · '+e(best.book)+' · Probabilidad CANCHA '+pctText(best.probability)+' · Cuota justa '+(1/best.probability).toFixed(2)+'</p><p>Ventaja estimada: +'+(best.edge*100).toFixed(1)+' puntos · valor esperado: '+(best.ev*100).toFixed(1)+'% por unidad apostada.</p><p>Motivo: el modelo estima una probabilidad superior a la implícita en la cuota verificada. Confianza limitada a los datos históricos disponibles.</p>';
+ }
+ return '<section class="bet-tip" style="margin-top:16px;padding:14px;border:1px solid '+(best?'#2d8a50':'#a47b37')+';border-radius:12px;background:rgba(12,35,39,.65)"><h3>🎯 Tip de apuesta CANCHA</h3>'+body+'<p class="hint">Criterio: muestra mínima de 5 partidos por equipo, cuota comprobada de Bet365/Betfair y ventaja mínima de 5 pp. No garantiza resultados; apuesta solo si eres mayor de 18 años y con límites.</p></section>';
 
 function renderFeat(filter=''){
   const entries=D.featured.map((x,idx)=>({x,idx})).filter(({x})=>{
