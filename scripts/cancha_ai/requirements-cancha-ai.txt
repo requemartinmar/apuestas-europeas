@@ -1,0 +1,1 @@
+numpy==2.3.5\nscikit-learn==1.8.0\njoblib==1.5.3\n
