@@ -73,6 +73,17 @@ class DatasetBuilderTests(unittest.TestCase):
         dataset, manifest = build_dataset([first, duplicate])
         self.assertEqual(len(dataset), 1)
         self.assertEqual(manifest["duplicate_rows_ignored"], 1)
+        self.assertEqual(manifest["conflicting_duplicate_keys"], 0)
+
+    def test_conflicting_duplicate_fixture_is_excluded(self):
+        first = row(1, "2026-08-01", "A", "B", 1, 0)
+        conflict = dict(first)
+        conflict["id"] = 2
+        conflict["home_goals"] = 4
+        dataset, manifest = build_dataset([first, conflict])
+        self.assertEqual(dataset, [])
+        self.assertEqual(manifest["conflicting_duplicate_keys"], 1)
+        self.assertEqual(manifest["conflicting_matches_excluded"], 1)
 
 
 if __name__ == "__main__":
