@@ -1,0 +1,30 @@
+name: CANCHA AI dataset tests
+
+on:
+  push:
+    branches:
+      - "feat/cancha-ai-model-*"
+    paths:
+      - "scripts/cancha_ai/**"
+      - ".github/workflows/cancha-ai-tests.yml"
+  pull_request:
+    paths:
+      - "scripts/cancha_ai/**"
+      - ".github/workflows/cancha-ai-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run dataset builder tests
+        run: python -m unittest discover -s scripts/cancha_ai/tests -v
